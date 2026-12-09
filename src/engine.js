@@ -52,6 +52,28 @@
     return formationOrder(lineup, data).map(p => p.id + '@' + p.row).join(',') + '|' + palId;
   }
 
+  // ---- Stats ---------------------------------------------------------------------
+  // Core stats (str/agi/int) feed the rest; levels then scale everything by statPerLevel.
+  function deriveStats(d, level, data) {
+    data = data || DEFAULT_DATA;
+    const R = data.statRules, m = 1 + data.levels.statPerLevel * ((level || 1) - 1), b = d.base, c = d.core;
+    const main = c[d.main];
+    const st = {
+      str: c.str, agi: c.agi, int: c.int,
+      hp: b.hp + R.hpPerStr * c.str,
+      patk: b.patk + (d.dmg === 'phys' ? R.atkPerMain * main : 0),
+      matk: b.matk + (d.dmg === 'magic' ? R.atkPerMain * main : 0),
+      armor: b.armor + R.armorPerAgi * c.agi,
+      mdef: b.mdef + R.mdefPerInt * c.int,
+      apen: b.apen + (d.main === 'agi' ? R.penPerMain * c.agi : 0),
+      mpen: b.mpen + (d.main === 'int' ? R.penPerMain * c.int : 0),
+      dodge: b.dodge, crit: b.crit,
+    };
+    for (const k in st) if (k !== 'crit') st[k] = round(st[k] * m);
+    return st;
+  }
+  const mitigate = (def, K) => K / (K + Math.max(0, def));
+
   // ---- Battle setup ------------------------------------------------------------
   function createBattle(opts) {
     const data = opts.data || DEFAULT_DATA;
@@ -66,24 +88,28 @@
     const heroes = formationOrder(opts.lineup, data).map((p, slot) => {
       const d = data.heroes.find(h => h.id === p.id);
       const lvl = Math.max(1, Math.min(L.max, levels[d.id] || 1));
-      const m = 1 + L.statPerLevel * (lvl - 1);
-      const maxHp = round(d.hp * m * (1 + pal.hpBonus));
+      const st = deriveStats(d, lvl, data);
+      const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {
-        id: d.id, slot, row: p.row, name: nameOf(d), level: lvl, ult: d.ult,
-        maxHp, hp: maxHp, atk: round(d.atk * m), armor: d.def, aspd: d.aspd, healsOnAttack: d.healsOnAttack || 0,
+        id: d.id, slot, row: p.row, name: nameOf(d), level: lvl, ult: d.ult, green: d.green, blue: d.blue, gray: d.gray,
+        dmg: d.dmg, st, maxHp, hp: maxHp, aspd: d.aspd, healsOnAttack: d.healsOnAttack || 0,
         atkTimer: d.aspd * (0.3 + rng() * 0.7), energy: 0,
+        // skills start part-way charged (staggered so they don't all go off at once)
+        cd: { green: d.green.cd * (0.35 + rng() * 0.3), blue: d.blue.cd * (0.45 + rng() * 0.3) }, held: { green: 0, blue: 0 },
         shield: 0, shieldT: 0, burnT: 0, burnDps: 0, tauntT: 0, buffT: 0, alive: true,
+        armorUpT: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, hasteT: 0, sureCrits: 0,
       };
     });
 
     const B = data.boss;
     const boss = {
-      id: 'boss', name: nameOf(B), maxHp: B.hp, hp: B.hp, atk: B.atk, armor: B.def, aspd: B.aspd,
+      id: 'boss', name: nameOf(B), maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
       atkTimer: 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
+      shredT: 0, stunT: 0, weaken: 0, boltT: B.bolt.first, markDelayed: false,
     };
 
     const stats = {};
-    heroes.forEach(h => { stats[h.id] = { dmg: 0, heal: 0, shield: 0, ults: 0 }; });
+    heroes.forEach(h => { stats[h.id] = { dmg: 0, pdmg: 0, mdmg: 0, heal: 0, shield: 0, ults: 0, skills: 0 }; });
 
     return {
       data, seed, rng, pal, palUsed: false, time: 0, heroes, boss, stats,
@@ -114,8 +140,11 @@
     o = o || {};
     let amt = raw * (1 - R.variance + s.rng() * 2 * R.variance);
     let crit = false;
-    if (o.canCrit && s.rng() < (o.critChance != null ? o.critChance : R.critChance)) { amt *= R.critMult; crit = true; }
-    amt *= 1 - b.armor;
+    if (o.canCrit && h.sureCrits > 0 && o.basic) { h.sureCrits--; amt *= R.critMult; crit = true; }
+    else if (o.canCrit && s.rng() < (o.critChance != null ? o.critChance : h.st.crit / 100)) { amt *= R.critMult; crit = true; }
+    const type = o.type || h.dmg, SR = s.data.statRules, shred = b.shredT > 0 ? 1 - s.data.heroes.find(x => x.id === 'hexer').green.down : 1;
+    const def = type === 'phys' ? b.armor * shred * (1 - (o.ignore || 0)) - h.st.apen : b.mdef * shred - h.st.mpen;
+    amt *= mitigate(def, SR.defenseK);
     if (b.hexT > 0) amt *= 1 + s.data.tuning.hexVuln;
     if (b.staggerT > 0) amt *= 1 + W.staggerVuln;
     amt = round(amt);
@@ -126,15 +155,15 @@
       const absorbed = Math.min(b.ward.hp, hit);
       b.ward.hp -= absorbed;
       toBoss = Math.max(0, round(amt - absorbed / wm));
-      s.stats[h.id].dmg += absorbed;
-      emit(s, { type: 'dmg', target: 'boss', amount: absorbed, crit, kind: 'ward' });
+      s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
+      emit(s, { type: 'dmg', target: 'boss', amount: absorbed, crit, kind: 'ward', dtype: type });
       if (b.ward.hp <= 0) breakWard(s);
     }
     if (toBoss > 0) {
       const lost = Math.min(b.hp, toBoss);
       b.hp -= lost;
-      s.stats[h.id].dmg += lost;
-      emit(s, { type: 'dmg', target: 'boss', amount: lost, crit, kind: o.kind || 'hit' });
+      s.stats[h.id].dmg += lost; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += lost;
+      emit(s, { type: 'dmg', target: 'boss', amount: lost, crit, kind: o.kind || 'hit', dtype: type });
       if (b.hp <= 0) finish(s, 'heroes', 'boss-dead');
     }
   }
@@ -143,16 +172,21 @@
     if (!h.alive || s.over) return { lost: 0, absorbed: 0 };
     o = o || {};
     const R = s.data.rules;
+    const SR = s.data.statRules, type = o.type || 'phys';
+    if (type === 'phys' && !o.noDodge && h.st.dodge > 0 && s.rng() < Math.min(SR.dodgeCap, h.st.dodge / (h.st.dodge + SR.dodgeK))) {
+      emit(s, { type: 'dodge', target: h.id });
+      return { lost: 0, absorbed: 0, dodged: true };
+    }
     let amt = o.exact ? raw : raw * (1 - R.variance + s.rng() * 2 * R.variance);
-    const armor = h.armor;
-    if (!o.pierce) amt *= 1 - armor;
+    if (type === 'phys') amt *= mitigate(h.st.armor * (h.armorUpT > 0 ? 1 + h.green.up : 1), SR.defenseK);
+    else if (type === 'magic') amt *= mitigate(h.st.mdef * (h.mdefUpT > 0 ? 1 + h.mdefUp : 1), SR.defenseK);
     amt = round(amt);
     const absorbed = Math.min(h.shield, amt);
     h.shield -= absorbed;
     const lost = Math.min(h.hp, amt - absorbed);
     h.hp -= lost;
     gainEnergy(s, h, (lost / h.maxHp) * R.energyPerHpLost);
-    emit(s, { type: 'dmg', target: h.id, amount: lost, absorbed, kind: o.kind || 'hit' });
+    emit(s, { type: 'dmg', target: h.id, amount: lost, absorbed, kind: o.kind || 'hit', dtype: type });
     if (h.hp <= 0) killHero(s, h, o.kind);
     else guardPalCheck(s, h);
     return { lost, absorbed };
@@ -200,16 +234,81 @@
       const amt = round(h.maxHp * 0.3);
       living(s).forEach(a => { a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, 3); s.stats[h.id].shield += amt; });
     },
-    smash(s, h) { damageBoss(s, h, h.atk * 4 * atkMult(h), { wardMult: 1.5, kind: 'big' }); },
-    flurry(s, h) { for (let i = 0; i < 3; i++) damageBoss(s, h, h.atk * 1.6 * atkMult(h), { canCrit: true, critChance: 0.5, kind: 'big' }); },
-    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, h.atk * 0.9 * atkMult(h), { kind: 'big' }); },
-    hex(s, h) { damageBoss(s, h, h.atk * 1.5 * atkMult(h), { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; },
-    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * 0.25); }); },
+    smash(s, h) { damageBoss(s, h, atkOf(h) * 4, { wardMult: 1.5, kind: 'big' }); },
+    flurry(s, h) { for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6, { canCrit: true, critChance: 0.5, kind: 'big' }); },
+    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9, { kind: 'big' }); },
+    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5, { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; },
+    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * (h.ult.pct || 0.25)); }); },
     rally(s, h) {
       living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35); a.buffT = 5; });
     },
   };
-  const atkMult = h => (h.buffT > 0 ? 1.15 : 1);
+  // The hero's attack for their damage type, with temporary buffs
+  const atkOf = h => (h.dmg === 'phys' ? h.st.patk * (h.temperT > 0 ? 1 + h.blue.up : 1) : h.st.matk) * (h.buffT > 0 ? 1.15 : 1);
+
+  // ---- Green and blue skills: cast themselves off cooldown --------------------------------
+  // ready(s, h, sk): optional "waits for" condition. If it stays false, the skill fires anyway after sk.hold seconds.
+  const lowest = s => living(s).slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+  const SKILLS = {
+    ironhide: { cast(s, h, k) { h.armorUpT = k.secs; gainEnergy(s, h, k.energy); } },
+    skullbash: { cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill' }); s.boss.weaken = k.weaken; } },
+    hexward: {
+      ready: s => living(s).some(a => a.hp / a.maxHp < 0.9),
+      cast(s, h, k) { const t = lowest(s); const amt = round(h.maxHp * k.pct); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt; return t.id; },
+    },
+    sanctuary: {
+      ready: s => !!s.boss.ward,
+      cast(s, h, k) { living(s).forEach(a => { a.mdefUpT = k.secs; a.mdefUp = k.up; }); },
+    },
+    ringing: { cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', canCrit: true }); } },
+    temper: { cast(s, h, k) { healHero(s, h, h, h.maxHp * k.pct); h.temperT = k.secs; } },
+    feint: { cast(s, h, k) { h.sureCrits = k.count; } },
+    lunge: {
+      ready: s => !!s.boss.ward || s.boss.staggerT > 0,
+      cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', wardMult: k.wardMult, canCrit: true }); },
+    },
+    split: { cast(s, h, k) { for (let i = 0; i < k.count; i++) damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', canCrit: true }); } },
+    piercer: { cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
+    unblink: { cast(s, h, k) { s.boss.shredT = k.secs; } },
+    blink: {
+      ready: s => !!s.boss.mark && !s.boss.markDelayed,
+      cast(s, h, k) {
+        const m = s.boss.mark;
+        if (m && !s.boss.markDelayed) { m.left += k.delay; m.total += k.delay; s.boss.markDelayed = true; note(s, 'delay', `${h.name} delayed the Crushing Slam by ${k.delay}s.`, { good: true }); return 'delay'; }
+        s.boss.stunT = Math.max(s.boss.stunT, k.stun); return 'stun';
+      },
+    },
+    remedy: {
+      ready: s => living(s).some(a => a.hp / a.maxHp < 0.8),
+      cast(s, h, k) { const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult); return t.id; },
+    },
+    rain: {
+      ready: s => living(s).filter(a => a.burnT > 0).length >= 2,
+      cast(s, h, k) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, h.st.matk * k.mult); }); },
+    },
+    drumroll: {
+      cast(s, h, k) {
+        const t = living(s).filter(a => a !== h && a.energy < 100).sort((a, b) => b.energy - a.energy)[0];
+        if (t) gainEnergy(s, t, k.energy);
+        return t && t.id;
+      },
+    },
+    rhythm: { cast(s, h, k) { living(s).forEach(a => { a.hasteT = k.secs; }); } },
+  };
+
+  function skillStep(s, h, dt) {
+    for (const tier of ['green', 'blue']) {
+      const k = h[tier], def = SKILLS[k.key];
+      if (h.cd[tier] > 0) { h.cd[tier] -= dt; continue; }
+      if (def.ready && !def.ready(s, h, k)) { h.held[tier] += dt; if (h.held[tier] < (k.hold || 0)) continue; }
+      h.held[tier] = 0; h.cd[tier] = k.cd;
+      s.stats[h.id].skills++;
+      emit(s, { type: 'skill', source: h.id, tier, key: k.key, name: k.name });
+      const target = def.cast(s, h, k);
+      if (target) s.events[s.events.length - 1].target = target;
+      if (s.over) return;
+    }
+  }
 
   // Player (or auto) action. Never throws: returns { ok, reason }.
   function useUlt(s, slot) {
@@ -249,7 +348,7 @@
     let total = 0;
     emit(s, { type: 'fx', fx: 'ward-burst' });
     for (const h of living(s)) {
-      total += damageHero(s, h, W.blastDmg, { kind: 'blast' }).lost;
+      total += damageHero(s, h, W.blastDmg, { kind: 'blast', type: 'magic' }).lost;
       if (h.alive) { h.burnT = W.burnSecs; h.burnDps = W.burnDps; }
     }
     emit(s, { type: 'warn', text: 'Rift Ward exploded!' });
@@ -269,6 +368,7 @@
     }
     const M = s.data.boss.mark;
     s.boss.mark = { target: target.id, first: target.id, left: M.windup, total: M.windup };
+    s.boss.markDelayed = false;
     emit(s, { type: 'fx', fx: 'mark', target: target.id });
     note(s, 'mark', `Boss marked ${target.name}.`);
   }
@@ -280,7 +380,7 @@
     if (!h || !h.alive) return;
     const ready = living(s).filter(x => x !== h && x.energy >= 100 && ['taunt', 'barrier', 'mend'].includes(x.ult.key)).map(x => x.name);
     emit(s, { type: 'fx', fx: 'slam', target: h.id });
-    const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true });
+    const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true, type: 'phys', noDodge: true });
     const how = m.target !== m.first ? 'taunt' : r.absorbed > 0 ? 'shield' : 'hp';
     if (!h.alive) {
       note(s, 'slam', `Crushing Slam killed ${h.name}.`, { bad: true, killed: true, hero: h.id, ready });
@@ -294,6 +394,8 @@
     const b = s.boss, B = s.data.boss;
     if (b.hexT > 0) b.hexT -= dt;
     if (b.staggerT > 0) b.staggerT -= dt;
+    if (b.shredT > 0) b.shredT -= dt;
+    if (b.stunT > 0) b.stunT -= dt;
 
     if (s.nextWard < B.ward.times.length && s.time >= B.ward.times[s.nextWard]) { s.nextWard++; startWard(s); }
     if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s); if (s.over) return; } }
@@ -306,7 +408,24 @@
       emit(s, { type: 'fx', fx: 'enrage' });
       note(s, 'enrage', `Boss enraged with ${round(100 * b.hp / b.maxHp)}% HP left.`, { bad: true });
     }
-    if (b.staggerT > 0) return;
+    if (b.staggerT > 0 || b.stunT > 0) return;
+    const mult = b.enraged ? 1 + B.enrage.atkPerSec * (s.time - B.enrage.at) : 1;
+    // Rift Bolt: magic damage on a random back-row hero (or the furthest-back row that has anyone)
+    b.boltT -= dt;
+    if (b.boltT <= 0) {
+      b.boltT += B.bolt.every;
+      const alive = living(s);
+      for (const r of s.data.rules.rows.slice().reverse()) {
+        const inRow = alive.filter(h => h.row === r);
+        if (inRow.length) {
+          const t = inRow[Math.floor(s.rng() * inRow.length)];
+          emit(s, { type: 'fx', fx: 'bolt', target: t.id });
+          damageHero(s, t, b.matk * B.bolt.mult * mult, { kind: 'bolt', type: 'magic' });
+          if (s.over) return;
+          break;
+        }
+      }
+    }
     b.atkTimer -= dt;
     if (b.atkTimer > 0) return;
     b.atkTimer += b.aspd;
@@ -318,8 +437,8 @@
         if (inRow.length) { target = inRow[Math.floor(s.rng() * inRow.length)]; break; }
       }
     }
-    const mult = b.enraged ? 1 + B.enrage.atkPerSec * (s.time - B.enrage.at) : 1;
-    if (target) { emit(s, { type: 'attack', source: 'boss', target: target.id }); damageHero(s, target, b.atk * mult); }
+    const weak = 1 - b.weaken; b.weaken = 0;
+    if (target) { emit(s, { type: 'attack', source: 'boss', target: target.id }); damageHero(s, target, b.patk * mult * weak, { type: 'phys' }); }
   }
 
   // ---- Main step ---------------------------------------------------------------------
@@ -338,17 +457,21 @@
       if (h.shieldT > 0) { h.shieldT -= dt; if (h.shieldT <= 0) h.shield = 0; }
       if (h.tauntT > 0) h.tauntT -= dt;
       if (h.buffT > 0) h.buffT -= dt;
-      h.atkTimer -= dt;
+      if (h.armorUpT > 0) h.armorUpT -= dt;
+      if (h.mdefUpT > 0) h.mdefUpT -= dt;
+      if (h.temperT > 0) h.temperT -= dt;
+      if (h.hasteT > 0) h.hasteT -= dt;
+      skillStep(s, h, dt);
+      if (s.over) return;
+      if (!h.alive) continue;
+      h.atkTimer -= dt * (h.hasteT > 0 ? 1.15 : 1);
       if (h.atkTimer <= 0) {
         h.atkTimer += h.aspd;
         emit(s, { type: 'attack', source: h.id });
-        damageBoss(s, h, h.atk * atkMult(h), { canCrit: true });
+        damageBoss(s, h, atkOf(h) * (h.gray.mult || 1), { canCrit: true, basic: true });
         if (s.over) return;
         gainEnergy(s, h, s.data.rules.energyPerAttack);
-        if (h.healsOnAttack) {
-          const low = living(s).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-          healHero(s, h, low, h.atk * h.healsOnAttack);
-        }
+        if (h.healsOnAttack) healHero(s, h, lowest(s), h.st.matk * h.healsOnAttack);
       }
     }
     if (!s.over && s.time >= s.data.rules.maxFightSecs) finish(s, 'boss', 'timeout');
@@ -384,12 +507,16 @@
           else if (!mark && !marksLeft && !b.ward && wardSoon === Infinity && avg < 0.75) fire(h);
           break;
         }
-        case 'mend':
-          if (alive.some(x => x.hp / x.maxHp < 0.4) || avg < 0.6 || alive.filter(x => x.burnT > 0).length >= 3) fire(h);
+        case 'mend': {
+          // Also top up a marked hero who wouldn't survive the slam (and isn't being taunted away from it)
+          const tgt = mark && s.heroes.find(x => x.id === mark.target);
+          const slamWouldKill = tgt && tgt.alive && mark.left <= 1.5 && tgt.hp + tgt.shield < B.mark.slamDmg * mitigate(tgt.st.armor, s.data.statRules.defenseK) * 1.05;
+          if (slamWouldKill || alive.some(x => x.hp / x.maxHp < 0.4) || avg < 0.6 || alive.filter(x => x.burnT > 0).length >= 3) fire(h);
           break;
+        }
         default: { // smash, flurry, volley, hex, rally: save for the ward unless there's time to recharge first
           const recharge = 100 / (s.data.rules.energyPerAttack * (1 + s.pal.energyBonus) / h.aspd);
-          if (b.ward || b.staggerT > 0 || wardSoon > recharge + 0.5) fire(h);
+          if (b.ward || b.staggerT > 0 || wardSoon > recharge * s.data.rules.autoHold + 0.5) fire(h);
         }
       }
     }
@@ -437,7 +564,7 @@
     return { win: s.winner === 'heroes', time: s.time, headline, tip, timeline: tl, meter, standing, bossHpPct: s.boss.hp / s.boss.maxHp };
   }
 
-  const api = { mulberry32, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
+  const api = { mulberry32, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

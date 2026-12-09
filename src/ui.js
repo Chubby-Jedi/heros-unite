@@ -40,7 +40,8 @@
 
   function heroPower(d) {
     const lv = P.heroProgress(save, d.id).level;
-    return Math.round((d.hp * 0.5 + d.atk * 12 / d.aspd + d.def * 1500 + (d.healsOnAttack || 0) * 800) * (1 + D.levels.statPerLevel * (lv - 1)));
+    const st = E.deriveStats(d, lv, D), atk = d.dmg === 'phys' ? st.patk : st.matk;
+    return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20);
   }
 
   function toggleHero(id) {
@@ -77,6 +78,39 @@
       ${o.label ? `<span class="pn">${esc(o.label)}</span>` : ''}</span>`;
   }
 
+  // ---- Abilities: gray / green / blue / purple (ult) ----
+  const TIERS = [['gray', 'Basic'], ['green', 'Uncommon'], ['blue', 'Rare'], ['ult', 'Ultimate']];
+  const GLYPH = { taunt: '⚔', warden: '⬡', anvil: '⚒', duelist: '➶', archer: '➹', hexer: '◉', healer: '❦', drummer: '♫',
+    ironhide: '⛨', skullbash: '☠', hexward: '⬢', sanctuary: '✧', ringing: '✹', temper: '♨', feint: '↯', lunge: '➤',
+    split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬' };
+  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯' };
+  const STATNAME = { phys: 'Physical attack', magic: 'Magic attack' };
+  function abilityNumber(d, tier, st) {
+    const k = d[tier], atk = d.dmg === 'phys' ? st.patk : st.matk;
+    if (tier === 'gray') return `Damage: <b>${fmt(atk * (k.mult || 1))}</b> (depends on ${STATNAME[d.dmg]})`;
+    if (k.key === 'remedy' || k.key === 'rain') return `Heal: <b>${fmt(st.matk * k.mult)}</b> (depends on Magic attack)`;
+    if (k.key === 'hexward') return `Shield: <b>${fmt(st.hp * k.pct)}</b> (depends on Health)`;
+    if (k.mult) return `Damage: <b>${fmt(atk * k.mult)}</b>${k.count ? ` x${k.count}` : ''} (depends on ${STATNAME[d.dmg]})`;
+    return '';
+  }
+  function abilityIcon(d, tier, small) {
+    const k = d[tier], g = tier === 'gray' ? GLYPH[d.id] : tier === 'ult' ? ULTGLYPH[k.key] : GLYPH[k.key];
+    return `<span class="ab t-${tier}${small ? ' sm' : ''}" aria-hidden="true">${g || '?'}</span>`;
+  }
+  function abilityList(d, lv) {
+    const st = E.deriveStats(d, lv, D);
+    return `<div class="abl">${TIERS.map(([tier, label]) => {
+      const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
+      return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>${label} · ${cd}</i></span>
+        <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${abilityNumber(d, tier, st) ? `<br>${abilityNumber(d, tier, st)}` : ''}</span></div>`;
+    }).join('')}</div>`;
+  }
+  function statSheet(d, lv) {
+    const st = E.deriveStats(d, lv, D), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
+    return `<div class="sheet"><p class="sh-h">Fights at the ${d.rows.join(' or ')} line<br>Main role: <em>${esc(d.role)}</em> · Special: <em>${esc(d.special)}</em><br>Main hero stat: <em>${MAIN[d.main]}</em> · Deals <em>${d.dmg === 'phys' ? 'physical' : 'magic'}</em> damage</p>
+      <dl>${D.statList.map(([k, label]) => `<div${k === d.main ? ' class="main"' : ''}><dt>${label}:</dt><dd>${fmt(st[k])}${k === 'crit' ? '%' : ''}</dd></div>`).join('')}</dl></div>`;
+  }
+
   function infoFor(id) {
     const d = heroDef(id);
     if (!d) {
@@ -88,9 +122,8 @@
     const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
     return `<div class="info-art">${S.svg(d.id)}</div><div>
       <h3>${esc(nm(d))} <span class="role" style="--rc:${roleOf(d.role).color}">${roleOf(d.role).icon} ${esc(d.role)}</span> <span class="lv">Lv ${pr.level}</span></h3>
-      <p class="rows-ok">Fights in: ${d.rows.map(cap).join(' or ')}</p>
-      <p><b class="u">${esc(d.ult.name)}.</b> ${esc(d.ult.text)}</p>
-      <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></div>`;
+      <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>
+      <div class="info-cols">${abilityList(d, pr.level)}${statSheet(d, pr.level)}</div></div>`;
   }
 
   function renderSquad(note) {
@@ -171,6 +204,8 @@
     leaf: '<svg viewBox="0 0 40 40"><path d="M6 30 Q8 6 34 6 Q32 30 6 30Z" fill="#8fe07a"/><path d="M6 30 L30 10" stroke="#4f9a40" stroke-width="2"/></svg>',
     note: '<svg viewBox="0 0 40 40"><path d="M10 20 Q20 6 30 20 Q20 34 10 20Z" fill="none" stroke="#ffc845" stroke-width="3"/><path d="M4 20 Q20 -4 36 20 Q20 44 4 20Z" fill="none" stroke="#ffc845" stroke-width="2" opacity=".5"/></svg>',
     anvil: '<svg viewBox="0 0 40 40"><path d="M4 12 L36 12 L36 16 Q30 17 28 21 L28 27 L33 32 L9 32 L14 27 L14 21 Q12 17 4 16Z" fill="#6f7680"/><rect x="4" y="12" width="32" height="2" fill="#fff" opacity=".3"/></svg>',
+    pierce: '<svg viewBox="0 0 40 40"><path d="M0 20 L30 20" stroke="#a6ff7a" stroke-width="6" opacity=".5"/><path d="M2 20 L32 20" stroke="#fff" stroke-width="3"/><path d="M40 20 L28 13 L28 27Z" fill="#dcffc4"/></svg>',
+    bolt: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" fill="#ff4f9a" opacity=".4"/><path d="M24 4 L14 20 L22 20 L16 36 L28 16 L20 16Z" fill="#ffd6e8"/></svg>',
     shard: '<svg viewBox="0 0 40 40"><path d="M20 2 L30 20 L20 38 L12 18Z" fill="#bfe6ff" opacity=".9"/></svg>',
   };
   const WARD_CRACKS = '<svg viewBox="0 0 100 100" class="cracks"><path d="M50 8 L44 30 L56 42 L46 60 M56 42 L74 48 L82 66 M44 30 L24 36 L16 54 M46 60 L40 80 M74 48 L88 38" stroke="#fff" stroke-width="2" fill="none"/></svg>';
@@ -238,6 +273,7 @@
       <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="${esc(h.name)}: fire ${esc(h.ult.name)} (key ${h.slot + 1})" title="${esc(h.ult.name)}: ${esc(h.ult.text)}">
         <span class="key">${h.slot + 1}</span>${card(h.id, { lv: P.heroProgress(save, h.id).level, label: h.name, role: heroDef(h.id).role })}
         <span class="rdy"></span><span class="chips"></span>
+        <span class="cds"><span class="cdp g"><i></i></span><span class="cdp b"><i></i></span></span>
         <span class="bars"><span class="bar hp"><i class="f"></i><i class="sh"></i><span class="t"></span></span><span class="bar en"><i class="f"></i></span></span>
       </button>`).join('');
     $('palBadge').innerHTML = card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
@@ -247,7 +283,7 @@
       heroes: B.heroes.map(h => {
         const u = $('u' + h.slot), c = $('hb' + h.slot);
         return { u, body: u.querySelector('.body'), uhp: u.querySelector('.uhp .f'), ush: u.querySelector('.uhp .sh'), uen: u.querySelector('.uen i'), mt: u.querySelector('.mt'),
-          c, hp: c.querySelector('.hp .f'), sh: c.querySelector('.hp .sh'), hpT: c.querySelector('.hp .t'), en: c.querySelector('.en .f'), rdy: c.querySelector('.rdy'), chips: c.querySelector('.chips') };
+          c, hp: c.querySelector('.hp .f'), sh: c.querySelector('.hp .sh'), hpT: c.querySelector('.hp .t'), en: c.querySelector('.en .f'), rdy: c.querySelector('.rdy'), chips: c.querySelector('.chips'), cdg: c.querySelector('.cdp.g i'), cdb: c.querySelector('.cdp.b i') };
       }),
     };
   }
@@ -339,6 +375,37 @@
     f.textContent = text; setTimeout(() => f.remove(), 950);
   }
 
+  // Green and blue skills: each one has its own motion and effect
+  const TIERCOL = { green: '#62e23a', blue: '#5ab0ff' };
+  function skillFx(ev) {
+    const h = B.heroes.find(x => x.id === ev.source); if (!h) return;
+    const me = centerOf(h.id), bc = centerOf('boss', 0.5), tc = ev.target && ev.target !== 'delay' && ev.target !== 'stun' ? centerOf(ev.target) : null;
+    const col = TIERCOL[ev.tier];
+    floater(h.id, ev.name, 'skn ' + ev.tier);
+    const hit = swingArm(h.id, ev.tier === 'blue');
+    const later = fn => setTimeout(() => { if (refs) fn(); }, hit || 0);
+    const living = B.heroes.filter(x => x.alive);
+    switch (ev.key) {
+      case 'ironhide': if (me) { ring(me.x, me.y, '#c9d2e0', me.w * 1.2, 500); burst(me.x, me.y, '#9aa8bf', me.w, 400); } break;
+      case 'skullbash': lunge(h.id, 22, 420); later(() => { if (bc) { burst(bc.x - bc.w * 0.2, bc.y, '#ff5a3c', bc.w * 0.5, 420); slash(bc.x - bc.w * 0.2, bc.y, bc.w * 0.5, '#ffd0c0'); shake(5); } }); break;
+      case 'hexward': if (tc) { burst(tc.x, tc.y, '#6be0cc', tc.w * 1.2, 520); ring(tc.x, tc.y, '#6be0cc', tc.w, 520); } break;
+      case 'sanctuary': living.forEach(x => { const c = centerOf(x.id); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.3, 700); }); if (me) burst(me.x, me.y - me.w * 0.3, '#e6f6ff', me.w * 2, 700); break;
+      case 'ringing': lunge(h.id, 18, 420); later(() => { if (bc) { ring(bc.x - bc.w * 0.2, bc.y + 20, '#ffe066', bc.w * 0.6, 420); slash(bc.x - bc.w * 0.15, bc.y + 10, bc.w * 0.45, '#ffe066'); } }); break;
+      case 'temper': if (me) { burst(me.x, me.y, '#ff8a3d', me.w * 1.4, 600); ring(me.x, me.y, '#ffb36b', me.w, 500); } break;
+      case 'feint': if (me) for (let i = 0; i < 3; i++) setTimeout(() => { if (refs) { const c = centerOf(h.id); if (c) ring(c.x + (i - 1) * 14, c.y, '#ff83ae', c.w * 0.5, 300); } }, dur(i * 90)); break;
+      case 'lunge': lunge(h.id, 40, 460); later(() => { if (bc) { slash(bc.x - bc.w * 0.2, bc.y, bc.w * 0.8, '#ffffff'); burst(bc.x - bc.w * 0.2, bc.y, '#7593ff', bc.w * 0.5, 400); } }); break;
+      case 'split': shoot('arrow', h.id, 'boss', hit * Math.max(1, speed)); shoot('arrow', h.id, 'boss', hit * Math.max(1, speed) + 90); break;
+      case 'piercer': shoot('pierce', h.id, 'boss', hit * Math.max(1, speed), t => { burst(t.x, t.y, '#a6ff7a', t.w * 0.6, 400); ring(t.x, t.y, '#dcffc4', t.w * 0.5, 400); }); break;
+      case 'unblink': if (bc) { ring(bc.x, bc.y, '#9b5de5', bc.w * 1.1, 600); ring(bc.x, bc.y, '#c9a8ff', bc.w * 0.7, 500); } break;
+      case 'blink': if (bc) { burst(bc.x, bc.y, '#c9a8ff', bc.w * 0.9, 600); floater('boss', ev.target === 'delay' ? 'Slam delayed!' : 'Stunned!', 'skn blue'); } break;
+      case 'remedy': if (tc) { burst(tc.x, tc.y, '#5fd38a', tc.w * 1.2, 520); shoot('leaf', h.id, ev.target); } break;
+      case 'rain': living.forEach(x => { const c = centerOf(x.id); if (c) { burst(c.x, c.y - c.w * 0.4, '#8fd3ff', c.w, 600); for (let i = 0; i < 3; i++) { const d = spawn('💧', 'fl heal', c.x + (i - 1) * 14, c.y - c.w * 0.5); d.style.fontSize = '14px'; setTimeout(() => d.remove(), 950); } } }); break;
+      case 'drumroll': if (ev.target) shoot('note', h.id, ev.target, hit * Math.max(1, speed)); break;
+      case 'rhythm': if (me) for (let i = 0; i < 3; i++) setTimeout(() => { if (refs) ring(me.x, me.y, '#ffc845', me.w * (1.2 + i * 0.7), 600); }, dur(i * 150)); living.forEach(x => anim(bodyOf(x.id), [{ transform: 'translateY(0)' }, { transform: 'translateY(-6%)' }, { transform: 'translateY(0)' }], 300)); break;
+    }
+    if (me) ring(me.x, me.y, col, me.w * 0.9, 380);
+  }
+
   function ultFx(h) {
     swingArm(h.id, true);
     const me = centerOf(h.id), bc = centerOf('boss', 0.5);
@@ -386,12 +453,15 @@
           if (ev.amount) floater(ev.target, '-' + fmt(ev.amount) + (ev.crit ? '!' : ''), ev.crit ? 'crit' : ev.kind);
           break;
         case 'heal': floater(ev.target, '+' + fmt(ev.amount), 'heal'); break;
+        case 'skill': skillFx(ev); break;
+        case 'dodge': { floater(ev.target, 'Dodge!', 'abs'); const el = bodyOf(ev.target); anim(el, [{ transform: 'translateX(0)' }, { transform: 'translateX(-14%) translateY(-4%)' }, { transform: 'translateX(0)' }], 300); break; }
         case 'ult': { const h = B.heroes.find(x => x.id === ev.source); floater(h.id, h.ult.name, 'ultn'); ultFx(h); break; }
         case 'death': { const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#ffffff', c.w, 500); break; }
         case 'pal': { const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
         case 'fx': {
           const bc = centerOf('boss');
           if (ev.fx === 'ward-up' && bc) ring(bc.x, bc.y, '#8fd3ff', bc.w * 1.1, 700);
+          else if (ev.fx === 'bolt') { if (bc) burst(bc.x, bc.y - bc.w * 0.15, '#ff4f9a', bc.w * 0.4, 300); shoot('bolt', 'boss', ev.target, 0, t => burst(t.x, t.y, '#ff4f9a', t.w, 420)); }
           else if (ev.fx === 'ward-break' && bc) {
             for (let i = 0; i < 8; i++) {
               const sd = spawn(SHOTS.shard, 'p', bc.x, bc.y); const ang = i * 45, dx = Math.cos(ang * Math.PI / 180) * bc.w * 0.7, dy = Math.sin(ang * Math.PI / 180) * bc.w * 0.7;
@@ -460,6 +530,8 @@
       bar(r.sh, shF); bar(r.ush, shF);
       r.hpT.textContent = h.alive ? `${fmt(h.hp)} / ${fmt(h.maxHp)}` : 'Down';
       bar(r.en, h.energy / 100); bar(r.uen, h.energy / 100);
+      r.cdg.style.height = (h.alive ? 100 * (1 - Math.max(0, h.cd.green) / h.green.cd) : 0) + '%';
+      r.cdb.style.height = (h.alive ? 100 * (1 - Math.max(0, h.cd.blue) / h.blue.cd) : 0) + '%';
       const ready = h.alive && h.energy >= 100, isMarked = !!(marked && marked === h);
       c.classList.toggle('ready', ready); u.classList.toggle('ready', ready);
       c.classList.toggle('down', !h.alive); u.classList.toggle('dead', !h.alive);
@@ -545,7 +617,7 @@
     const max = Math.max(1, ...rep.meter.map(m => m.dmg + m.heal + m.shield));
     $('rMeter').innerHTML = rep.meter.map(m => `<div class="mrow"><span class="mn">${esc(m.name)}</span>
       <span class="mbar"><i style="width:${100 * m.dmg / max}%"></i><i style="width:${100 * m.heal / max}%"></i><i style="width:${100 * m.shield / max}%"></i></span>
-      <span class="mv">${fmt(m.dmg)} dmg${m.heal ? ` · ${fmt(m.heal)} heal` : ''}${m.shield ? ` · ${fmt(m.shield)} shield` : ''} · ${m.ults} ult${m.ults === 1 ? '' : 's'}</span></div>`).join('');
+      <span class="mv">${fmt(m.dmg)} dmg${m.dmg ? ` (${Math.round(100 * m.pdmg / m.dmg)}% physical)` : ''}${m.heal ? ` · ${fmt(m.heal)} heal` : ''}${m.shield ? ` · ${fmt(m.shield)} shield` : ''} · ${m.ults} ult${m.ults === 1 ? '' : 's'}</span></div>`).join('');
 
     $('rXp').innerHTML = res.gains.map(g => `<div class="xrow"><span>${esc(nm(heroDef(g.id)))}</span>
       <span>+${g.xp} XP ${g.to > g.from ? `<span class="up">Lv ${g.from} → ${g.to}!</span>` : `<span class="meta">Lv ${g.to} · ${g.xpNow}/${g.xpNeed}</span>`}</span></div>`).join('');

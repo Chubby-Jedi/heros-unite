@@ -68,6 +68,7 @@ test('breaking Rift Ward staggers the boss', () => {
 
 test('an unbroken Rift Ward explodes, hurts everyone and applies Rift Burn', () => {
   const d = clone(); d.boss.ward.amount = 1e9;
+  d.heroes.find(h => h.id === 'healer').blue.cd = 999; // keep Cleansing Rain out of it
   const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1, data: d });
   run(s, 10 + d.boss.ward.duration + 0.1);
   const burst = s.timeline.find(e => e.type === 'ward-burst');
@@ -112,7 +113,7 @@ test('levels and pals change stats', () => {
   const s5 = E.createBattle({ lineup: LINEUP, palId: 'spark', seed: 1, levels: { duelist: 5 } });
   const sg = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1 });
   const duel = s => s.heroes.find(h => h.id === 'duelist');
-  assert.ok(duel(s5).atk > duel(s1).atk && duel(s5).maxHp > duel(s1).maxHp);
+  assert.ok(duel(s5).st.patk > duel(s1).st.patk && duel(s5).maxHp > duel(s1).maxHp && duel(s5).st.agi > duel(s1).st.agi);
   assert.ok(duel(sg).maxHp > duel(s1).maxHp, 'guard pal adds HP');
 });
 
@@ -138,4 +139,39 @@ test('balance smoke: playing the mechanics beats never ulting, on a good lineup'
   }
   assert.ok(smart >= 12, `smart won ${smart}/20`);
   assert.equal(never, 0);
+});
+
+test('stats: core stats feed derived stats, physical and magic hit different defenses', () => {
+  const d = BASE.heroes.find(h => h.id === 'archer'), st = E.deriveStats(d, 1);
+  assert.equal(st.hp, d.base.hp + 40 * d.core.str);
+  assert.equal(st.patk, d.base.patk + 2 * d.core.agi);
+  assert.equal(st.matk, d.base.matk);
+  assert.equal(st.armor, d.base.armor + d.core.agi);
+  assert.equal(st.apen, Math.round(d.base.apen + 0.5 * d.core.agi));
+  // A pure-magic hit ignores Armor: raise armor, magic damage taken stays the same
+  const hit = (armor, mdef, type) => {
+    const dd = clone(); dd.rules.variance = 0;
+    const s = E.createBattle({ lineup: LINEUP, palId: 'spark', seed: 3, data: dd });
+    const h = s.heroes[0]; h.st.armor = armor; h.st.mdef = mdef; h.st.dodge = 0; h.cd = { green: 99, blue: 99 };
+    const before = h.hp; s.boss.weaken = 0;
+    // reach into the boss's bolt directly by forcing it onto the hero
+    s.heroes.forEach(x => { if (x !== h) x.alive = false; });
+    s.boss.boltT = type === 'magic' ? 0.01 : 99; s.boss.atkTimer = type === 'phys' ? 0.01 : 99;
+    E.step(s, 0.05);
+    return before - h.hp;
+  };
+  assert.equal(hit(0, 300, 'magic'), hit(900, 300, 'magic'));
+  assert.ok(hit(900, 300, 'phys') < hit(0, 300, 'phys'));
+  assert.ok(hit(0, 900, 'magic') < hit(0, 0, 'magic'));
+});
+
+test('green and blue skills cast themselves; Cleansing Rain clears burn after a ward explodes', () => {
+  const d = clone(); d.boss.ward.amount = 1e9; d.boss.ward.blastDmg = 300; // survivable, so the healer is alive to answer
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1, data: d });
+  const seen = [];
+  for (let t = 0; t < 22 && !s.over; t += 0.05) { E.step(s, 0.05); s.events.forEach(e => { if (e.type === 'skill') seen.push(e.key); }); s.events.length = 0; }
+  for (const h of s.heroes) {
+    assert.ok(seen.includes(h.green.key), `${h.name} green skill never cast`);
+  }
+  if (s.heroes.some(h => h.id === 'healer')) assert.ok(seen.includes('rain'), 'Cleansing Rain should answer the burn');
 });

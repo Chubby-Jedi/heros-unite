@@ -25,25 +25,33 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 ## The fight
 
 - **Squad:** 5 heroes from a roster of 8, plus 1 of 2 pals. Rows are front, middle and back, 2 heroes max per row. Each hero only fits certain rows.
-- **Ultimates** charge from attacking and from taking damage.
+- **Four abilities per hero.** Gray (basic attack), green (short cooldown) and blue (medium cooldown) all cast themselves. Green and blue each have their own animation and effect, and some wait a few seconds for a good moment (Sanctuary waits for the ward, Blink of Doubt for a slam). Purple is the ultimate: it charges from attacking and taking damage, and it's the one you fire (or let Auto fire).
+- **Stats.** Every hero has Intelligence, Agility, Strength, Health, Physical attack, Magic attack, Armor, Magic defense, Armor penetration, Magic penetration, Dodge and Crit hit chance. Hover a hero on the picker to see their stat sheet and abilities.
+  - Strength gives +40 Health, Agility +1 Armor, Intelligence +1 Magic defense. The hero's **main stat** also gives +2 attack (for their damage type) and, for Agility and Intelligence mains, +0.5 Armor or Magic penetration.
+  - Damage taken = raw x 600 / (600 + defense). Physical hits use Armor minus the attacker's Armor penetration; magic hits use Magic defense minus Magic penetration. So 600 defense halves damage.
+  - Dodge only works against physical hits: chance = Dodge / (Dodge + 1000), max 40%.
 - **Boss (Riftlord Krylex):**
-  - **Rift Ward** at 10s and 28s. The boss puts up a 3,800-point shield. Break it within 4s and the boss is staggered for 4s, taking +50% damage. If you don't, it explodes on your whole team and leaves Rift Burn behind, which hurts over time and halves healing.
-  - **Crushing Slam** at 18s and 36s. The boss marks the lowest-HP hero in your middle or back row, then slams them 2.5s later. You can answer it with Knight Reaver's taunt, Paladin Jay's barrier, a heal, or by where you place people.
+  - **Claw** (basic attack, physical) hits your front row first.
+  - **Rift Bolt** every 8s from 6s: magic damage on a random back-row hero.
+  - **Rift Ward** at 10s and 28s. The boss puts up a 4,200-point shield. Break it within 4s and the boss is staggered for 4s, taking +50% damage. If you don't, it explodes on your whole team (magic damage) and leaves Rift Burn behind, which hurts over time and halves healing.
+  - **Crushing Slam** at 18s and 36s. The boss marks the lowest-HP hero in your middle or back row, then slams them 2.5s later (physical, can't be dodged). You can answer it with Knight Reaver's taunt, Paladin Jay's barrier, a heal, or by where you place people.
   - **Enrage** at 45s. The boss hits harder every second.
 - **After each fight** the result screen gives you the one line that swung it, the counter you didn't use, a timeline of key moments, a damage/heal/shield meter, and XP.
 
 ## Roster
 
-| # | Name | Role | Rows | Ultimate |
-|---|---|---|---|---|
-| 1 | Knight Reaver | Tank | Front | Come and Get It: the boss can only hit him for 4s, and the mark jumps onto him |
-| 2 | Paladin Jay | Tank | Front, Middle | Hold the Line: a team shield worth 30% of her max HP, lasting 3s |
-| 3 | Andy | Bruiser | Front, Middle | Drop the Anvil: a 4x hit, +50% against wards |
-| 4 | Zora | Bruiser | Middle | Thousand Cuts: three 1.6x hits, each with a 50% crit chance |
-| 5 | Bowflex | Sharpshooter | Middle, Back | Night Volley: five 0.9x arrows |
-| 6 | Guston | Disruptor | Back | Evil Eye: a 1.5x hit, then the boss takes +35% damage for 6s |
-| 7 | Kissamee | Healer | Back | Pond Blessing: heals everyone 25% and cleanses burn |
-| 8 | Goober | Support | Middle, Back | War Beat: +35 energy to allies and +15% attack for 5s |
+| # | Name | Role / special | Main stat · damage | Rows | Gray · Green · Blue · **Ult** |
+|---|---|---|---|---|---|
+| 1 | Knight Reaver | Tank / Taunter | Str · physical | Front | Reaver Cleave · Iron Hide · Skull Bash · **Come and Get It** |
+| 2 | Paladin Jay | Tank / Protector | Str · magic | Front, Middle | Hex Shield Bash · Hex Ward · Sanctuary · **Hold the Line** |
+| 3 | Andy | Bruiser / Ward Breaker | Str · physical | Front, Middle | Hammer Time · Ringing Blow · Temper · **Drop the Anvil** |
+| 4 | Zora | Bruiser / Duelist | Agi · physical | Middle | Riposte · Feint · Pinning Lunge · **Thousand Cuts** |
+| 5 | Bowflex | Sharpshooter / Piercer | Agi · physical | Middle, Back | Quiet Shot · Split Arrow · Rift Piercer · **Night Volley** |
+| 6 | Guston | Disruptor / Hexer | Int · magic | Back | Stare · Unblinking · Blink of Doubt · **Evil Eye** |
+| 7 | Kissamee | Healer / Cleanser | Int · magic | Back | Lily Pad Toss · Ribbit Remedy · Cleansing Rain · **Pond Blessing** |
+| 8 | Goober | Support / Energizer | Int · magic | Middle, Back | Bonk · Drumroll · Battle Rhythm · **War Beat** |
+
+What each ability does (with live numbers) is on the picker: hover or tap an ability. Full text lives in `src/data.js`.
 
 | Pal | Passive | Trigger |
 |---|---|---|
@@ -54,17 +62,19 @@ Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor. No Mage ye
 
 ## Tuning
 
-Every number lives in **`src/data.js`**: hero stats, ult text, pals, boss timings and damage, energy rules, level curve, and auto-ult quality (`rules.autoSkill`: `'smart'` or `'basic'`). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
+Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult quality (`rules.autoSkill`: `'smart'` or `'basic'`). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
 
 Current key values:
 
 | | Value |
 |---|---|
-| Boss HP / attack / defense | 14,000 / 225 / 20% |
-| Rift Ward | 3,800 shield, 4s to break, 1,100 blast + burn |
-| Crushing Slam | 1,500 damage, 2.5s windup |
+| Boss HP / Physical attack / Magic attack | 20,000 / 270 / 360 |
+| Boss Armor / Magic defense | 150 / 150 |
+| Rift Bolt | 360 magic, every 8s from 6s, back row |
+| Rift Ward | 4,200 shield, 4s to break, 1,100 magic blast + burn |
+| Crushing Slam | 1,600 physical, can't be dodged, 2.5s windup |
 | Energy | +15 per basic attack, +80 for losing 100% of your HP |
-| Levels | 1–10, +3% HP and attack per level. Win 100 XP, loss 40 XP. Level n→n+1 costs 60 + 40n XP |
+| Levels | 1–10, +3% to every stat per level. Win 100 XP, loss 40 XP. Level n→n+1 costs 60 + 40n XP |
 
 ## Tests and balance
 
@@ -80,6 +90,8 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 - ward break and explosion
 - taunt and barrier versus the slam
 - levels and pals
+- stat derivation, and physical vs magic damage hitting different defenses
+- green and blue skills casting themselves (and Cleansing Rain answering a ward explosion)
 - XP and saves, including corrupt-save recovery
 - a balance smoke test
 
@@ -87,16 +99,18 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 node tools/sim.js 24
 ```
 
-The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, and `OVR="boss.atk=250,boss.ward.amount=4000"` tries values without editing the file.
+The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
 
-Results at v0.1, averaged over all 334 lineups:
+Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 
 | Hero level | Smart (auto) win | Mash win | Lineups ≥50% (smart) | Median fight |
 |---|---|---|---|---|
-| 1 | 58% | 44% | 198 | 40s |
-| 3 | 79% | 64% | 276 | 39s |
-| 5 | 92% | 83% | 311 | 37s |
-| 8 | 98% | 97% | 331 | 35s |
+| 1 | 56% | 48% | 186 | 42s |
+| 3 | 74% | 67% | 257 | 42s |
+| 5 | 89% | 81% | 302 | 40s |
+| 8 | 98% | 94% | 333 | 36s |
+
+Hero pick strength at level 1 (avg smart win of lineups including them): Kissamee 66%, Zora 66%, Paladin Jay 60%, Goober 55%, Guston 52%, Andy 50%, Bowflex 50%, Knight Reaver 49%.
 
 Never using ults wins 0% at level 1.
 

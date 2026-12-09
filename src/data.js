@@ -13,33 +13,87 @@
       { id: 'Support', icon: '♪', color: '#ffc845' },
       { id: 'Disruptor', icon: '◎', color: '#ff4f9a' },
     ],
+    // Stats. Each hero lists their three CORE stats (str/agi/int) and a BASE for everything else.
+    // The engine adds the core stats on top (see "statRules" below), then levels multiply everything.
+    // main: which core stat feeds their attack. dmg: 'phys' or 'magic' (which attack and which defense it hits).
+    // Abilities: gray = basic attack, green = short cooldown, blue = medium cooldown, ult = energy (you time it).
+    // Green and blue cast themselves. Some wait briefly for a good moment ("waits for"), never longer than hold seconds.
     heroes: [
-      { id: 'taunt', name: 'Knight Reaver', label: 'Taunt Tank', role: 'Tank', tone: 'dark', rows: ['front'],
-        hp: 2800, atk: 70, def: 0.35, aspd: 1.5,
+      { id: 'taunt', name: 'Knight Reaver', label: 'Taunt Tank', role: 'Tank', special: 'Taunter', tone: 'dark', rows: ['front'],
+        main: 'str', dmg: 'phys', aspd: 1.5,
+        core: { str: 35, agi: 20, int: 12 },
+        base: { hp: 1800, patk: 0, matk: 0, armor: 303, mdef: 138, apen: 0, mpen: 0, dodge: 0, crit: 10 },
+        gray: { name: 'Reaver Cleave', text: 'Big overhead swing. 1x physical.' },
+        green: { key: 'ironhide', name: 'Iron Hide', cd: 7, text: '+30% Armor for 4s and +10 energy.', up: 0.3, secs: 4, energy: 10 },
+        blue: { key: 'skullbash', name: 'Skull Bash', cd: 16, text: '1.4x physical shield bash. The boss\'s next attack deals 60% less.', mult: 1.4, weaken: 0.6 },
         ult: { key: 'taunt', name: 'Come and Get It',
           text: 'For 4s the boss can only hit this hero, and an active mark jumps onto them.' } },
-      { id: 'warden', name: 'Paladin Jay', label: 'Shield Tank', role: 'Tank', tone: 'colorful', rows: ['front', 'middle'],
-        hp: 2400, atk: 65, def: 0.3, aspd: 1.4,
+      { id: 'warden', name: 'Paladin Jay', label: 'Shield Tank', role: 'Tank', special: 'Protector', tone: 'colorful', rows: ['front', 'middle'],
+        main: 'str', dmg: 'magic', aspd: 1.4,
+        core: { str: 32, agi: 14, int: 22 },
+        base: { hp: 1120, patk: 0, matk: 1, armor: 186, mdef: 308, apen: 0, mpen: 0, dodge: 0, crit: 10 },
+        gray: { name: 'Hex Shield Bash', text: 'Shoves the enchanted shield forward. 0.9x magic.', mult: 0.9 },
+        green: { key: 'hexward', name: 'Hex Ward', cd: 8, text: 'Shields the lowest-HP ally for 8% of Paladin Jay\'s max HP (5s). Waits for someone under 90%.', pct: 0.08, secs: 5, hold: 4 },
+        blue: { key: 'sanctuary', name: 'Sanctuary', cd: 18, text: 'All allies +25% Magic defense for 5s. Waits for the Rift Ward to go up.', up: 0.25, secs: 5, hold: 8 },
         ult: { key: 'barrier', name: 'Hold the Line',
           text: 'Shields every ally for 30% of Paladin Jay\'s max HP. Lasts 3s, so fire it during a windup.' } },
-      { id: 'anvil', name: 'Andy', label: 'Bruiser', role: 'Bruiser', tone: 'weird', rows: ['front', 'middle'],
-        hp: 2000, atk: 110, def: 0.25, aspd: 1.4,
+      { id: 'anvil', name: 'Andy', label: 'Bruiser', role: 'Bruiser', special: 'Ward Breaker', tone: 'weird', rows: ['front', 'middle'],
+        main: 'str', dmg: 'phys', aspd: 1.4,
+        core: { str: 40, agi: 16, int: 8 },
+        base: { hp: 400, patk: 30, matk: 0, armor: 184, mdef: 82, apen: 0, mpen: 0, dodge: 100, crit: 10 },
+        gray: { name: 'Hammer Time', text: 'Two-handed hammer swing. 1x physical.' },
+        green: { key: 'ringing', name: 'Ringing Blow', cd: 6, text: '1.3x physical.', mult: 1.3 },
+        blue: { key: 'temper', name: 'Temper', cd: 15, text: 'Heals himself for 10% max HP and gets +20% Physical attack for 6s.', pct: 0.1, up: 0.2, secs: 6 },
         ult: { key: 'smash', name: 'Drop the Anvil', text: 'One 4x hit on the boss. +50% against Rift Ward.' } },
-      { id: 'duelist', name: 'Zora', label: 'Duelist', role: 'Bruiser', tone: 'colorful', rows: ['middle'],
-        hp: 1300, atk: 130, def: 0.1, aspd: 1.0,
+      { id: 'duelist', name: 'Zora', label: 'Duelist', role: 'Bruiser', special: 'Duelist', tone: 'colorful', rows: ['middle'],
+        main: 'agi', dmg: 'phys', aspd: 1.0,
+        core: { str: 18, agi: 50, int: 12 },
+        base: { hp: 580, patk: 30, matk: 0, armor: 17, mdef: 38, apen: 15, mpen: 0, dodge: 250, crit: 15 },
+        gray: { name: 'Riposte', text: 'Quick rapier thrust. 1x physical, 15% crit chance.' },
+        green: { key: 'feint', name: 'Feint', cd: 5, text: 'Her next 2 basic attacks always crit.', count: 2 },
+        blue: { key: 'lunge', name: 'Pinning Lunge', cd: 14, text: '1.7x physical, +50% against Rift Ward. Waits for the ward.', mult: 1.7, wardMult: 1.5, hold: 6 },
         ult: { key: 'flurry', name: 'Thousand Cuts', text: 'Three 1.6x hits with a 50% crit chance each.' } },
-      { id: 'archer', name: 'Bowflex', label: 'Archer', role: 'Sharpshooter', tone: 'dark', rows: ['middle', 'back'],
-        hp: 1150, atk: 120, def: 0.08, aspd: 1.1,
+      { id: 'archer', name: 'Bowflex', label: 'Archer', role: 'Sharpshooter', special: 'Piercer', tone: 'dark', rows: ['middle', 'back'],
+        main: 'agi', dmg: 'phys', aspd: 1.1,
+        core: { str: 15, agi: 48, int: 18 },
+        base: { hp: 550, patk: 24, matk: 0, armor: 4, mdef: 42, apen: 36, mpen: 0, dodge: 60, crit: 15 },
+        gray: { name: 'Quiet Shot', text: 'One arrow. 1x physical.' },
+        green: { key: 'split', name: 'Split Arrow', cd: 6, text: 'Two arrows at 0.7x each.', mult: 0.7, count: 2 },
+        blue: { key: 'piercer', name: 'Rift Piercer', cd: 16, text: '1.8x physical that ignores half the boss\'s Armor.', mult: 1.8, ignore: 0.5 },
         ult: { key: 'volley', name: 'Night Volley', text: 'Five 0.9x arrows. Reliable damage, no tricks.' } },
-      { id: 'hexer', name: 'Guston', label: 'Hexer', role: 'Disruptor', tone: 'weird', rows: ['back'],
-        hp: 1100, atk: 120, def: 0.05, aspd: 1.4,
+      { id: 'hexer', name: 'Guston', label: 'Hexer', role: 'Disruptor', special: 'Hexer', tone: 'weird', rows: ['back'],
+        main: 'int', dmg: 'magic', aspd: 1.4,
+        core: { str: 14, agi: 12, int: 50 },
+        base: { hp: 540, patk: 0, matk: 40, armor: 20, mdef: 70, apen: 0, mpen: 25, dodge: 0, crit: 10 },
+        gray: { name: 'Stare', text: 'A bolt of pure judgment. 1x magic.' },
+        green: { key: 'unblink', name: 'Unblinking', cd: 8, text: 'Boss -25% Armor and Magic defense for 6s.', down: 0.25, secs: 6 },
+        blue: { key: 'blink', name: 'Blink of Doubt', cd: 18, text: 'Delays an incoming Crushing Slam by 1.5s. With no slam coming, stuns the boss for 1s. Waits for a mark.', delay: 1.5, stun: 1, hold: 8 },
         ult: { key: 'hex', name: 'Evil Eye', text: '1.5x hit, then the boss takes +35% damage (wards too) for 6s.' } },
-      { id: 'healer', name: 'Kissamee', label: 'Healer', role: 'Healer', tone: 'colorful', rows: ['back'],
-        hp: 1050, atk: 70, def: 0.05, aspd: 1.3, healsOnAttack: 0.5,
-        ult: { key: 'mend', name: 'Pond Blessing', text: 'Heals every ally 25% of max HP and cleanses Rift Burn.' } },
-      { id: 'drummer', name: 'Goober', label: 'Drummer', role: 'Support', tone: 'weird', rows: ['middle', 'back'],
-        hp: 1400, atk: 80, def: 0.12, aspd: 1.2,
+      { id: 'healer', name: 'Kissamee', label: 'Healer', role: 'Healer', special: 'Cleanser', tone: 'colorful', rows: ['back'],
+        main: 'int', dmg: 'magic', aspd: 1.3, healsOnAttack: 0.2,
+        core: { str: 14, agi: 10, int: 35 },
+        base: { hp: 490, patk: 0, matk: 0, armor: 22, mdef: 75, apen: 0, mpen: 0, dodge: 0, crit: 10 },
+        gray: { name: 'Lily Pad Toss', text: '0.7x magic, and heals the lowest-HP ally for 0.2x.', mult: 0.7 },
+        green: { key: 'remedy', name: 'Ribbit Remedy', cd: 7, text: 'Heals the lowest-HP ally for 1.5x Magic attack. Waits for someone under 80%.', mult: 1.5, hold: 5 },
+        blue: { key: 'rain', name: 'Cleansing Rain', cd: 18, text: 'Removes Rift Burn from everyone and heals all for 0.6x. Waits for 2+ burning allies.', mult: 0.6, hold: 8 },
+        ult: { key: 'mend', name: 'Pond Blessing', pct: 0.18, text: 'Heals every ally 18% of max HP and cleanses Rift Burn.' } },
+      { id: 'drummer', name: 'Goober', label: 'Drummer', role: 'Support', special: 'Energizer', tone: 'weird', rows: ['middle', 'back'],
+        main: 'int', dmg: 'magic', aspd: 1.2,
+        core: { str: 20, agi: 30, int: 28 },
+        base: { hp: 600, patk: 0, matk: 24, armor: 52, mdef: 62, apen: 0, mpen: 0, dodge: 80, crit: 10 },
+        gray: { name: 'Bonk', text: 'Drumstick to the face. 0.8x magic.', mult: 0.8 },
+        green: { key: 'drumroll', name: 'Drumroll', cd: 6, text: '+10 energy to the ally closest to READY.', energy: 10 },
+        blue: { key: 'rhythm', name: 'Battle Rhythm', cd: 16, text: 'All allies attack 15% faster for 5s.', up: 0.15, secs: 5 },
         ult: { key: 'rally', name: 'War Beat', text: '+35 energy to every other ally and +15% attack for 5s.' } },
+    ],
+
+    // How core stats turn into the rest. Damage taken = raw x K / (K + defense), so 600 defense halves it.
+    statRules: { hpPerStr: 40, armorPerAgi: 1, mdefPerInt: 1, atkPerMain: 2, penPerMain: 0.5, defenseK: 600, dodgeK: 1000, dodgeCap: 0.4 },
+    // Display order for the stat sheet
+    statList: [
+      ['int', 'Intelligence'], ['agi', 'Agility'], ['str', 'Strength'], ['hp', 'Health'],
+      ['patk', 'Physical attack'], ['matk', 'Magic attack'], ['armor', 'Armor'], ['mdef', 'Magic defense'],
+      ['apen', 'Armor penetration'], ['mpen', 'Magic penetration'], ['dodge', 'Dodge'], ['crit', 'Crit hit chance'],
     ],
 
     pals: [
@@ -53,10 +107,11 @@
 
     boss: {
       id: 'rift', name: 'Riftlord Krylex', label: 'Rift Boss',
-      hp: 14000, atk: 225, def: 0.2, aspd: 1.2,
-      ward: { times: [10, 28], amount: 3800, duration: 4, staggerSecs: 4, staggerVuln: 0.5,
-        blastDmg: 1100, burnDps: 60, burnSecs: 4 },
-      mark: { times: [18, 36], windup: 2.5, slamDmg: 1500 },
+      hp: 20000, patk: 270, matk: 360, armor: 150, mdef: 150, aspd: 1.2, // Claw = physical basic attack
+      bolt: { first: 6, every: 8, mult: 1 }, // Rift Bolt: magic, Magic attack x mult, hits a random back-row hero
+      ward: { times: [10, 28], amount: 4200, duration: 4, staggerSecs: 4, staggerVuln: 0.5,
+        blastDmg: 1100, burnDps: 60, burnSecs: 4 }, // blast is magic
+      mark: { times: [18, 36], windup: 2.5, slamDmg: 1600 }, // physical, can't be dodged
       enrage: { at: 45, atkPerSec: 0.1 },
     },
 
@@ -65,6 +120,7 @@
       energyPerAttack: 15, energyPerHpLost: 80,
       critChance: 0.1, critMult: 1.5, variance: 0.1,
       maxFightSecs: 120,
+      autoHold: 1, // smart Auto fires a damage ult early if it expects to recharge before the next ward (x this factor)
       autoSkill: 'smart', // 'smart' plays the mechanics; 'basic' fires every ult the moment it's ready
     },
 
@@ -72,7 +128,7 @@
     tuning: { hexVuln: 0.35, hexSecs: 6 },
 
     levels: {
-      max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40,
+      max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level
       xpToNext(level) { return 60 + 40 * level; },
     },
   };

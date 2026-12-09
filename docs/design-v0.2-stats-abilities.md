@@ -1,6 +1,15 @@
 # Heros Unite v0.2 pitch: stats + 4 abilities
 
-Status: **proposal, nothing built yet.** Numbers are starting points; the balance sim tunes them before anything ships.
+Status: **approved and built** (Dec 2026). Mike's calls: all four abilities are automatic except the ult; add Armor penetration, Dodge and Crit hit chance (12 stats total); I name the abilities and he renames what he doesn't like. Final tuned numbers live in `src/data.js` and the README, not here. Below is the original pitch.
+
+Changes from the pitch while building:
+- Main stat feeds whichever damage type the hero deals (Paladin Jay: Strength into Magic attack).
+- Agility mains also get +0.5 Armor penetration, matching Intelligence mains and Magic penetration.
+- Dodge works against physical hits only: chance = Dodge / (Dodge + 1000), max 40%.
+- Guston's Unblinking cuts both Armor and Magic defense by 25%, so physical teams benefit too.
+- Kissamee's Pond Blessing heals 18% (was 25%); her basic-attack heal is 0.2x (was 0.5x).
+- Boss: 20,000 HP, 270 physical / 360 magic attack, ward 4,200. Bigger wards made smart Auto lose to mashing, so the ward stays breakable and the boss got tougher elsewhere.
+- Skill levels (upgrading each ability separately) are not in yet. Abilities already grow with hero level through the stats they scale from.
 
 ## 1. Stats
 
