@@ -229,7 +229,7 @@
   function startWard(s) {
     const W = s.data.boss.ward;
     s.boss.ward = { hp: W.amount, max: W.amount, left: W.duration, total: W.duration };
-    emit(s, { type: 'warn', text: 'Rift Ward is up. Break it!' });
+    emit(s, { type: 'fx', fx: 'ward-up' });
     note(s, 'ward-up', 'Rift Ward went up.');
     if (s.pal.id === 'spark') living(s).forEach(h => { h.energy = Math.min(100, h.energy + 20); });
   }
@@ -238,7 +238,7 @@
     const W = s.data.boss.ward, w = s.boss.ward;
     s.boss.ward = null;
     s.boss.staggerT = W.staggerSecs;
-    emit(s, { type: 'good', text: 'Ward broken! Boss staggered.' });
+    emit(s, { type: 'fx', fx: 'ward-break' });
     note(s, 'ward-broken', `Broke Rift Ward with ${sec(w.left)} to spare. Boss staggered.`, { good: true, spare: w.left });
   }
 
@@ -247,6 +247,7 @@
     s.boss.ward = null;
     const held = living(s).filter(h => h.energy >= 100 && ['smash', 'flurry', 'hex', 'volley', 'rally'].includes(h.ult.key)).map(h => h.name);
     let total = 0;
+    emit(s, { type: 'fx', fx: 'ward-burst' });
     for (const h of living(s)) {
       total += damageHero(s, h, W.blastDmg, { kind: 'blast' }).lost;
       if (h.alive) { h.burnT = W.burnSecs; h.burnDps = W.burnDps; }
@@ -268,7 +269,7 @@
     }
     const M = s.data.boss.mark;
     s.boss.mark = { target: target.id, first: target.id, left: M.windup, total: M.windup };
-    emit(s, { type: 'warn', text: `${target.name} is MARKED` });
+    emit(s, { type: 'fx', fx: 'mark', target: target.id });
     note(s, 'mark', `Boss marked ${target.name}.`);
   }
 
@@ -278,6 +279,7 @@
     const h = s.heroes.find(x => x.id === m.target);
     if (!h || !h.alive) return;
     const ready = living(s).filter(x => x !== h && x.energy >= 100 && ['taunt', 'barrier', 'mend'].includes(x.ult.key)).map(x => x.name);
+    emit(s, { type: 'fx', fx: 'slam', target: h.id });
     const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true });
     const how = m.target !== m.first ? 'taunt' : r.absorbed > 0 ? 'shield' : 'hp';
     if (!h.alive) {
@@ -301,7 +303,7 @@
 
     if (!b.enraged && s.time >= B.enrage.at) {
       b.enraged = true;
-      emit(s, { type: 'warn', text: 'The boss is ENRAGED' });
+      emit(s, { type: 'fx', fx: 'enrage' });
       note(s, 'enrage', `Boss enraged with ${round(100 * b.hp / b.maxHp)}% HP left.`, { bad: true });
     }
     if (b.staggerT > 0) return;
@@ -317,7 +319,7 @@
       }
     }
     const mult = b.enraged ? 1 + B.enrage.atkPerSec * (s.time - B.enrage.at) : 1;
-    if (target) damageHero(s, target, b.atk * mult);
+    if (target) { emit(s, { type: 'attack', source: 'boss', target: target.id }); damageHero(s, target, b.atk * mult); }
   }
 
   // ---- Main step ---------------------------------------------------------------------
@@ -339,6 +341,7 @@
       h.atkTimer -= dt;
       if (h.atkTimer <= 0) {
         h.atkTimer += h.aspd;
+        emit(s, { type: 'attack', source: h.id });
         damageBoss(s, h, h.atk * atkMult(h), { canCrit: true });
         if (s.over) return;
         gainEnergy(s, h, s.data.rules.energyPerAttack);
