@@ -1,0 +1,141 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../src/engine.js');
+const P = require('../src/progression.js');
+const BASE = require('../src/data.js');
+
+const clone = () => { const d = JSON.parse(JSON.stringify(BASE)); d.levels.xpToNext = BASE.levels.xpToNext; return d; };
+const LINEUP = [
+  { id: 'taunt', row: 'front' }, { id: 'warden', row: 'front' },
+  { id: 'duelist', row: 'middle' }, { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' },
+];
+const run = (s, secs, auto) => { const end = s.time + secs; while (!s.over && s.time < end) { if (auto) E.autoUlts(s, auto); E.step(s, 0.05); } };
+
+test('valid lineup passes', () => {
+  assert.deepEqual(E.validateLineup(LINEUP, 'guard'), { ok: true, errors: [] });
+});
+
+test('invalid lineups are rejected with a reason', () => {
+  const bad = (lu, pal = 'guard') => E.validateLineup(lu, pal).errors.join(' ');
+  assert.match(bad(LINEUP.slice(0, 4)), /exactly 5/);
+  assert.match(bad([...LINEUP.slice(0, 4), { id: 'taunt', row: 'front' }]), /twice/);
+  assert.match(bad([...LINEUP.slice(0, 4), { id: 'archer', row: 'front' }]), /can't stand in the front/);
+  assert.match(bad([{ id: 'taunt', row: 'front' }, { id: 'warden', row: 'front' }, { id: 'anvil', row: 'front' },
+    { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' }]), /front row holds at most 2/);
+  assert.match(bad(LINEUP, 'nope'), /Pick a pal/);
+  assert.match(bad([...LINEUP.slice(0, 4), { id: 'ghost', row: 'back' }]), /Unknown hero/);
+  assert.throws(() => E.createBattle({ lineup: LINEUP.slice(0, 3), palId: 'guard' }), /Invalid lineup/);
+});
+
+test('formation order is front to back and drives hotkey slots', () => {
+  const shuffled = [LINEUP[4], LINEUP[2], LINEUP[0], LINEUP[3], LINEUP[1]];
+  const s = E.createBattle({ lineup: shuffled, palId: 'guard', seed: 1 });
+  assert.deepEqual(s.heroes.map(h => h.row), ['front', 'front', 'middle', 'back', 'back']);
+  s.heroes.forEach((h, i) => assert.equal(h.slot, i));
+});
+
+test('same seed replays an identical fight; a different seed differs', () => {
+  const play = seed => { const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed }); run(s, 200, 'smart'); return JSON.stringify([s.time, s.winner, s.timeline]); };
+  assert.equal(play(42), play(42));
+  assert.notEqual(play(42), play(43));
+});
+
+test('ult rejects: not enough energy, downed hero, bad slot, finished battle', () => {
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1 });
+  s.heroes[2].energy = 64;
+  assert.deepEqual(E.useUlt(s, 2), { ok: false, reason: 'not-enough-energy' });
+  assert.equal(s.heroes[2].energy, 64, 'failed ult must not spend energy');
+  s.heroes[3].energy = 100; s.heroes[3].alive = false;
+  assert.deepEqual(E.useUlt(s, 3), { ok: false, reason: 'hero-down' });
+  assert.deepEqual(E.useUlt(s, 9), { ok: false, reason: 'no-such-hero' });
+  s.heroes[2].energy = 100;
+  assert.deepEqual(E.useUlt(s, 2), { ok: true });
+  assert.equal(s.heroes[2].energy, 0);
+  s.over = true; s.heroes[0].energy = 100;
+  assert.deepEqual(E.useUlt(s, 0), { ok: false, reason: 'battle-over' });
+});
+
+test('breaking Rift Ward staggers the boss', () => {
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1 });
+  run(s, 10.05);
+  assert.ok(s.boss.ward, 'ward should be up at 10s');
+  s.boss.ward.hp = 1;
+  run(s, 1.5);
+  assert.equal(s.boss.ward, null);
+  assert.ok(s.timeline.some(e => e.type === 'ward-broken'));
+  assert.ok(s.boss.staggerT > 0);
+});
+
+test('an unbroken Rift Ward explodes, hurts everyone and applies Rift Burn', () => {
+  const d = clone(); d.boss.ward.amount = 1e9;
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1, data: d });
+  run(s, 10 + d.boss.ward.duration + 0.1);
+  const burst = s.timeline.find(e => e.type === 'ward-burst');
+  assert.ok(burst, 'ward should have exploded');
+  assert.ok(burst.total > 0);
+  assert.ok(s.heroes.filter(h => h.alive).every(h => h.burnT > 0));
+  const r = E.analyze(Object.assign(s, { over: true, winner: 'boss' }));
+  assert.match(r.headline, /Rift Ward exploded/);
+});
+
+test('taunt pulls the mark and the tank survives the slam', () => {
+  const d = clone(); d.boss.ward.times = []; d.boss.mark.times = [1];
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 2, data: d });
+  run(s, 1.1);
+  assert.ok(s.boss.mark && s.boss.mark.target !== 'taunt');
+  s.heroes[0].energy = 100;
+  assert.ok(E.useUlt(s, 0).ok);
+  assert.equal(s.boss.mark.target, 'taunt');
+  run(s, 3);
+  const slam = s.timeline.find(e => e.type === 'slam');
+  assert.equal(slam.hero, 'taunt'); assert.equal(slam.killed, false);
+});
+
+test('an unanswered slam kills a hurt backliner; a barrier in the windup saves them', () => {
+  const setup = () => {
+    const d = clone(); d.boss.ward.times = []; d.boss.mark.times = [1];
+    const s = E.createBattle({ lineup: LINEUP, palId: 'spark', seed: 2, data: d });
+    run(s, 1.1);
+    const tgt = s.heroes.find(h => h.id === s.boss.mark.target);
+    tgt.hp = Math.round(tgt.maxHp * 0.9);
+    return { s, tgt };
+  };
+  const a = setup(); run(a.s, 3);
+  assert.equal(a.tgt.alive, false, 'unanswered slam should kill');
+  assert.match(E.analyze(Object.assign(a.s, { over: true, winner: 'boss' })).headline, /Crushing Slam killed/);
+  const b = setup(); b.s.heroes[1].energy = 100; assert.ok(E.useUlt(b.s, 1).ok); run(b.s, 3);
+  assert.equal(b.tgt.alive, true, 'barrier should save the marked hero');
+});
+
+test('levels and pals change stats', () => {
+  const s1 = E.createBattle({ lineup: LINEUP, palId: 'spark', seed: 1 });
+  const s5 = E.createBattle({ lineup: LINEUP, palId: 'spark', seed: 1, levels: { duelist: 5 } });
+  const sg = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 1 });
+  const duel = s => s.heroes.find(h => h.id === 'duelist');
+  assert.ok(duel(s5).atk > duel(s1).atk && duel(s5).maxHp > duel(s1).maxHp);
+  assert.ok(duel(sg).maxHp > duel(s1).maxHp, 'guard pal adds HP');
+});
+
+test('progression: XP, level-ups, records, corrupt saves', () => {
+  let save = P.newSave();
+  let r = P.applyResult(save, { heroIds: ['duelist'], win: true, key: 'k', time: 40 });
+  assert.equal(r.gains[0].from, 1); assert.equal(r.gains[0].to, 2); // 100 xp >= 100 needed at level 1
+  r = P.applyResult(r.save, { heroIds: ['duelist'], win: false, key: 'k', time: 30 });
+  assert.deepEqual(r.save.records.k, { w: 1, l: 1, best: 40 });
+  assert.equal(save.heroes.duelist, undefined, 'applyResult must not mutate the old save');
+  const bad = { getItem: () => '{not json' };
+  assert.deepEqual(P.load(bad), P.newSave());
+  assert.deepEqual(P.load(null), P.newSave());
+  let maxed = P.newSave(); for (let i = 0; i < 100; i++) maxed = P.applyResult(maxed, { heroIds: ['archer'], win: true, key: 'k', time: 1 }).save;
+  assert.equal(maxed.heroes.archer.level, BASE.levels.max);
+});
+
+test('balance smoke: playing the mechanics beats never ulting, on a good lineup', () => {
+  let smart = 0, never = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const a = E.createBattle({ lineup: LINEUP, palId: 'guard', seed }); run(a, 200, 'smart'); if (a.winner === 'heroes') smart++;
+    const b = E.createBattle({ lineup: LINEUP, palId: 'guard', seed }); run(b, 200); if (b.winner === 'heroes') never++;
+  }
+  assert.ok(smart >= 12, `smart won ${smart}/20`);
+  assert.equal(never, 0);
+});
