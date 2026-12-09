@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heros Unite</title>
+<meta name="claude:search" content="An original browser squad RPG prototype. Pick five heroes and a pal, place them in front, middle and back rows, then fight a rift boss whose shield must be broken in time and whose slam must be blocked. Heroes auto-attack while you time each hero's ultimate; the result screen explains what swung the fight. Colorful cartoon fantasy, similar to team-building auto-battler RPGs, with no shop or paid power.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Heros Unite</h1>
+  <span class="tag">v0.1 · one boss · no shop, ever</span>
+</header>
+
+<main>
+  <!-- Squad select -->
+  <section id="squad" class="screen">
+    <div class="sq-head">
+      <div>
+        <h2>Build your squad</h2>
+        <p>Pick 5 heroes and a pal. Each hero only fits certain rows, and a row holds 2 at most.</p>
+      </div>
+      <div class="sq-meta" id="sqMeta"></div>
+    </div>
+    <div class="sq-grid">
+      <div class="roster" id="roster"></div>
+      <aside class="panel">
+        <h3>Formation <span class="sub">front takes the boss's hits</span></h3>
+        <div id="rows"></div>
+        <h3>Pal</h3>
+        <div class="pals" id="palPick"></div>
+        <div class="err" id="sqErr" role="status"></div>
+        <div class="rec" id="lineupRec"></div>
+        <button class="btn big" id="startBtn">Fight the Rift Boss</button>
+        <button class="btn ghost small" id="resetBtn">Reset progress</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Battle -->
+  <section id="battle" class="screen" hidden>
+    <div class="bar-top">
+      <span class="clock" id="clock">0.0s</span>
+      <div class="seg" id="speedSeg" role="group" aria-label="Speed">
+        <button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button>
+      </div>
+      <button class="btn" id="autoBtn" aria-pressed="false">Auto ults: off</button>
+      <button class="btn" id="pauseBtn">Pause</button>
+      <button class="btn ghost" id="quitBtn">Give up</button>
+    </div>
+    <div class="boss" id="bossCard"></div>
+    <div class="callout" id="callout" aria-live="polite"></div>
+    <div class="formation" id="formation"></div>
+    <p class="hint">Click a hero or press 1–5 to fire their ult when it says READY. Space pauses (you can still fire while paused).</p>
+    <div class="toast" id="toast" role="status"></div>
+  </section>
+
+  <!-- Result -->
+  <section id="result" class="screen" hidden>
+    <div class="res-head">
+      <h2 id="rTitle"></h2>
+      <p id="rHead"></p>
+    </div>
+    <div class="tipbox"><b id="rTipLabel"></b><p id="rTip"></p></div>
+    <div class="res-grid">
+      <div><h3>Key moments</h3><ol class="tl" id="rTl"></ol></div>
+      <div><h3>Damage, healing, shields</h3><div id="rMeter"></div></div>
+      <div><h3>Experience</h3><div id="rXp"></div></div>
+    </div>
+    <div class="res-btns">
+      <button class="btn big" id="rSame">Retry same seed</button>
+      <button class="btn big alt" id="rNew">Retry new seed</button>
+      <button class="btn big ghost" id="rChange">Change lineup</button>
+    </div>
+    <p class="seed" id="rSeed"></p>
+  </section>
+</main>
+
+<script src="src/data.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/progression.js"></script>
+<script src="src/sprites.js"></script>
+<script src="src/ui.js"></script>
+</body>
+</html>

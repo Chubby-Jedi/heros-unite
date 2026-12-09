@@ -384,8 +384,10 @@
         case 'mend':
           if (alive.some(x => x.hp / x.maxHp < 0.4) || avg < 0.6 || alive.filter(x => x.burnT > 0).length >= 3) fire(h);
           break;
-        default: // smash, flurry, volley, hex, rally: save for the ward or a stagger
-          if (b.ward || b.staggerT > 0 || wardSoon > 14) fire(h);
+        default: { // smash, flurry, volley, hex, rally: save for the ward unless there's time to recharge first
+          const recharge = 100 / (s.data.rules.energyPerAttack * (1 + s.pal.energyBonus) / h.aspd);
+          if (b.ward || b.staggerT > 0 || wardSoon > recharge + 0.5) fire(h);
+        }
       }
     }
     return fired;
@@ -412,7 +414,7 @@
         if (fail.held.length) tip = `${fail.held.join(' and ')} had a full ult and held it through the ward.`;
         else if (!has2('anvil')) tip = `${heroLabel(s, 'anvil')}'s ult does +50% to wards. Or save every damage ult until the ward goes up.`;
         else if (s.pal.id !== 'spark') tip = `${nameOf(s.data.pals.find(p => p.id === 'spark'))} gives every hero +20 energy the moment the ward goes up.`;
-        else tip = 'Fire your damage ults inside the 6s ward window, not before it. The Hexer\'s +25% stacks with everything.';
+        else tip = `Fire your damage ults inside the ${s.data.boss.ward.duration}s ward window, not before it. ${heroLabel(s, 'hexer')}'s Evil Eye (+${Math.round(100 * s.data.tuning.hexVuln)}%) stacks with everything.`;
       } else if (fail) {
         const who = s.heroes.find(h => h.id === fail.hero);
         headline = `Crushing Slam killed ${who.name} at ${sec(fail.t)}.`;
@@ -426,7 +428,7 @@
       } else {
         const d = s.timeline.find(e => e.type === 'death');
         headline = d ? `${s.heroes.find(h => h.id === d.hero).name} went down at ${sec(d.t)} to steady damage, and it snowballed.` : 'Squad defeated.';
-        tip = has(s, 'healer') ? 'Put a second tank in front so the boss splits its hits.' : `Bring the ${heroLabel(s, 'healer')}, or a second tank to split the boss's hits.`;
+        tip = has(s, 'healer') ? 'Put a second tank in front so the boss splits its hits.' : `Bring ${heroLabel(s, 'healer')}, or a second tank to split the boss's hits.`;
       }
     }
     return { win: s.winner === 'heroes', time: s.time, headline, tip, timeline: tl, meter, standing, bossHpPct: s.boss.hp / s.boss.maxHp };
