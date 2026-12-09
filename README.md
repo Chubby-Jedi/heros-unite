@@ -13,12 +13,14 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 
 | Action | Mouse | Keyboard |
 |---|---|---|
-| Add or remove a hero | Click their card | |
-| Move a hero to another row | "To Middle" / "To Front" / "To Back" on the formation panel | |
+| Open the boss fight | Town screen: "Rift Bosses" (everything else in town is locked for now) | |
+| Add or remove a hero | Click their portrait (or a portrait in the team bar to remove) | |
+| Move a hero to another row | Click the row tag under them in the team bar (⇄ means they have another row) | |
+| Filter by role | Role chips above the portraits | |
 | Fire an ultimate | Click a hero card that says READY | `1`–`5` (front to back) |
 | Pause or resume (you can fire while paused) | Pause button | `Space` |
 | Speed | 0.5× / 1× / 2× | |
-| Let the game time ults for you | "Auto ults" toggle | |
+| Let the game time ults for you | "Auto" button | |
 
 ## The fight
 
@@ -37,9 +39,9 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 | 1 | Knight Reaver | Tank | Front | Come and Get It: the boss can only hit him for 4s, and the mark jumps onto him |
 | 2 | Paladin Jay | Tank | Front, Middle | Hold the Line: a team shield worth 30% of her max HP, lasting 3s |
 | 3 | Andy | Bruiser | Front, Middle | Drop the Anvil: a 4x hit, +50% against wards |
-| 4 | Zora | Damage | Middle | Thousand Cuts: three 1.6x hits, each with a 50% crit chance |
-| 5 | Bowflex | Damage | Middle, Back | Night Volley: five 0.9x arrows |
-| 6 | Guston | Support | Back | Evil Eye: a 1.5x hit, then the boss takes +35% damage for 6s |
+| 4 | Zora | Bruiser | Middle | Thousand Cuts: three 1.6x hits, each with a 50% crit chance |
+| 5 | Bowflex | Sharpshooter | Middle, Back | Night Volley: five 0.9x arrows |
+| 6 | Guston | Disruptor | Back | Evil Eye: a 1.5x hit, then the boss takes +35% damage for 6s |
 | 7 | Kissamee | Healer | Back | Pond Blessing: heals everyone 25% and cleanses burn |
 | 8 | Goober | Support | Middle, Back | War Beat: +35 energy to allies and +15% attack for 5s |
 
@@ -47,6 +49,8 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 |---|---|---|
 | Henry | +8% team HP | The first time an ally drops under 30% HP, shields them |
 | Sparks | +10% energy gain | +20 energy to every hero when Rift Ward goes up |
+
+Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor. No Mage yet.
 
 ## Tuning
 

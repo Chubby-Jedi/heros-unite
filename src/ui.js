@@ -18,10 +18,10 @@
     sel.lineup = save.lastLineup.map(p => ({ id: p.id, row: p.row }));
     sel.palId = save.lastPal;
   }
-  let B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
+  let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
   }
 
@@ -31,75 +31,129 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
   }
 
-  // ---- Squad select ----------------------------------------------------------------
+  // ---- Squad select ("Gather your team") ----------------------------------------------
   const inRow = r => sel.lineup.filter(p => p.row === r).length;
+  const ROW_ABBR = { front: 'F', middle: 'M', back: 'B' };
+  let tab = 'heroes', focusId = null, roleFilter = 'All';
+  const roleOf = r => D.roles.find(x => x.id === r) || { icon: '?', color: '#888' };
+  const roleBadge = r => `<span class="rb" style="--rc:${roleOf(r).color}" title="${esc(r)}">${roleOf(r).icon}</span>`;
+
+  function heroPower(d) {
+    const lv = P.heroProgress(save, d.id).level;
+    return Math.round((d.hp * 0.5 + d.atk * 12 / d.aspd + d.def * 1500 + (d.healsOnAttack || 0) * 800) * (1 + D.levels.statPerLevel * (lv - 1)));
+  }
 
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
     if (i >= 0) { sel.lineup.splice(i, 1); return renderSquad(); }
-    if (sel.lineup.length >= D.rules.squadSize) return msg(`Squad is full. Remove someone first.`);
+    if (sel.lineup.length >= D.rules.squadSize) return renderSquad('Team is full. Tap a hero in your team to remove them.');
     const d = heroDef(id);
     const row = d.rows.find(r => inRow(r) < D.rules.rowCap);
-    if (!row) return msg(`No room for ${nm(d)}: the ${d.rows.join(' and ')} ${d.rows.length > 1 ? 'rows are' : 'row is'} full. Move someone first.`);
+    if (!row) return renderSquad(`No room for ${nm(d)}: the ${d.rows.join(' and ')} ${d.rows.length > 1 ? 'rows are' : 'row is'} full. Move someone first.`);
     sel.lineup.push({ id, row });
     renderSquad();
   }
 
-  function moveHero(id, row) {
-    const p = sel.lineup.find(x => x.id === id);
-    if (!p || inRow(row) >= D.rules.rowCap || !heroDef(id).rows.includes(row)) return;
-    p.row = row; renderSquad();
+  // Row tag on a team slot: step to the hero's next legal row that has room
+  function cycleRow(id) {
+    const p = sel.lineup.find(x => x.id === id), d = heroDef(id);
+    if (!p) return;
+    const opts = d.rows.filter(r => r !== p.row);
+    if (!opts.length) return renderSquad(`${nm(d)} only fights in the ${p.row} row.`);
+    const to = opts.find(r => inRow(r) < D.rules.rowCap);
+    if (!to) return renderSquad(`The ${opts.join(' and ')} ${opts.length > 1 ? 'rows are' : 'row is'} full (2 max).`);
+    p.row = to; renderSquad();
   }
 
   function msg(t) { $('sqErr').textContent = t; }
 
-  function renderSquad() {
+  function card(id, o) {
+    // o: {lv, picked, label, small}
+    return `<span class="pc${o.picked ? ' picked' : ''}${o.small ? ' small' : ''}">
+      ${S.svg(id, 'face', true)}
+      ${o.lv != null ? `<span class="lvb">${o.lv}</span>` : ''}
+      ${o.role ? roleBadge(o.role) : ''}
+      ${o.picked ? '<span class="tick" aria-hidden="true">✔</span>' : ''}
+      ${o.label ? `<span class="pn">${esc(o.label)}</span>` : ''}</span>`;
+  }
+
+  function infoFor(id) {
+    const d = heroDef(id);
+    if (!d) {
+      const p = D.pals.find(x => x.id === id);
+      return `<div class="info-art">${S.svg(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span></h3>
+        <p>${esc(p.passive)} ${esc(p.trigger)}</p></div>`;
+    }
+    const pr = P.heroProgress(save, d.id);
+    const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
+    return `<div class="info-art">${S.svg(d.id)}</div><div>
+      <h3>${esc(nm(d))} <span class="role" style="--rc:${roleOf(d.role).color}">${roleOf(d.role).icon} ${esc(d.role)}</span> <span class="lv">Lv ${pr.level}</span></h3>
+      <p class="rows-ok">Fights in: ${d.rows.map(cap).join(' or ')}</p>
+      <p><b class="u">${esc(d.ult.name)}.</b> ${esc(d.ult.text)}</p>
+      <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></div>`;
+  }
+
+  function renderSquad(note) {
     msg('');
-    $('roster').innerHTML = D.heroes.map(d => {
-      const placed = sel.lineup.find(p => p.id === d.id);
-      const pr = P.heroProgress(save, d.id);
-      const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
-      return `<button class="hc${placed ? ' in' : ''}" data-id="${esc(d.id)}" aria-pressed="${!!placed}">
-        <span class="state">${placed ? 'In squad · ' + cap(placed.row) : 'Add'}</span>
-        ${S.svg(d.id)}
-        <span class="nm">${esc(nm(d))}<span class="lv">Lv ${pr.level}</span></span>
-        <span class="xpbar" title="XP"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>
-        <span class="meta">${esc(d.role)} · ${d.rows.map(cap).join(' or ')}</span>
-        <span class="ult"><b>${esc(d.ult.name)}.</b> ${esc(d.ult.text)}</span>
-      </button>`;
+    $('tabHeroes').classList.toggle('on', tab === 'heroes'); $('tabHeroes').setAttribute('aria-selected', tab === 'heroes');
+    $('tabPal').classList.toggle('on', tab === 'pal'); $('tabPal').setAttribute('aria-selected', tab === 'pal');
+    $('roleBar').hidden = tab !== 'heroes';
+    $('roleBar').innerHTML = ['All', ...D.roles.map(r => r.id)].map(r => {
+      const n = r === 'All' ? D.heroes.length : D.heroes.filter(d => d.role === r).length;
+      return `<button class="rf${roleFilter === r ? ' on' : ''}" data-role="${esc(r)}" aria-pressed="${roleFilter === r}" ${n ? '' : 'disabled title="No heroes with this role yet"'}>${r === 'All' ? '' : roleOf(r).icon + ' '}${esc(r)}</button>`;
     }).join('');
-
-    $('rows').innerHTML = D.rules.rows.map(r => {
-      const here = sel.lineup.filter(p => p.row === r);
-      const chips = here.map(p => {
-        const d = heroDef(p.id);
-        const moves = d.rows.filter(o => o !== r).map(o =>
-          `<button data-move="${esc(p.id)}" data-row="${o}" ${inRow(o) >= D.rules.rowCap ? 'disabled title="That row is full"' : ''}>To ${cap(o)}</button>`).join('');
-        return `<div class="chip">${S.svg(p.id)}<span class="cn">${esc(nm(d))}</span>${moves}<button data-remove="${esc(p.id)}" aria-label="Remove ${esc(nm(d))}">Remove</button></div>`;
+    if (tab === 'heroes') {
+      $('roster').innerHTML = D.heroes.filter(d => roleFilter === 'All' || d.role === roleFilter).map(d => {
+        const placed = sel.lineup.find(p => p.id === d.id);
+        return `<button class="pick" data-id="${esc(d.id)}" aria-pressed="${!!placed}" aria-label="${esc(nm(d))}, ${esc(d.role)}${placed ? ', in team' : ''}">
+          ${card(d.id, { lv: P.heroProgress(save, d.id).level, picked: !!placed, label: nm(d), role: d.role })}
+          <span class="rowpips">${D.rules.rows.map(r => `<i class="${d.rows.includes(r) ? 'on' : ''}" title="${cap(r)}">${ROW_ABBR[r]}</i>`).join('')}</span></button>`;
       }).join('');
-      const empties = Array.from({ length: D.rules.rowCap - here.length }, () => '<div class="empty">Empty</div>').join('');
-      return `<div class="rowbox"><div class="rl">${cap(r)}<span>${here.length}/${D.rules.rowCap}</span></div>${chips}${empties}</div>`;
-    }).join('');
+    } else {
+      $('roster').innerHTML = D.pals.map(p => `<button class="pick" data-pal="${esc(p.id)}" aria-pressed="${sel.palId === p.id}" aria-label="${esc(nm(p))}, pal">
+        ${card(p.id, { picked: sel.palId === p.id, label: nm(p) })}</button>`).join('');
+    }
+    const fid = focusId || (tab === 'pal' ? sel.palId : (sel.lineup[0] && sel.lineup[0].id) || D.heroes[0].id);
+    $('info').innerHTML = infoFor(tab === 'pal' && heroDef(fid) ? sel.palId : fid);
 
-    $('palPick').innerHTML = D.pals.map(p => `<button class="pal${sel.palId === p.id ? ' on' : ''}" data-pal="${esc(p.id)}" aria-pressed="${sel.palId === p.id}">
-      ${S.svg(p.id)}<b>${esc(nm(p))}</b>${esc(p.passive)} ${esc(p.trigger)}</button>`).join('');
+    // Team bar: slots in battle order, back row on the left, front row nearest the boss
+    const order = [...sel.lineup].sort((a, b) => D.rules.rows.indexOf(b.row) - D.rules.rows.indexOf(a.row));
+    const slots = order.map(p => {
+      const d = heroDef(p.id);
+      return `<div class="slot"><button class="slotpc" data-remove="${esc(p.id)}" aria-label="Remove ${esc(nm(d))}">${card(p.id, { lv: P.heroProgress(save, p.id).level })}</button>
+        <button class="rowtag r-${p.row}" data-cycle="${esc(p.id)}" ${d.rows.length < 2 ? 'disabled' : ''} title="${d.rows.length < 2 ? 'Only fits ' + p.row : 'Move to another row'}">${cap(p.row)}${d.rows.length > 1 ? ' ⇄' : ''}</button></div>`;
+    });
+    while (slots.length < D.rules.squadSize) slots.push('<div class="slot"><span class="pc empty"></span><span class="rowtag ghost">Empty</span></div>');
+    $('slots').innerHTML = slots.join('');
+    const pal = D.pals.find(p => p.id === sel.palId);
+    $('palSlot').innerHTML = card(pal.id, {}) + `<span class="rowtag pal">Pal</span>`;
+    $('palSlot').setAttribute('aria-label', `Pal: ${nm(pal)}. Change pal`);
+    $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
 
     const v = E.validateLineup(sel.lineup, sel.palId, D);
     $('startBtn').disabled = !v.ok;
-    if (!v.ok && sel.lineup.length) msg(v.errors[0]);
-    else if (!sel.lineup.length) msg('Click heroes on the left to add them.');
+    if (note) msg(note);
+    else if (!v.ok && sel.lineup.length) msg(v.errors[0]);
+    else if (!sel.lineup.length) msg('Tap heroes to add them. F / M / B shows which rows each hero can fight in.');
     const rec = v.ok && save.records[E.lineupKey(sel.lineup, sel.palId, D)];
     $('lineupRec').textContent = rec ? `This exact lineup: ${rec.w} won, ${rec.l} lost${rec.best != null ? `, best ${rec.best.toFixed(1)}s` : ''}.` : v.ok ? 'New lineup: no record yet.' : '';
     const tot = Object.values(save.records).reduce((a, r) => [a[0] + r.w, a[1] + r.l], [0, 0]);
     $('sqMeta').textContent = `Record ${tot[0]} won, ${tot[1]} lost`;
   }
 
-  $('roster').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) toggleHero(b.dataset.id); });
-  $('rows').addEventListener('click', e => {
-    const m = e.target.closest('[data-move]'); if (m) return moveHero(m.dataset.move, m.dataset.row);
+  $('roster').addEventListener('click', e => {
+    const b = e.target.closest('[data-id]'); if (b) { focusId = b.dataset.id; return toggleHero(b.dataset.id); }
+    const p = e.target.closest('[data-pal]'); if (p) { sel.palId = focusId = p.dataset.pal; renderSquad(); }
+  });
+  const peek = e => { const b = e.target.closest('[data-id],[data-pal]'); if (b) { const id = b.dataset.id || b.dataset.pal; if (id !== focusId) { focusId = id; $('info').innerHTML = infoFor(id); } } };
+  $('roster').addEventListener('mouseover', peek); $('roster').addEventListener('focusin', peek);
+  $('roleBar').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (b && !b.disabled) { roleFilter = b.dataset.role; renderSquad(); } });
+  document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; focusId = null; renderSquad(); } });
+  $('slots').addEventListener('click', e => {
+    const c = e.target.closest('[data-cycle]'); if (c) return cycleRow(c.dataset.cycle);
     const r = e.target.closest('[data-remove]'); if (r) toggleHero(r.dataset.remove);
   });
-  $('palPick').addEventListener('click', e => { const b = e.target.closest('[data-pal]'); if (b) { sel.palId = b.dataset.pal; renderSquad(); } });
+  $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
   $('startBtn').addEventListener('click', () => startBattle());
   $('resetBtn').addEventListener('click', () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Click again to wipe levels and records'; setTimeout(() => { resetArmed = false; $('resetBtn').textContent = 'Reset progress'; }, 3000); return; }
@@ -131,7 +185,18 @@
     show('battle');
     buildArena();
     running = true; paused = false; acc = 0;
-    $('pauseBtn').textContent = 'Pause'; $('battle').classList.remove('paused');
+    $('pauseBtn').textContent = 'Pause'; $('battle').classList.remove('paused'); $('pauseBox').hidden = true;
+    introUntil = performance.now() + (REDUCE ? 0 : dur(1300));
+    if (!REDUCE) {
+      B.heroes.forEach((h, i) => {
+        const el = refs.heroes[i].body;
+        anim(el, [{ transform: 'translateX(-420%)' }, { transform: 'translateX(-420%)', offset: 0.05 + 0.08 * (4 - i) / 4 }, { transform: 'translateX(12%) translateY(-6%)', offset: 0.85 }, { transform: 'translateX(0)' }], 1150, { easing: 'ease-out' });
+        const idle = el.querySelector('.idle');
+        anim(idle, Array.from({ length: 9 }, (_, k) => ({ transform: k % 2 ? 'translateY(-5%) rotate(4deg)' : 'translateY(0) rotate(-2deg)' })), 1000);
+      });
+      anim(refs.bossBody, [{ transform: 'translateY(-130%)', opacity: 0 }, { transform: 'translateY(-130%)', opacity: 1, offset: 0.55 }, { transform: 'translateY(4%) scaleY(.9)', offset: 0.85 }, { transform: 'translateY(0)' }], 1250, { easing: 'ease-in' });
+      setTimeout(() => { if (refs) shake(10); }, dur(1060));
+    }
     render();
   }
 
@@ -170,13 +235,13 @@
       <div class="bar ward" id="bWard" hidden><i id="bWardI"></i><span class="t" id="bWardT"></span></div>
       <div class="next" id="bNext"></div>`;
     $('herobar').innerHTML = B.heroes.map(h => `
-      <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="Fire ${esc(h.ult.name)} (key ${h.slot + 1})">
-        <span class="key">${h.slot + 1}</span>${S.svg(h.id)}
-        <span class="hn">${esc(h.name)}</span>
+      <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="${esc(h.name)}: fire ${esc(h.ult.name)} (key ${h.slot + 1})" title="${esc(h.ult.name)}: ${esc(h.ult.text)}">
+        <span class="key">${h.slot + 1}</span>${card(h.id, { lv: P.heroProgress(save, h.id).level, label: h.name, role: heroDef(h.id).role })}
+        <span class="rdy"></span><span class="chips"></span>
         <span class="bars"><span class="bar hp"><i class="f"></i><i class="sh"></i><span class="t"></span></span><span class="bar en"><i class="f"></i></span></span>
-        <span class="hu"><span>${esc(h.ult.name)}</span><span class="rdy"></span></span>
-        <span class="chips"></span>
       </button>`).join('');
+    $('palBadge').innerHTML = card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
+    $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}`;
     refs = {
       arena: $('arena'), boss: $('uBoss'), bossBody: $('uBoss').querySelector('.body'), cracks: $('uBoss').querySelector('.cracks'),
       heroes: B.heroes.map(h => {
@@ -237,6 +302,24 @@
     if (!a) { p.remove(); return; }
     a.onfinish = () => { p.remove(); if (onHit) onHit(t); };
   }
+  // Basic-attack motions for each rig. hit = fraction of the motion where the blow lands.
+  const ARM = {
+    swing: { ms: 460, hit: 0.55, f: [{ transform: 'rotate(0)' }, { transform: 'rotate(-28deg)', offset: 0.3 }, { transform: 'rotate(115deg)', offset: 0.58 }, { transform: 'rotate(95deg)', offset: 0.7 }, { transform: 'rotate(0)' }] },
+    bash: { ms: 400, hit: 0.5, f: [{ transform: 'translate(0,0)' }, { transform: 'translate(-6px,0)', offset: 0.3 }, { transform: 'translate(18px,-3px) scale(1.12)', offset: 0.5 }, { transform: 'translate(0,0)' }] },
+    thrust: { ms: 360, hit: 0.45, f: [{ transform: 'translate(0,0) rotate(0)' }, { transform: 'translate(-8px,2px) rotate(8deg)', offset: 0.3 }, { transform: 'translate(22px,-3px) rotate(-6deg)', offset: 0.45 }, { transform: 'translate(0,0) rotate(0)' }] },
+    shoot: { ms: 440, hit: 0.5, f: [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(-12px)', offset: 0.45 }, { transform: 'translateX(40px)', opacity: 0, offset: 0.55 }, { transform: 'translateX(0)', opacity: 0, offset: 0.8 }, { transform: 'translateX(0)', opacity: 1 }] },
+    cast: { ms: 460, hit: 0.5, f: [{ transform: 'rotate(0)' }, { transform: 'rotate(-38deg)', offset: 0.35 }, { transform: 'rotate(14deg)', offset: 0.55 }, { transform: 'rotate(0)' }] },
+    drum: { ms: 420, hit: 0.3, f: [{ transform: 'rotate(0)' }, { transform: 'rotate(-38deg)', offset: 0.3 }, { transform: 'rotate(10deg)', offset: 0.5 }, { transform: 'rotate(-38deg)', offset: 0.75 }, { transform: 'rotate(0)' }] },
+    claw: { ms: 520, hit: 0.6, f: [{ transform: 'rotate(0)' }, { transform: 'rotate(45deg)', offset: 0.4 }, { transform: 'rotate(-30deg)', offset: 0.62 }, { transform: 'rotate(0)' }] },
+  };
+  // Plays the swing and returns ms (already speed-scaled) until the blow lands
+  function swingArm(id, big) {
+    const u = unitEl(id), rig = S.RIG[id === 'boss' ? 'rift' : id];
+    if (!u || !rig || REDUCE) return 0;
+    const m = ARM[rig.kind], arm = u.querySelector('.arm');
+    anim(arm, m.f, big ? m.ms * 1.3 : m.ms, { easing: 'ease-in-out' });
+    return dur((big ? m.ms * 1.3 : m.ms) * m.hit);
+  }
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
     const el = bodyOf(id); if (!el) return;
@@ -257,6 +340,7 @@
   }
 
   function ultFx(h) {
+    swingArm(h.id, true);
     const me = centerOf(h.id), bc = centerOf('boss', 0.5);
     anim(bodyOf(h.id), [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-18%) scale(1.08)' }, { transform: 'translateY(0) scale(1)' }], 380);
     if (me) ring(me.x, me.y, '#ffc845', me.w * 1.3, 520);
@@ -283,12 +367,17 @@
       switch (ev.type) {
         case 'attack':
           if (ev.source === 'boss') {
-            lunge('boss', -10, 320);
-            const t = centerOf(ev.target); if (t) setTimeout(() => slash(t.x, t.y, t.w * 0.9, '#ff4f9a'), dur(140));
+            const hit = swingArm('boss');
+            lunge('boss', -6, 520);
+            const t = centerOf(ev.target); if (t) setTimeout(() => { if (refs) slash(t.x, t.y, t.w * 0.9, '#ff4f9a'); }, hit || dur(140));
           } else if (MELEE[ev.source]) {
-            lunge(ev.source, 45, 300);
-            const bc = centerOf('boss'); if (bc) setTimeout(() => slash(bc.x - bc.w * 0.15, bc.y + 10, bc.w * 0.35, '#fff3c4'), dur(150));
-          } else shoot(SHOT[ev.source] || 'orb', ev.source, 'boss');
+            const hit = swingArm(ev.source);
+            lunge(ev.source, 18, 420);
+            const bc = centerOf('boss'); if (bc) setTimeout(() => { if (refs) slash(bc.x - bc.w * 0.15, bc.y + 10, bc.w * 0.35, '#fff3c4'); }, hit || dur(150));
+          } else {
+            const hit = swingArm(ev.source);
+            shoot(SHOT[ev.source] || 'orb', ev.source, 'boss', hit * Math.max(1, speed));
+          }
           break;
         case 'dmg':
           if (ev.target !== 'boss') flash(ev.target);
@@ -390,7 +479,7 @@
 
   function frame(ts) {
     const dt = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts;
-    if (running && !paused) {
+    if (running && !paused && ts >= introUntil) {
       acc += dt * speed;
       while (acc >= STEP && !B.over) {
         if (auto) E.autoUlts(B);
@@ -411,16 +500,19 @@
   $('autoBtn').addEventListener('click', () => {
     auto = !auto;
     $('autoBtn').classList.toggle('on', auto); $('autoBtn').setAttribute('aria-pressed', auto);
-    $('autoBtn').textContent = `Auto ults: ${auto ? 'on' : 'off'}`;
+    $('autoBtn').title = `Auto ults ${auto ? 'on' : 'off'}`;
   });
   function togglePause() {
     if (!running) return;
     paused = !paused;
     $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+    $('pauseBox').hidden = !paused;
     $('battle').classList.toggle('paused', paused);
     render();
   }
   $('pauseBtn').addEventListener('click', togglePause);
+  $('contBtn').addEventListener('click', togglePause);
+  $('retreatBtn').addEventListener('click', () => $('quitBtn').click());
   $('quitBtn').addEventListener('click', () => { running = false; show('squad'); renderSquad(); });
 
   document.addEventListener('keydown', e => {
@@ -466,6 +558,25 @@
   $('rNew').addEventListener('click', () => startBattle());
   $('rChange').addEventListener('click', () => { show('squad'); renderSquad(); });
 
+  // ---- Town hub --------------------------------------------------------------------------
+  const QUIPS = ['The rift is open again. Someone left it on.', 'Krylex has one eye and it is always on you.',
+    'Everything here is earned. Including your bruises.', 'Gear is coming. Until then, hit harder.',
+    'Front row takes the hits. Back row takes the credit.', 'Break the ward or wear the ward.'];
+  function renderHub() {
+    const lead = (sel.lineup.find(p => p.row === 'front') || sel.lineup[0] || { id: 'taunt' }).id;
+    $('townHero').innerHTML = S.svg(lead);
+    $('hubAvatar').innerHTML = S.svg(lead, 'face', true);
+    const lv = Math.max(1, ...D.heroes.map(d => P.heroProgress(save, d.id).level));
+    $('hubLv').textContent = 'Lv ' + lv;
+    $('townQuip').textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
+  }
+  function goHub() { running = false; show('hub'); renderHub(); }
+  $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
+  $('navHeroes').addEventListener('click', () => { show('squad'); renderSquad(); });
+  $('sqBack').addEventListener('click', goHub);
+  $('rTown').addEventListener('click', goHub);
+
   renderSquad();
+  goHub();
   requestAnimationFrame(ts => { lastTs = ts; frame(ts); });
 }

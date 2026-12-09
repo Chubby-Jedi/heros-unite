@@ -3,6 +3,16 @@
 (function (root) {
   'use strict';
   const DATA = {
+    // Hero roles: one per hero. icon + colour are used on cards and filters.
+    roles: [
+      { id: 'Tank', icon: '🛡', color: '#5ab0e0' },
+      { id: 'Bruiser', icon: '✊', color: '#e0703a' },
+      { id: 'Sharpshooter', icon: '🎯', color: '#7ad05a' },
+      { id: 'Mage', icon: '✨', color: '#b07aff' },
+      { id: 'Healer', icon: '✚', color: '#5fd38a' },
+      { id: 'Support', icon: '♪', color: '#ffc845' },
+      { id: 'Disruptor', icon: '◎', color: '#ff4f9a' },
+    ],
     heroes: [
       { id: 'taunt', name: 'Knight Reaver', label: 'Taunt Tank', role: 'Tank', tone: 'dark', rows: ['front'],
         hp: 2800, atk: 70, def: 0.35, aspd: 1.5,
@@ -15,13 +25,13 @@
       { id: 'anvil', name: 'Andy', label: 'Bruiser', role: 'Bruiser', tone: 'weird', rows: ['front', 'middle'],
         hp: 2000, atk: 110, def: 0.25, aspd: 1.4,
         ult: { key: 'smash', name: 'Drop the Anvil', text: 'One 4x hit on the boss. +50% against Rift Ward.' } },
-      { id: 'duelist', name: 'Zora', label: 'Duelist', role: 'Damage', tone: 'colorful', rows: ['middle'],
+      { id: 'duelist', name: 'Zora', label: 'Duelist', role: 'Bruiser', tone: 'colorful', rows: ['middle'],
         hp: 1300, atk: 130, def: 0.1, aspd: 1.0,
         ult: { key: 'flurry', name: 'Thousand Cuts', text: 'Three 1.6x hits with a 50% crit chance each.' } },
-      { id: 'archer', name: 'Bowflex', label: 'Archer', role: 'Damage', tone: 'dark', rows: ['middle', 'back'],
+      { id: 'archer', name: 'Bowflex', label: 'Archer', role: 'Sharpshooter', tone: 'dark', rows: ['middle', 'back'],
         hp: 1150, atk: 120, def: 0.08, aspd: 1.1,
         ult: { key: 'volley', name: 'Night Volley', text: 'Five 0.9x arrows. Reliable damage, no tricks.' } },
-      { id: 'hexer', name: 'Guston', label: 'Hexer', role: 'Support', tone: 'weird', rows: ['back'],
+      { id: 'hexer', name: 'Guston', label: 'Hexer', role: 'Disruptor', tone: 'weird', rows: ['back'],
         hp: 1100, atk: 120, def: 0.05, aspd: 1.4,
         ult: { key: 'hex', name: 'Evil Eye', text: '1.5x hit, then the boss takes +35% damage (wards too) for 6s.' } },
       { id: 'healer', name: 'Kissamee', label: 'Healer', role: 'Healer', tone: 'colorful', rows: ['back'],

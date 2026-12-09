@@ -16,27 +16,127 @@
 </header>
 
 <main>
-  <!-- Squad select -->
-  <section id="squad" class="screen">
-    <div class="sq-head">
-      <div>
-        <h2>Build your squad</h2>
-        <p>Pick 5 heroes and a pal. Each hero only fits certain rows, and a row holds 2 at most.</p>
+  <!-- Town hub -->
+  <section id="hub" class="screen">
+    <div class="town" id="town">
+      <svg class="townbg" viewBox="0 0 1600 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="tSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a6a"/><stop offset=".5" stop-color="#2d6a8a"/><stop offset="1" stop-color="#8fd0c0"/></linearGradient>
+          <linearGradient id="tGnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fae6a"/><stop offset="1" stop-color="#2f6a44"/></linearGradient>
+          <linearGradient id="tStone" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8dcc4"/><stop offset="1" stop-color="#9a8a70"/></linearGradient>
+          <linearGradient id="tRoof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e05a4a"/><stop offset="1" stop-color="#8a2420"/></linearGradient>
+          <linearGradient id="tRoofB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a7ae0"/><stop offset="1" stop-color="#1f3a8a"/></linearGradient>
+          <radialGradient id="tRift" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff0f8"/><stop offset=".3" stop-color="#ff7ab3"/><stop offset=".7" stop-color="#7a2aa0"/><stop offset="1" stop-color="#2a0a3a"/></radialGradient>
+          <radialGradient id="tGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff4f9a" stop-opacity=".6"/><stop offset="1" stop-color="#ff4f9a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="tSun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d0"/><stop offset="1" stop-color="#fff6d0" stop-opacity="0"/></radialGradient>
+        </defs>
+        <rect width="1600" height="760" fill="url(#tSky)"/>
+        <circle cx="1180" cy="170" r="220" fill="url(#tSun)" opacity=".5"/>
+        <g fill="#fff" opacity=".8"><ellipse cx="300" cy="120" rx="90" ry="22"/><ellipse cx="360" cy="105" rx="60" ry="22"/><ellipse cx="1350" cy="90" rx="100" ry="20"/><ellipse cx="1290" cy="80" rx="50" ry="18"/></g>
+        <path d="M0 380 L140 250 L260 330 L400 200 L540 320 L700 230 L860 330 L1000 210 L1160 320 L1300 220 L1460 300 L1600 240 L1600 460 L0 460Z" fill="#5a7aa0"/>
+        <path d="M400 200 l-40 37 l20 -4 l20 14 l20 -14 l20 4Z M1000 210 l-44 40 l22 -4 l22 14 l22 -14 l22 4Z M1300 220 l-36 33 l18 -4 l18 12 l18 -12 l18 4Z" fill="#fff" opacity=".9"/>
+        <path d="M0 470 Q400 400 800 440 Q1200 400 1600 450 L1600 760 L0 760Z" fill="url(#tGnd)"/>
+        <!-- tower (back right) -->
+        <g><rect x="1240" y="140" width="90" height="330" fill="url(#tStone)" stroke="#3a2a1a" stroke-width="4"/><path d="M1225 145 L1285 40 L1345 145Z" fill="url(#tRoofB)" stroke="#1a1a3a" stroke-width="4"/>
+          <rect x="1270" y="200" width="30" height="46" rx="15" fill="#2a2a4a"/><rect x="1270" y="290" width="30" height="46" rx="15" fill="#2a2a4a"/><circle cx="1285" cy="380" r="16" fill="#ffd76a"/></g>
+        <!-- castle / campaign (back center-left) -->
+        <g stroke="#3a2a1a" stroke-width="4"><rect x="520" y="240" width="260" height="200" fill="url(#tStone)"/>
+          <rect x="500" y="190" width="60" height="250" fill="url(#tStone)"/><rect x="740" y="190" width="60" height="250" fill="url(#tStone)"/>
+          <path d="M490 195 L530 120 L570 195Z M730 195 L770 120 L810 195Z" fill="url(#tRoof)"/><path d="M610 380 a40 40 0 0 1 80 0 v60 h-80Z" fill="#3a2410"/>
+          <path d="M530 120 v-30 l26 10 l-26 10 M770 120 v-30 l26 10 l-26 10" fill="#ffc845"/></g>
+        <!-- arena colosseum (right) -->
+        <g stroke="#3a2a1a" stroke-width="4"><ellipse cx="1120" cy="470" rx="170" ry="50" fill="#b89a70"/><path d="M950 470 L950 370 Q1120 320 1290 370 L1290 470 Q1120 520 950 470Z" fill="url(#tStone)"/>
+          <g fill="#5a3a20" stroke="none"><rect x="980" y="400" width="26" height="44" rx="13"/><rect x="1030" y="392" width="26" height="44" rx="13"/><rect x="1080" y="388" width="26" height="44" rx="13"/><rect x="1130" y="388" width="26" height="44" rx="13"/><rect x="1180" y="392" width="26" height="44" rx="13"/><rect x="1230" y="400" width="26" height="44" rx="13"/></g>
+          <path d="M1060 350 v-40 l30 12 l-30 12" fill="#ff4f9a"/></g>
+        <!-- guild hall (left) -->
+        <g stroke="#3a2a1a" stroke-width="4"><rect x="110" y="420" width="210" height="140" fill="#c9a27e"/><path d="M90 425 L215 320 L340 425Z" fill="url(#tRoofB)"/>
+          <rect x="190" y="480" width="50" height="80" rx="25" fill="#5a3a20"/><circle cx="215" cy="390" r="22" fill="#ffc845"/></g>
+        <!-- forge (right front) -->
+        <g stroke="#3a2a1a" stroke-width="4"><rect x="1330" y="520" width="200" height="120" fill="#8a7a6a"/><path d="M1310 525 L1430 450 L1550 525Z" fill="url(#tRoof)"/>
+          <rect x="1490" y="420" width="34" height="70" fill="#6a5a4a"/><rect x="1400" y="570" width="60" height="70" rx="6" fill="#ff8a3d"/></g>
+        <g fill="#c9c9c9" opacity=".6"><circle cx="1507" cy="400" r="14"/><circle cx="1520" cy="372" r="18"/><circle cx="1500" cy="340" r="22"/></g>
+        <!-- path + plaza -->
+        <path d="M640 760 Q700 600 800 560 Q900 600 960 760Z" fill="#d8c8a0" opacity=".9"/>
+        <ellipse cx="800" cy="600" rx="300" ry="70" fill="#e4d6b4" stroke="#a8946a" stroke-width="4"/>
+        <ellipse cx="800" cy="600" rx="200" ry="44" fill="none" stroke="#c8b488" stroke-width="3" stroke-dasharray="14 10"/>
+        <!-- rift portal (center) -->
+        <g class="riftportal">
+          <circle cx="800" cy="390" r="190" fill="url(#tGlow)"/>
+          <path d="M680 560 L680 380 Q680 250 800 250 Q920 250 920 380 L920 560" fill="none" stroke="#3a2a4a" stroke-width="40"/>
+          <path d="M680 560 L680 380 Q680 250 800 250 Q920 250 920 380 L920 560" fill="none" stroke="#9a7ad0" stroke-width="24"/>
+          <path d="M700 560 L700 382 Q700 270 800 270 Q900 270 900 382 L900 560Z" fill="url(#tRift)"/>
+          <g class="swirl"><path d="M800 410 m-70 0 a70 70 0 1 1 140 0 a50 50 0 1 1 -100 0 a30 30 0 1 1 60 0" fill="none" stroke="#ffd6e8" stroke-width="6" opacity=".8"/></g>
+          <path d="M760 300 L748 340 L770 360 L752 400" stroke="#fff" stroke-width="4" fill="none" opacity=".8"/>
+          <ellipse cx="800" cy="470" rx="34" ry="22" fill="#ffe066" stroke="#1a1222" stroke-width="4"/><ellipse cx="797" cy="470" rx="7" ry="19" fill="#1a0f24"/>
+          <path d="M690 560 L910 560" stroke="#3a2a4a" stroke-width="14"/>
+          <path d="M650 250 l18 -50 l18 50Z M916 250 l18 -50 l18 50Z" fill="#ff4f9a" stroke="#1a1222" stroke-width="3"/>
+        </g>
+        <!-- trees -->
+        <g stroke="#1a3a1a" stroke-width="3"><circle cx="420" cy="560" r="40" fill="#3f8a4a"/><circle cx="460" cy="590" r="34" fill="#2f7a3a"/><circle cx="1240" cy="600" r="38" fill="#3f8a4a"/><circle cx="60" cy="640" r="50" fill="#2f7a3a"/><circle cx="1570" cy="690" r="50" fill="#3f8a4a"/></g>
+        <g fill="#fff" opacity=".85"><circle cx="300" cy="200" r="2"/><circle cx="900" cy="100" r="2"/><circle cx="1500" cy="160" r="2"/></g>
+      </svg>
+
+      <!-- player plate -->
+      <div class="plate"><div class="avatar" id="hubAvatar"></div><div class="pname">Chubbyjedi</div><div class="plv" id="hubLv">Lv 1</div></div>
+      <!-- currencies: earned only, so there is no "+" to buy more -->
+      <div class="purse" title="Earned in play only. Never sold.">
+        <span class="coin off"><b class="ic gem">◆</b> Gems <i>soon</i></span>
+        <span class="coin off"><b class="ic gold">●</b> Gold <i>soon</i></span>
       </div>
-      <div class="sq-meta" id="sqMeta"></div>
+      <div class="sidebtns">
+        <button class="sign off" disabled>Daily Quests <i>soon</i></button>
+        <button class="sign off" disabled>Mail <i>soon</i></button>
+        <button class="sign off" disabled>Free Battle Pass <i>soon</i></button>
+      </div>
+
+      <button class="sign loc live" id="goRift" style="left:50%;top:26%">Rift Bosses</button>
+      <button class="sign loc off l-camp" disabled style="left:40.6%;top:12%">Campaign <i>soon</i></button>
+      <button class="sign loc off l-tower" disabled style="left:80.3%;top:15%">Tower <i>soon</i></button>
+      <button class="sign loc off l-arena" disabled style="left:70%;top:41%">Arena <i>soon</i></button>
+      <button class="sign loc off l-guild" disabled style="left:13.4%;top:55%">Guild Hall <i>soon</i></button>
+      <button class="sign loc off l-forge" disabled style="left:89%;top:54%">Forge <i>soon</i></button>
+
+      <div class="townhero" id="townHero"></div>
+      <div class="bubble" id="townQuip"></div>
+
+      <nav class="hubnav">
+        <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
+        <button class="navb off" disabled><span class="ni">🎒</span>Inventory<i>soon</i></button>
+        <button class="navb off" disabled><span class="ni">📜</span>Quests<i>soon</i></button>
+        <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
+      </nav>
     </div>
-    <div class="sq-grid">
-      <div class="roster" id="roster"></div>
-      <aside class="panel">
-        <h3>Formation <span class="sub">front takes the boss's hits</span></h3>
-        <div id="rows"></div>
-        <h3>Pal</h3>
-        <div class="pals" id="palPick"></div>
-        <div class="err" id="sqErr" role="status"></div>
-        <div class="rec" id="lineupRec"></div>
-        <button class="btn big" id="startBtn">Fight the Rift Boss</button>
-        <button class="btn ghost small" id="resetBtn">Reset progress</button>
-      </aside>
+    <p class="hubnote">No shop. Gems and gold will only come from playing.</p>
+  </section>
+
+  <!-- Squad select: "Gather your team" -->
+  <section id="squad" class="screen" hidden>
+    <button class="btn ghost small back" id="sqBack">← Town</button>
+    <div class="gather">
+      <div class="tabs" role="tablist" aria-label="Pick">
+        <button role="tab" id="tabHeroes" data-tab="heroes" aria-selected="true" class="on">Heroes</button>
+        <button role="tab" id="tabPal" data-tab="pal" aria-selected="false">Pal</button>
+      </div>
+      <div class="frame">
+        <h2 class="ribbon">Gather your team</h2>
+        <div class="rolebar" id="roleBar" role="group" aria-label="Filter by role"></div>
+        <div class="pgrid" id="roster"></div>
+        <div class="info" id="info" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="teambar">
+      <button class="palslot" id="palSlot" title="Change pal"></button>
+      <div class="slots" id="slots"></div>
+      <div class="go">
+        <div class="power" title="Team power: rough total of your heroes' stats and levels"><span aria-hidden="true">⚔</span> <b id="power">0</b></div>
+        <button class="tobattle" id="startBtn">To battle!</button>
+      </div>
+    </div>
+    <div class="sq-foot">
+      <div class="err" id="sqErr" role="status"></div>
+      <div class="rec" id="lineupRec"></div>
+      <span class="sq-meta" id="sqMeta"></span>
+      <button class="btn ghost small" id="resetBtn">Reset progress</button>
     </div>
   </section>
 
@@ -44,10 +144,6 @@
   <section id="battle" class="screen" hidden>
     <div class="bar-top">
       <span class="clock" id="clock">0.0s</span>
-      <div class="seg" id="speedSeg" role="group" aria-label="Speed">
-        <button data-s="0.5">0.5×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button>
-      </div>
-      <button class="btn" id="autoBtn" aria-pressed="false">Auto ults: off</button>
       <button class="btn" id="pauseBtn">Pause</button>
       <button class="btn ghost" id="quitBtn">Give up</button>
     </div>
@@ -76,8 +172,19 @@
       <div class="fx" id="fx"></div>
       <div class="bosshud" id="bossHud"></div>
       <div class="callout" id="callout" aria-live="polite"></div>
+      <div class="pausebox" id="pauseBox" hidden><h3>Paused</h3><p>You can still fire ults while paused.</p>
+        <button class="gbtn" id="contBtn">▶ Continue</button><button class="gbtn" id="retreatBtn">Retreat</button></div>
     </div>
-    <div class="herobar" id="herobar"></div>
+    <div class="dock">
+      <div class="palbadge" id="palBadge"></div>
+      <div class="herobar" id="herobar"></div>
+      <div class="ctrl">
+        <div class="seg" id="speedSeg" role="group" aria-label="Speed">
+          <button data-s="0.5">×0.5</button><button data-s="1" class="on">×1</button><button data-s="2">×2</button>
+        </div>
+        <button class="autob" id="autoBtn" aria-pressed="false">Auto <i></i></button>
+      </div>
+    </div>
     <p class="hint">Click a hero or press 1–5 to fire their ult when it says READY. Space pauses (you can still fire while paused).</p>
     <div class="toast" id="toast" role="status"></div>
   </section>
@@ -98,6 +205,7 @@
       <button class="btn big" id="rSame">Retry same seed</button>
       <button class="btn big alt" id="rNew">Retry new seed</button>
       <button class="btn big ghost" id="rChange">Change lineup</button>
+      <button class="btn big ghost" id="rTown">Town</button>
     </div>
     <p class="seed" id="rSeed"></p>
   </section>
