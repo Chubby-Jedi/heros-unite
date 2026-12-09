@@ -324,3 +324,13 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .upb:disabled{filter:grayscale(1) brightness(.6);cursor:not-allowed;font-size:11px}
 .spl{margin:6px 0 0 !important;font-size:14px !important;color:#f6e7c4 !important}
 .spl b{color:#ffe36a}.spl i{font-style:normal;color:#bfa880;font-size:12px;margin-left:6px}
+/* boss tiers */
+.tiers{display:flex;gap:4px;justify-content:space-between}
+.tierb{flex:1;min-width:36px;min-height:34px;padding:0 4px;border-radius:8px;border:2px solid #8a6024;background:#2a1a10;color:#f6e7c4;font:400 16px/1 "Lilita One",system-ui,sans-serif;white-space:nowrap}
+.tierb.on{background:linear-gradient(#ff5aa0,#8a1a56);border-color:#ffe36a;color:#fff}
+.tierb:disabled{opacity:.5;cursor:not-allowed;font-size:12px}
+.tierinfo{text-align:center;color:#f0e4cc;font-size:14px;margin:10px 0 0}
+.tierinfo b{color:#ff9fc8;font-family:"Lilita One",system-ui,sans-serif;font-weight:400;font-size:17px}
+.tierinfo em{font-style:normal;color:var(--gold);font-weight:800}
+.unlock{display:inline-block;margin-top:10px !important;padding:8px 14px;border-radius:10px;background:linear-gradient(#ff5aa0,#8a1a56);border:2px solid #ffe36a;color:#fff;font-weight:800}
+.unlock[hidden]{display:none}

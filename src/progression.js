@@ -7,7 +7,7 @@
 
   function newSave(data) {
     data = data || DEFAULT_DATA;
-    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null };
+    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0 };
   }
 
   function heroProgress(save, id) { return save.heroes[id] || { level: 1, xp: 0 }; }
@@ -72,7 +72,11 @@
     data = data || DEFAULT_DATA;
     const L = data.levels;
     const next = JSON.parse(JSON.stringify(save));
-    const xp = opts.win ? L.xpWin : L.xpLoss;
+    const tier = opts.tier | 0, tiers = data.boss.tiers || [{}];
+    const xp = Math.round((opts.win ? L.xpWin : L.xpLoss) * ((tiers[tier] && tiers[tier].xp) || 1));
+    // beating your highest unlocked tier opens the next one
+    let unlocked = null;
+    if (opts.win && tier >= (next.tierUnlocked | 0) && tier + 1 < tiers.length) { next.tierUnlocked = tier + 1; unlocked = tier + 1; }
     const gains = opts.heroIds.map(id => {
       const p = Object.assign({}, heroProgress(next, id));
       const from = p.level;
@@ -85,7 +89,7 @@
     const r = next.records[opts.key] || { w: 0, l: 0, best: null };
     if (opts.win) { r.w++; r.best = r.best == null ? opts.time : Math.min(r.best, opts.time); } else r.l++;
     next.records[opts.key] = r;
-    return { save: next, gains };
+    return { save: next, gains, unlocked };
   }
 
   function load(storage) {

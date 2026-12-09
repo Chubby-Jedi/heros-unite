@@ -128,10 +128,12 @@
       <button class="palslot" id="palSlot" title="Change pal"></button>
       <div class="slots" id="slots"></div>
       <div class="go">
+        <div class="tiers" id="tiers" role="group" aria-label="Boss tier"></div>
         <div class="power" title="Team power: rough total of your heroes' stats and levels"><span aria-hidden="true">⚔</span> <b id="power">0</b></div>
         <button class="tobattle" id="startBtn">To battle!</button>
       </div>
     </div>
+    <p class="tierinfo" id="tierInfo"></p>
     <div class="sq-foot">
       <div class="err" id="sqErr" role="status"></div>
       <div class="rec" id="lineupRec"></div>
@@ -194,6 +196,7 @@
     <div class="res-head">
       <h2 id="rTitle"></h2>
       <p id="rHead"></p>
+      <p class="unlock" id="rUnlock" hidden></p>
     </div>
     <div class="tipbox"><b id="rTipLabel"></b><p id="rTip"></p></div>
     <div class="res-grid">

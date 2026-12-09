@@ -16,7 +16,7 @@
   let spNextIn = 0;
   function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
   tickSp();
-  const sel = { lineup: [], palId: D.pals[0].id };
+  const sel = { lineup: [], palId: D.pals[0].id, tier: 0 };
   if (save.lastLineup && E.validateLineup(save.lastLineup, save.lastPal, D).ok) {
     sel.lineup = save.lastLineup.map(p => ({ id: p.id, row: p.row }));
     sel.palId = save.lastPal;
@@ -71,6 +71,15 @@
   }
 
   function msg(t) { $('sqErr').textContent = t; }
+  // Records are per lineup per tier (tier I keeps the old key so earlier records carry over)
+  const recKey = () => E.lineupKey(sel.lineup, sel.palId, D) + (sel.tier ? '#' + (sel.tier + 1) : '');
+  function renderTiers() {
+    const T = D.boss.tiers, un = save.tierUnlocked | 0;
+    $('tiers').innerHTML = T.map((t, i) => `<button class="tierb${i === sel.tier ? ' on' : ''}" data-tier="${i}" ${i > un ? 'disabled' : ''}
+      aria-pressed="${i === sel.tier}" title="${i > un ? `Beat Krylex ${T[i - 1].name} to unlock` : esc(t.twist)}">${i > un ? '🔒 ' : ''}${t.name}</button>`).join('');
+    const t = T[sel.tier];
+    $('tierInfo').innerHTML = `<b>Krylex ${t.name}</b> · ${esc(t.twist)}${t.xp > 1 ? ` · <em>x${t.xp} XP</em>` : ''}`;
+  }
 
   function card(id, o) {
     // o: {lv, picked, label, small}
@@ -191,7 +200,9 @@
     if (note) msg(note);
     else if (!v.ok && sel.lineup.length) msg(v.errors[0]);
     else if (!sel.lineup.length) msg('Tap heroes to add them. F / M / B shows which rows each hero can fight in.');
-    const rec = v.ok && save.records[E.lineupKey(sel.lineup, sel.palId, D)];
+    sel.tier = Math.min(sel.tier, save.tierUnlocked | 0);
+    renderTiers();
+    const rec = v.ok && save.records[recKey()];
     $('lineupRec').textContent = rec ? `This exact lineup: ${rec.w} won, ${rec.l} lost${rec.best != null ? `, best ${rec.best.toFixed(1)}s` : ''}.` : v.ok ? 'New lineup: no record yet.' : '';
     const tot = Object.values(save.records).reduce((a, r) => [a[0] + r.w, a[1] + r.l], [0, 0]);
     $('sqMeta').textContent = `Record ${tot[0]} won, ${tot[1]} lost`;
@@ -223,6 +234,7 @@
   setInterval(() => { const before = save.sp; tickSp(); const el = $('spLine'); if (el) el.innerHTML = spLine(); if (save.sp !== before && !$('squad').hidden && focusId) $('info').innerHTML = infoFor(focusId); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
   $('startBtn').addEventListener('click', () => startBattle());
+  $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
   $('resetBtn').addEventListener('click', () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Click again to wipe levels and records'; setTimeout(() => { resetArmed = false; $('resetBtn').textContent = 'Reset progress'; }, 3000); return; }
     resetArmed = false; save = P.newSave(D); tickSp(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
@@ -251,7 +263,7 @@
     if (!v.ok) { show('squad'); renderSquad(); return msg(v.errors[0]); }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), seed });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), tier: sel.tier, seed });
     show('battle');
     buildArena();
     running = true; paused = false; acc = 0;
@@ -526,7 +538,7 @@
   function bar(el, frac) { el.style.width = Math.max(0, Math.min(100, 100 * frac)) + '%'; }
 
   function render() {
-    const b = B.boss, BD = D.boss;
+    const b = B.boss, BD = B.B;
     $('clock').textContent = B.time.toFixed(1) + 's';
     bar($('bHp'), b.hp / b.maxHp);
     $('bHpT').textContent = `${fmt(b.hp)} / ${fmt(b.maxHp)}`;
@@ -633,13 +645,15 @@
     if (!B.over || !$('result').hidden || $('battle').hidden) return;
     running = false;
     const rep = E.analyze(B);
-    const key = E.lineupKey(sel.lineup, sel.palId, D);
-    const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time }, D);
+    const key = recKey();
+    const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time, tier: B.boss.tier }, D);
     save = res.save; P.store(store, save);
 
     $('rTitle').textContent = rep.win ? 'Victory' : 'Defeat';
     $('rTitle').parentElement.classList.toggle('loss', !rep.win);
     $('rHead').textContent = rep.headline;
+    $('rUnlock').hidden = res.unlocked == null;
+    if (res.unlocked != null) { $('rUnlock').textContent = `Krylex ${D.boss.tiers[res.unlocked].name} unlocked! ${D.boss.tiers[res.unlocked].twist}`; sel.tier = res.unlocked; }
     $('rTipLabel').textContent = rep.win ? 'What went right' : 'What would have changed it';
     $('rTip').textContent = rep.tip;
 

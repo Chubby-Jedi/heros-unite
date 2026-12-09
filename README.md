@@ -37,6 +37,17 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
   - **Rift Ward** at 10s and 28s. The boss puts up a 4,200-point shield. Break it within 4s and the boss is staggered for 4s, taking +50% damage. If you don't, it explodes on your whole team (magic damage) and leaves Rift Burn behind, which hurts over time and halves healing.
   - **Crushing Slam** at 18s and 36s. The boss marks the lowest-HP hero in your middle or back row, then slams them 2.5s later (physical, can't be dodged). You can answer it with Knight Reaver's taunt, Paladin Jay's barrier, a heal, or by where you place people.
   - **Enrage** at 45s. The boss hits harder every second.
+- **Tiers I to V.** Beat a tier to unlock the next; pick it next to "To battle!". Each tier scales the boss's HP, ward, damage and defenses, adds a twist, and pays more XP:
+
+  | Tier | HP / damage | Armor & Magic defense | Twist | XP | Tuned for (smart Auto ~55%) |
+  |---|---|---|---|---|---|
+  | I | x1 / x1 | 150 | none | x1 | Hero level 1, skills 1 |
+  | II | x1.23 / x1.05 | 210 | Rift Bolt hits two heroes | x1.5 | Hero level 3, skills 10 |
+  | III | x1.55 / x1.31 | 290 | Rift Ward lasts 3.5s | x2 | Hero level 5, skills 25 |
+  | IV | x2 / x1.7 | 390 | Slam winds up in 2s, bolts hit two | x2.5 | Hero level 8, skills 50 |
+  | V | x2.83 / x2.41 | 510 | Ward 3.5s, slam 2s, bolts hit three, enrage at 40s | x3 | Hero level 10, skills 100 |
+
+  Records are kept per lineup per tier.
 - **After each fight** the result screen gives you the one line that swung it, the counter you didn't use, a timeline of key moments, a damage/heal/shield meter, and XP.
 
 ## Roster
@@ -94,6 +105,7 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 - levels and pals
 - stat derivation, and physical vs magic damage hitting different defenses
 - green and blue skills casting themselves (and Cleansing Rain answering a ward explosion)
+- boss tiers: scaling, twists, unlocks, tier XP
 - skill points: daily refill, the 24 cap, clock changes; skill upgrades and their effect on damage
 - XP and saves, including corrupt-save recovery
 - a balance smoke test
@@ -102,7 +114,7 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 node tools/sim.js 24
 ```
 
-The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, `SKILL=25` sets every ability's skill level, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
+The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, `SKILL=25` sets every ability's skill level, `TIER=3` fights Krylex III, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
 
 Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 
@@ -113,7 +125,7 @@ Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 | 5 | 89% | 81% | 302 | 40s |
 | 8 | 98% | 94% | 333 | 36s |
 
-Skill levels: with every ability at skill level 10, smart wins 90%; at 25, 99.9%. One boss can't absorb that much progression, which is the argument for harder boss tiers next.
+Each tier was calibrated so smart Auto wins about 55% at the checkpoint in the tier table (sim: II 55%, III 55%, IV 54%, V 55%; mashing ults 39-48%). Showing up a tier early mostly loses: Tier II at level 1 is about 10%.
 
 Hero pick strength at level 1 (avg smart win of lineups including them): Kissamee 66%, Zora 66%, Paladin Jay 60%, Goober 55%, Guston 52%, Andy 50%, Bowflex 50%, Knight Reaver 49%.
 

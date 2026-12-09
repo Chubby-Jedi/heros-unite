@@ -74,6 +74,21 @@
   }
   const mitigate = (def, K) => K / (K + Math.max(0, def));
 
+  // ---- Boss tiers -----------------------------------------------------------------
+  // The boss's numbers for a tier (0 = tier I). Returns a fresh object; data is never modified.
+  function bossFor(data, tier) {
+    const base = data.boss, tiers = base.tiers || [{ name: 'I', hp: 1, dmg: 1, def: 0, xp: 1 }];
+    const ti = Math.max(0, Math.min(tiers.length - 1, tier | 0)), T = tiers[ti];
+    const B = JSON.parse(JSON.stringify(Object.assign({}, base, { tiers: undefined })));
+    for (const k of ['ward', 'mark', 'bolt', 'enrage']) if (T[k]) Object.assign(B[k], T[k]);
+    B.hp = round(base.hp * T.hp); B.ward.amount = round(base.ward.amount * T.hp);
+    B.patk = round(base.patk * T.dmg); B.matk = round(base.matk * T.dmg);
+    B.ward.blastDmg = round(base.ward.blastDmg * T.dmg); B.ward.burnDps = round(base.ward.burnDps * T.dmg); B.mark.slamDmg = round(base.mark.slamDmg * T.dmg);
+    B.armor = base.armor + (T.def || 0); B.mdef = base.mdef + (T.def || 0);
+    B.tier = ti; B.tierName = T.name; B.xpMult = T.xp || 1; B.twist = T.twist || '';
+    return B;
+  }
+
   // ---- Battle setup ------------------------------------------------------------
   function createBattle(opts) {
     const data = opts.data || DEFAULT_DATA;
@@ -105,9 +120,9 @@
 
     const K = data.skills;
     heroes.forEach(h => { for (const t in h.sl) { h.sl[t] = Math.max(1, Math.min(K.max, h.sl[t] | 0)); h.pw[t] = 1 + K.powerPerLevel * (h.sl[t] - 1); h.bf[t] = 1 + K.buffPerLevel * (h.sl[t] - 1); } });
-    const B = data.boss;
+    const B = bossFor(data, opts.tier);
     const boss = {
-      id: 'boss', name: nameOf(B), maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
+      id: 'boss', name: nameOf(B) + (B.tier > 0 ? ' ' + B.tierName : ''), tier: B.tier, maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
       atkTimer: 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
       shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: B.bolt.first, markDelayed: false,
     };
@@ -116,7 +131,7 @@
     heroes.forEach(h => { stats[h.id] = { dmg: 0, pdmg: 0, mdmg: 0, heal: 0, shield: 0, ults: 0, skills: 0 }; });
 
     return {
-      data, seed, rng, pal, palUsed: false, time: 0, heroes, boss, stats,
+      data, B, seed, rng, pal, palUsed: false, time: 0, heroes, boss, stats,
       nextWard: 0, nextMark: 0, events: [], timeline: [], over: false, winner: null, endReason: null,
     };
   }
@@ -139,7 +154,7 @@
   }
 
   function damageBoss(s, h, raw, o) {
-    const b = s.boss, R = s.data.rules, W = s.data.boss.ward;
+    const b = s.boss, R = s.data.rules, W = s.B.ward;
     if (s.over) return;
     o = o || {};
     let amt = raw * (1 - R.variance + s.rng() * 2 * R.variance);
@@ -331,7 +346,7 @@
 
   // ---- Boss mechanics --------------------------------------------------------------
   function startWard(s) {
-    const W = s.data.boss.ward;
+    const W = s.B.ward;
     s.boss.ward = { hp: W.amount, max: W.amount, left: W.duration, total: W.duration };
     emit(s, { type: 'fx', fx: 'ward-up' });
     note(s, 'ward-up', 'Rift Ward went up.');
@@ -339,7 +354,7 @@
   }
 
   function breakWard(s) {
-    const W = s.data.boss.ward, w = s.boss.ward;
+    const W = s.B.ward, w = s.boss.ward;
     s.boss.ward = null;
     s.boss.staggerT = W.staggerSecs;
     emit(s, { type: 'fx', fx: 'ward-break' });
@@ -347,7 +362,7 @@
   }
 
   function burstWard(s) {
-    const W = s.data.boss.ward, w = s.boss.ward;
+    const W = s.B.ward, w = s.boss.ward;
     s.boss.ward = null;
     const held = living(s).filter(h => h.energy >= 100 && ['smash', 'flurry', 'hex', 'volley', 'rally'].includes(h.ult.key)).map(h => h.name);
     let total = 0;
@@ -371,7 +386,7 @@
       if (!pool.length) pool = alive;
       target = pool.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
     }
-    const M = s.data.boss.mark;
+    const M = s.B.mark;
     s.boss.mark = { target: target.id, first: target.id, left: M.windup, total: M.windup };
     s.boss.markDelayed = false;
     emit(s, { type: 'fx', fx: 'mark', target: target.id });
@@ -379,7 +394,7 @@
   }
 
   function slam(s) {
-    const m = s.boss.mark, M = s.data.boss.mark;
+    const m = s.boss.mark, M = s.B.mark;
     s.boss.mark = null;
     const h = s.heroes.find(x => x.id === m.target);
     if (!h || !h.alive) return;
@@ -396,7 +411,7 @@
   }
 
   function bossStep(s, dt) {
-    const b = s.boss, B = s.data.boss;
+    const b = s.boss, B = s.B;
     if (b.hexT > 0) b.hexT -= dt;
     if (b.staggerT > 0) b.staggerT -= dt;
     if (b.shredT > 0) b.shredT -= dt;
@@ -420,15 +435,16 @@
     if (b.boltT <= 0) {
       b.boltT += B.bolt.every;
       const alive = living(s);
-      for (const r of s.data.rules.rows.slice().reverse()) {
+      // back row first; if it has fewer heroes than targets, the next row forward fills in
+      const order = s.data.rules.rows.slice().reverse().flatMap(r => {
         const inRow = alive.filter(h => h.row === r);
-        if (inRow.length) {
-          const t = inRow[Math.floor(s.rng() * inRow.length)];
-          emit(s, { type: 'fx', fx: 'bolt', target: t.id });
-          damageHero(s, t, b.matk * B.bolt.mult * mult, { kind: 'bolt', type: 'magic' });
-          if (s.over) return;
-          break;
-        }
+        for (let i = inRow.length - 1; i > 0; i--) { const j = Math.floor(s.rng() * (i + 1)); [inRow[i], inRow[j]] = [inRow[j], inRow[i]]; }
+        return inRow;
+      });
+      for (const t of order.slice(0, B.bolt.targets || 1)) {
+        emit(s, { type: 'fx', fx: 'bolt', target: t.id });
+        damageHero(s, t, b.matk * B.bolt.mult * mult, { kind: 'bolt', type: 'magic' });
+        if (s.over) return;
       }
     }
     b.atkTimer -= dt;
@@ -492,7 +508,7 @@
     const ready = living(s).filter(h => h.energy >= 100);
     if (skill === 'basic') { ready.forEach(fire); return fired; }
 
-    const b = s.boss, B = s.data.boss;
+    const b = s.boss, B = s.B;
     const nextWardAt = B.ward.times[s.nextWard];
     const wardSoon = nextWardAt != null ? nextWardAt - s.time : Infinity;
     const marksLeft = s.nextMark < B.mark.times.length;
@@ -542,14 +558,16 @@
       const save = s.timeline.find(e => e.type === 'mark-moved') || s.timeline.find(e => e.type === 'slam' && !e.killed);
       tip = brk ? `Closest call: ${brk.text.replace('Broke', 'you broke')}` : save ? `Key save: ${save.text}` : 'Clean win. Try a lineup you trust less.';
     } else {
-      const fail = s.timeline.find(e => (e.type === 'ward-burst') || (e.type === 'slam' && e.killed));
+      // A ward explosion only counts as the cause if it actually hurt (a shield can soak it all)
+      const teamHp = s.heroes.reduce((n, h) => n + h.maxHp, 0);
+      const fail = s.timeline.find(e => (e.type === 'ward-burst' && e.total >= teamHp * 0.1) || (e.type === 'slam' && e.killed));
       const has2 = id => has(s, id);
       if (fail && fail.type === 'ward-burst') {
         headline = `Rift Ward exploded at ${sec(fail.t)}: ${fmt(fail.total)} team damage. It needed ${fmt(fail.remaining)} more damage.`;
         if (fail.held.length) tip = `${fail.held.join(' and ')} had a full ult and held it through the ward.`;
         else if (!has2('anvil')) tip = `${heroLabel(s, 'anvil')}'s ult does +50% to wards. Or save every damage ult until the ward goes up.`;
         else if (s.pal.id !== 'spark') tip = `${nameOf(s.data.pals.find(p => p.id === 'spark'))} gives every hero +20 energy the moment the ward goes up.`;
-        else tip = `Fire your damage ults inside the ${s.data.boss.ward.duration}s ward window, not before it. ${heroLabel(s, 'hexer')}'s Evil Eye (+${Math.round(100 * s.data.tuning.hexVuln)}%) stacks with everything.`;
+        else tip = `Fire your damage ults inside the ${s.B.ward.duration}s ward window, not before it. ${heroLabel(s, 'hexer')}'s Evil Eye (+${Math.round(100 * s.data.tuning.hexVuln)}%) stacks with everything.`;
       } else if (fail) {
         const who = s.heroes.find(h => h.id === fail.hero);
         headline = `Crushing Slam killed ${who.name} at ${sec(fail.t)}.`;
@@ -569,7 +587,7 @@
     return { win: s.winner === 'heroes', time: s.time, headline, tip, timeline: tl, meter, standing, bossHpPct: s.boss.hp / s.boss.maxHp };
   }
 
-  const api = { mulberry32, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
+  const api = { mulberry32, bossFor, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

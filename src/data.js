@@ -108,11 +108,21 @@
     boss: {
       id: 'rift', name: 'Riftlord Krylex', label: 'Rift Boss',
       hp: 20000, patk: 270, matk: 360, armor: 150, mdef: 150, aspd: 1.2, // Claw = physical basic attack
-      bolt: { first: 6, every: 8, mult: 1 }, // Rift Bolt: magic, Magic attack x mult, hits a random back-row hero
       ward: { times: [10, 28], amount: 4200, duration: 4, staggerSecs: 4, staggerVuln: 0.5,
         blastDmg: 1100, burnDps: 60, burnSecs: 4 }, // blast is magic
       mark: { times: [18, 36], windup: 2.5, slamDmg: 1600 }, // physical, can't be dodged
       enrage: { at: 45, atkPerSec: 0.1 },
+      bolt: { first: 6, every: 8, mult: 1, targets: 1 }, // Rift Bolt: magic, Magic attack x mult, hits random back-row heroes
+      // Difficulty tiers. Beat one to unlock the next. hp scales HP and ward size; dmg scales every hit;
+      // def is added to Armor and Magic defense. Anything else listed overrides that mechanic. xp multiplies XP.
+      tiers: [
+        { name: 'I', hp: 1, dmg: 1, def: 0, xp: 1, twist: 'The original fight.' },
+        { name: 'II', hp: 1.23, dmg: 1.05, def: 60, xp: 1.5, twist: 'Rift Bolt hits two heroes.', bolt: { targets: 2 } },
+        { name: 'III', hp: 1.55, dmg: 1.31, def: 140, xp: 2, twist: 'Rift Ward only lasts 3.5s.', ward: { duration: 3.5 } },
+        { name: 'IV', hp: 2, dmg: 1.7, def: 240, xp: 2.5, twist: 'Crushing Slam winds up in 2s. Rift Bolt hits two.', mark: { windup: 2 }, bolt: { targets: 2 } },
+        { name: 'V', hp: 2.83, dmg: 2.41, def: 360, xp: 3, twist: 'Ward lasts 3.5s, slam winds up in 2s, bolts hit three, enrage at 40s.',
+          ward: { duration: 3.5 }, mark: { windup: 2 }, bolt: { targets: 3 }, enrage: { at: 40 } },
+      ],
     },
 
     rules: {

@@ -213,3 +213,24 @@ test('skill upgrades: levels, max 100, no points, bad input; higher level hits h
   const r = hit(51) / hit(1);
   assert.ok(r > 1.9 && r < 2.1, 'ratio ' + r);
 });
+
+test('boss tiers: stats scale, twists apply, data untouched; winning unlocks the next tier', () => {
+  const t1 = E.bossFor(BASE, 0), t5 = E.bossFor(BASE, 4);
+  assert.equal(t1.hp, BASE.boss.hp);
+  assert.ok(t5.hp > t1.hp && t5.patk > t1.patk && t5.ward.amount > t1.ward.amount && t5.armor > t1.armor);
+  assert.equal(t5.bolt.targets, 3); assert.equal(t5.ward.duration, 3.5); assert.equal(BASE.boss.ward.duration, 4, 'base data untouched');
+  assert.equal(E.bossFor(BASE, 99).tierName, BASE.boss.tiers[BASE.boss.tiers.length - 1].name, 'out-of-range tier clamps');
+  // Rift Bolt hits two different heroes at tier II
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 4, tier: 1 });
+  let bolts = [];
+  while (s.time < 6.1) { E.step(s, 0.05); bolts = bolts.concat(s.events.filter(e => e.fx === 'bolt').map(e => e.target)); s.events.length = 0; }
+  assert.equal(bolts.length, 2); assert.notEqual(bolts[0], bolts[1]);
+  // progression
+  let save = P.newSave(); assert.equal(save.tierUnlocked, 0);
+  let r = P.applyResult(save, { heroIds: ['archer'], win: false, key: 'k', time: 30, tier: 0 }); assert.equal(r.save.tierUnlocked, 0);
+  r = P.applyResult(r.save, { heroIds: ['archer'], win: true, key: 'k', time: 30, tier: 0 }); assert.equal(r.save.tierUnlocked, 1); assert.equal(r.unlocked, 1);
+  r = P.applyResult(r.save, { heroIds: ['archer'], win: true, key: 'k2', time: 30, tier: 0 }); assert.equal(r.unlocked, null, 'replaying tier I unlocks nothing new');
+  r = P.applyResult(r.save, { heroIds: ['archer'], win: true, key: 'k3', time: 30, tier: 1 }); assert.equal(r.gains[0].xp, 150, 'tier II gives 1.5x XP');
+  save = r.save; save.tierUnlocked = 4;
+  assert.equal(P.applyResult(save, { heroIds: ['archer'], win: true, key: 'k', time: 30, tier: 4 }).save.tierUnlocked, 4, 'no tier past V');
+});
