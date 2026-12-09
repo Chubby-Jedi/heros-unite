@@ -395,10 +395,26 @@
     drum: { ms: 420, hit: 0.3, f: [{ transform: 'rotate(0)' }, { transform: 'rotate(-38deg)', offset: 0.3 }, { transform: 'rotate(10deg)', offset: 0.5 }, { transform: 'rotate(-38deg)', offset: 0.75 }, { transform: 'rotate(0)' }] },
     claw: { ms: 520, hit: 0.6, f: [{ transform: 'rotate(0)' }, { transform: 'rotate(45deg)', offset: 0.4 }, { transform: 'rotate(-30deg)', offset: 0.62 }, { transform: 'rotate(0)' }] },
   };
+  // Painted art has no separate arm, so the whole figure leans, winds up and strikes instead (pivot at the feet).
+  const POSE = {
+    swing: { ms: 460, hit: 0.55, f: [{ transform: 'none' }, { transform: 'rotate(-9deg) translateX(-4%)', offset: 0.3 }, { transform: 'rotate(9deg) translateX(10%) scale(1.04)', offset: 0.58 }, { transform: 'rotate(5deg) translateX(6%)', offset: 0.7 }, { transform: 'none' }] },
+    bash: { ms: 400, hit: 0.5, f: [{ transform: 'none' }, { transform: 'translateX(-5%) rotate(-4deg)', offset: 0.3 }, { transform: 'translateX(14%) rotate(5deg) scale(1.06)', offset: 0.5 }, { transform: 'none' }] },
+    thrust: { ms: 360, hit: 0.45, f: [{ transform: 'none' }, { transform: 'translateX(-6%) rotate(-5deg)', offset: 0.3 }, { transform: 'translateX(16%) rotate(6deg)', offset: 0.45 }, { transform: 'none' }] },
+    shoot: { ms: 440, hit: 0.5, f: [{ transform: 'none' }, { transform: 'rotate(-3deg) scale(1.02)', offset: 0.45 }, { transform: 'translateX(-7%) rotate(-5deg)', offset: 0.55 }, { transform: 'none' }] },
+    cast: { ms: 460, hit: 0.5, f: [{ transform: 'none', filter: 'none' }, { transform: 'translateY(-6%) scale(1.05)', filter: 'brightness(1.35)', offset: 0.45 }, { transform: 'rotate(3deg)', offset: 0.6 }, { transform: 'none', filter: 'none' }] },
+    drum: { ms: 420, hit: 0.3, f: [{ transform: 'none' }, { transform: 'scale(1.03,.94)', offset: 0.3 }, { transform: 'scale(.98,1.04)', offset: 0.5 }, { transform: 'scale(1.03,.94)', offset: 0.75 }, { transform: 'none' }] },
+    claw: { ms: 520, hit: 0.6, f: [{ transform: 'none' }, { transform: 'rotate(6deg) translateX(4%)', offset: 0.4 }, { transform: 'rotate(-8deg) translateX(-8%) scale(1.04)', offset: 0.62 }, { transform: 'none' }] },
+  };
   // Plays the swing and returns ms (already speed-scaled) until the blow lands
   function swingArm(id, big) {
     const u = unitEl(id), rig = S.RIG[id === 'boss' ? 'rift' : id];
     if (!u || !rig || REDUCE) return 0;
+    const pic = u.querySelector('.pic');
+    if (pic) {
+      const m = POSE[rig.kind] || POSE.bash;
+      anim(pic, m.f, big ? m.ms * 1.3 : m.ms, { easing: 'ease-in-out' });
+      return dur((big ? m.ms * 1.3 : m.ms) * m.hit);
+    }
     const m = ARM[rig.kind], arm = u.querySelector('.arm');
     anim(arm, m.f, big ? m.ms * 1.3 : m.ms, { easing: 'ease-in-out' });
     return dur((big ? m.ms * 1.3 : m.ms) * m.hit);
@@ -680,7 +696,7 @@
   $('rChange').addEventListener('click', () => { show('squad'); renderSquad(); });
 
   // ---- Town hub --------------------------------------------------------------------------
-  const QUIPS = ['The rift is open again. Someone left it on.', 'Krylex has one eye and it is always on you.',
+  const QUIPS = ['The rift is open again. Someone left it on.', 'Krylex has four eyes and all of them are on you.',
     'Everything here is earned. Including your bruises.', 'Gear is coming. Until then, hit harder.',
     'Front row takes the hits. Back row takes the credit.', 'Break the ward or wear the ward.'];
   function renderHub() {

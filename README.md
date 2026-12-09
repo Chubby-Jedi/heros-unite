@@ -148,12 +148,15 @@ portraits.html      naming sheet with every portrait
 src/data.js         all tunable numbers and text
 src/engine.js       combat rules: no DOM, runs in browser and Node
 src/progression.js  XP, levels, records, save/load
-src/sprites.js      placeholder SVG portraits (original, swap freely)
+assets/art/         painted character art: <id>.webp (cut out, 420px wide) and <id>-face.webp (192px portrait crop)
+src/sprites.js      picks the painted art when it exists; the old SVG drawings stay as a fallback
 src/ui.js           squad select, battle board, result screen
 src/style.css       styles
 tests/              rule tests
 tools/sim.js        balance simulator
 tools/bundle.js     builds the single-file dist/heros-unite.html
 ```
+
+**Swapping art:** drop a new `assets/art/<id>.webp` (transparent background, character facing right) and a square `<id>-face.webp`, then reload. Ids: taunt, warden, anvil, duelist, archer, hexer, healer, drummer, guard, spark, rift. The boss picture is mirrored in battle (`PIC.rift.flip` in `src/sprites.js`). Painted art has no separate weapon layer, so attacks animate the whole figure (lean, wind up, strike) instead of swinging an arm.
 
 Saves live in your browser's local storage: levels, last lineup and per-lineup records. "Reset progress" on the squad screen wipes them.

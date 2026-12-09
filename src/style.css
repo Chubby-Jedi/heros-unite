@@ -334,3 +334,16 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .tierinfo em{font-style:normal;color:var(--gold);font-weight:800}
 .unlock{display:inline-block;margin-top:10px !important;padding:8px 14px;border-radius:10px;background:linear-gradient(#ff5aa0,#8a1a56);border:2px solid #ffe36a;color:#fff;font-weight:800}
 .unlock[hidden]{display:none}
+/* Painted art */
+.pic{display:block;position:relative}
+.pic .pimg{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.pic.flip .pimg{transform:scaleX(-1)}
+.pic.pf .pimg{width:100%;height:100%;object-fit:cover}
+.pc .face.pic{inset:0;width:100%;height:100%}
+.avatar .pic.pf{width:100%;height:100%}
+.unit .pic .pimg{transform-origin:50% 100%;filter:drop-shadow(0 3px 2px #0009)}
+.unit .pic.flip .pimg{transform:scaleX(-1)}
+.unit.boss .pic{width:78%;margin:0 auto}
+.info-art .pic{border-radius:10px;overflow:hidden}
+.unit .pic{transform-origin:50% 92%}
+.townhero:has(.pic){width:10%;bottom:15%}

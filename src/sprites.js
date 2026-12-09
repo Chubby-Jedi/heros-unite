@@ -250,7 +250,20 @@
   const FACE = { taunt: '28 0 62 62', warden: '28 6 62 62', anvil: '22 34 76 76', duelist: '28 4 64 64', archer: '30 6 60 60',
     hexer: '24 2 72 72', healer: '24 8 72 72', drummer: '28 14 70 70', guard: '6 40 100 66', spark: '26 26 68 68', rift: '18 20 86 86' };
 
+  // Painted art (assets/art). These replace the SVG drawings above, which stay as a fallback
+  // for anything without a picture. flip mirrors the picture so it faces the other way in battle.
+  // dist/heros-unite.html inlines the files into window.HU_PICS.
+  const PIC = { taunt: {}, warden: {}, anvil: {}, duelist: {}, archer: {}, hexer: {}, healer: {}, drummer: {},
+    guard: {}, spark: {}, rift: { flip: true } };
+  const picSrc = (id, face) => {
+    const k = id + (face ? '-face' : '');
+    return (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
+  };
+
   function svg(id, cls, face) {
+    if (PIC[id]) {
+      return `<span class="${cls || 'art'} pic${face ? ' pf' : ''}${!face && PIC[id].flip ? ' flip' : ''}"><img class="pimg" src="${picSrc(id, face)}" alt="" draggable="false" decoding="async"></span>`;
+    }
     const a = ART[id];
     let inner = '';
     if (typeof a === 'string') inner = a;
@@ -264,7 +277,7 @@
     return `<svg class="${cls || 'art'}" viewBox="${vb}" role="img" aria-hidden="true"${face ? '' : ' overflow="visible"'}>${inner}</svg>`;
   }
 
-  const api = { ART, RIG, FACE, svg, DEFS };
+  const api = { ART, RIG, FACE, PIC, picSrc, svg, DEFS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HU_SPRITES = api;
 })(typeof window !== 'undefined' ? window : globalThis);
