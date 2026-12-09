@@ -175,3 +175,41 @@ test('green and blue skills cast themselves; Cleansing Rain clears burn after a 
   }
   if (s.heroes.some(h => h.id === 'healer')) assert.ok(seen.includes('rain'), 'Cleansing Rain should answer the burn');
 });
+
+test('skill points: 24 a day, bank caps at 24, nothing accrues while full', () => {
+  const H = 3600000, t0 = 1e12;
+  let s = P.newSave(); assert.equal(s.sp, 24);
+  s = P.tickSkillPoints(s, t0).save;
+  s = P.upgradeSkill(s, 'archer', 'blue').save; assert.equal(s.sp, 23);
+  s = P.tickSkillPoints(s, t0).save;                  // clock starts when you spend from a full bank
+  s = P.tickSkillPoints(s, t0 + 0.5 * H).save; assert.equal(s.sp, 23);
+  let r = P.tickSkillPoints(s, t0 + 1.2 * H); assert.equal(r.save.sp, 24); assert.equal(r.nextIn, 0);
+  r = P.tickSkillPoints(r.save, t0 + 30 * H); assert.equal(r.save.sp, 24, 'capped');
+  // spend 10, wait 3.5h: +3, and the half hour carries over
+  s = r.save; for (let i = 0; i < 10; i++) s = P.upgradeSkill(s, 'archer', 'green').save;
+  assert.equal(s.sp, 14);
+  s = P.tickSkillPoints(s, t0 + 30 * H).save;
+  r = P.tickSkillPoints(s, t0 + 33.5 * H); assert.equal(r.save.sp, 17); assert.ok(Math.abs(r.nextIn - 0.5 * H) < 1);
+  // clock going backwards (changed system time) doesn't crash or grant points
+  r = P.tickSkillPoints(r.save, t0); assert.equal(r.save.sp, 17);
+});
+
+test('skill upgrades: levels, max 100, no points, bad input; higher level hits harder', () => {
+  let s = P.newSave();
+  assert.equal(P.skillLevel(s, 'anvil', 'ult'), 1);
+  s = P.upgradeSkill(s, 'anvil', 'ult').save; assert.equal(P.skillLevel(s, 'anvil', 'ult'), 2);
+  assert.equal(P.upgradeSkill(s, 'nobody', 'ult').reason, 'no-such-skill');
+  assert.equal(P.upgradeSkill(s, 'anvil', 'pink').reason, 'no-such-skill');
+  s.sp = 0; assert.equal(P.upgradeSkill(s, 'anvil', 'ult').reason, 'no-points');
+  s.sp = 500; s.heroes.anvil.skills.ult = 100; assert.equal(P.upgradeSkill(s, 'anvil', 'ult').reason, 'max-level');
+  assert.equal(P.heroProgress(s, 'anvil').level, 1, 'XP level untouched');
+  // same seed, Andy's ult at level 1 vs 51: the big hit is +100%
+  const hit = lv => {
+    const b = E.createBattle({ lineup: [{ id: 'taunt', row: 'front' }, { id: 'anvil', row: 'front' }, { id: 'duelist', row: 'middle' }, { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' }],
+      palId: 'spark', seed: 9, skillLevels: { anvil: { ult: lv } } });
+    const h = b.heroes.find(x => x.id === 'anvil'); h.energy = 100; E.useUlt(b, h.slot);
+    return b.events.filter(e => e.type === 'dmg' && e.target === 'boss').reduce((a, e) => a + e.amount, 0);
+  };
+  const r = hit(51) / hit(1);
+  assert.ok(r > 1.9 && r < 2.1, 'ratio ' + r);
+});

@@ -318,3 +318,9 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .hb .chips{align-items:flex-start;align-content:flex-start;bottom:auto;height:auto}
 .hb .chips .st{display:inline-block;height:auto}
 .ctrl .seg button.on{background:var(--gold);color:#2a1c00}
+/* skill level-up */
+.upb{flex:none;margin-left:auto;width:36px;height:36px;border-radius:9px;border:2px solid #ffe36a;background:linear-gradient(#ffd24a,#c98a10);color:#3a2200;font:400 24px/1 "Lilita One",system-ui,sans-serif;box-shadow:0 3px 0 #6a4200;display:grid;place-items:center;padding:0}
+.upb:hover:not(:disabled){filter:brightness(1.12)}
+.upb:disabled{filter:grayscale(1) brightness(.6);cursor:not-allowed;font-size:11px}
+.spl{margin:6px 0 0 !important;font-size:14px !important;color:#f6e7c4 !important}
+.spl b{color:#ffe36a}.spl i{font-style:normal;color:#bfa880;font-size:12px;margin-left:6px}

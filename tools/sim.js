@@ -4,6 +4,7 @@ const E = require('../src/engine.js');
 const DATA = require('../src/data.js');
 const SEEDS = +process.argv[2] || 40;
 const LEVEL = +process.argv[3] || 1;
+const SKILL = +process.env.SKILL || 1; // every ability at this skill level
 const DT = 0.05;
 // Override any number without editing data.js: OVR="boss.atk=300,boss.ward.amount=3500"
 (process.env.OVR || '').split(',').filter(Boolean).forEach(kv => {
@@ -33,13 +34,14 @@ function allLineups(data) {
 
 function play(setup, seed, policy, level) {
   const levels = {}; DATA.heroes.forEach(h => { levels[h.id] = level; });
-  const s = E.createBattle(Object.assign({ seed, levels }, setup));
+  const skillLevels = {}; DATA.heroes.forEach(h => { skillLevels[h.id] = { gray: SKILL, green: SKILL, blue: SKILL, ult: SKILL }; });
+  const s = E.createBattle(Object.assign({ seed, levels, skillLevels }, setup));
   while (!s.over) { if (policy !== 'never') E.autoUlts(s, policy); E.step(s, DT); s.events.length = 0; }
   return s;
 }
 
 const lineups = allLineups(DATA);
-console.log(`${lineups.length} legal lineups (incl. pal), ${SEEDS} seeds each, hero level ${LEVEL}`);
+console.log(`${lineups.length} legal lineups (incl. pal), ${SEEDS} seeds each, hero level ${LEVEL}, skill level ${SKILL}`);
 const results = {};
 for (const policy of ['smart', 'basic', 'never']) {
   const per = [];

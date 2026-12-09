@@ -26,6 +26,7 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 
 - **Squad:** 5 heroes from a roster of 8, plus 1 of 2 pals. Rows are front, middle and back, 2 heroes max per row. Each hero only fits certain rows.
 - **Four abilities per hero.** Gray (basic attack), green (short cooldown) and blue (medium cooldown) all cast themselves. Green and blue each have their own animation and effect, and some wait a few seconds for a good moment (Sanctuary waits for the ward, Blink of Doubt for a slam). Purple is the ultimate: it charges from attacking and taking damage, and it's the one you fire (or let Auto fire).
+- **Skill levels.** All four abilities level up separately, 1 to 100, for 1 skill point each. You get 24 points a day (1 an hour), banked up to 24, so check in once a day and spend them. New saves start with 24. Each level adds +2% to that ability's damage, healing and shields, and +1% to its buffs, debuffs and energy. Hover the ability to see its current numbers; press + to level it.
 - **Stats.** Every hero has Intelligence, Agility, Strength, Health, Physical attack, Magic attack, Armor, Magic defense, Armor penetration, Magic penetration, Dodge and Crit hit chance. Hover a hero on the picker to see their stat sheet and abilities.
   - Strength gives +40 Health, Agility +1 Armor, Intelligence +1 Magic defense. The hero's **main stat** also gives +2 attack (for their damage type) and, for Agility and Intelligence mains, +0.5 Armor or Magic penetration.
   - Damage taken = raw x 600 / (600 + defense). Physical hits use Armor minus the attacker's Armor penetration; magic hits use Magic defense minus Magic penetration. So 600 defense halves damage.
@@ -74,6 +75,7 @@ Current key values:
 | Rift Ward | 4,200 shield, 4s to break, 1,100 magic blast + burn |
 | Crushing Slam | 1,600 physical, can't be dodged, 2.5s windup |
 | Energy | +15 per basic attack, +80 for losing 100% of your HP |
+| Skill points | 24 a day, bank of 24, 1 per level, abilities max at level 100 |
 | Levels | 1–10, +3% to every stat per level. Win 100 XP, loss 40 XP. Level n→n+1 costs 60 + 40n XP |
 
 ## Tests and balance
@@ -92,6 +94,7 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 - levels and pals
 - stat derivation, and physical vs magic damage hitting different defenses
 - green and blue skills casting themselves (and Cleansing Rain answering a ward explosion)
+- skill points: daily refill, the 24 cap, clock changes; skill upgrades and their effect on damage
 - XP and saves, including corrupt-save recovery
 - a balance smoke test
 
@@ -99,7 +102,7 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 node tools/sim.js 24
 ```
 
-The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
+The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, `SKILL=25` sets every ability's skill level, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
 
 Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 
@@ -109,6 +112,8 @@ Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 | 3 | 74% | 67% | 257 | 42s |
 | 5 | 89% | 81% | 302 | 40s |
 | 8 | 98% | 94% | 333 | 36s |
+
+Skill levels: with every ability at skill level 10, smart wins 90%; at 25, 99.9%. One boss can't absorb that much progression, which is the argument for harder boss tiers next.
 
 Hero pick strength at level 1 (avg smart win of lineups including them): Kissamee 66%, Zora 66%, Paladin Jay 60%, Goober 55%, Guston 52%, Andy 50%, Bowflex 50%, Knight Reaver 49%.
 

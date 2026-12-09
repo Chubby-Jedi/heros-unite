@@ -13,6 +13,9 @@
 
   // ---- State -------------------------------------------------------------------
   let save = P.load(store);
+  let spNextIn = 0;
+  function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
+  tickSp();
   const sel = { lineup: [], palId: D.pals[0].id };
   if (save.lastLineup && E.validateLineup(save.lastLineup, save.lastPal, D).ok) {
     sel.lineup = save.lastLineup.map(p => ({ id: p.id, row: p.row }));
@@ -41,7 +44,8 @@
   function heroPower(d) {
     const lv = P.heroProgress(save, d.id).level;
     const st = E.deriveStats(d, lv, D), atk = d.dmg === 'phys' ? st.patk : st.matk;
-    return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20);
+    const sk = P.TIERS.reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
+    return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
 
   function toggleHero(id) {
@@ -85,11 +89,23 @@
     split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬' };
   const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯' };
   const STATNAME = { phys: 'Physical attack', magic: 'Magic attack' };
-  function abilityNumber(d, tier, st) {
-    const k = d[tier], atk = d.dmg === 'phys' ? st.patk : st.matk;
+  function abilityNumber(d, tier, st, sl) {
+    const K = D.skills, pw = 1 + K.powerPerLevel * (sl - 1), bf = 1 + K.buffPerLevel * (sl - 1);
+    const k = d[tier], atk = (d.dmg === 'phys' ? st.patk : st.matk) * pw;
+    const extra = sl > 1 ? `<br>Skill level ${sl}: damage, healing and shields <b>+${Math.round(100 * (pw - 1))}%</b>, buffs and energy <b>+${Math.round(100 * (bf - 1))}%</b>` : '';
+    return abilityNumber0(d, tier, st, k, atk, pw) + extra;
+  }
+  function abilityNumber0(d, tier, st, k, atk, pw) {
     if (tier === 'gray') return `Damage: <b>${fmt(atk * (k.mult || 1))}</b> (depends on ${STATNAME[d.dmg]})`;
-    if (k.key === 'remedy' || k.key === 'rain') return `Heal: <b>${fmt(st.matk * k.mult)}</b> (depends on Magic attack)`;
-    if (k.key === 'hexward') return `Shield: <b>${fmt(st.hp * k.pct)}</b> (depends on Health)`;
+    if (k.key === 'remedy' || k.key === 'rain') return `Heal: <b>${fmt(st.matk * k.mult * pw)}</b> (depends on Magic attack)`;
+    if (k.key === 'hexward') return `Shield: <b>${fmt(st.hp * k.pct * pw)}</b> (depends on Health)`;
+    if (tier === 'ult') {
+      const U = { smash: 4, flurry: 1.6, volley: 0.9, hex: 1.5 }[k.key];
+      if (U) return `Damage: <b>${fmt(atk * U)}</b>${k.key === 'flurry' ? ' x3' : k.key === 'volley' ? ' x5' : ''} (depends on ${STATNAME[d.dmg]})`;
+      if (k.key === 'barrier') return `Shield: <b>${fmt(st.hp * 0.3 * pw)}</b> each (depends on Health)`;
+      if (k.key === 'mend') return `Heal: <b>${Math.round(100 * k.pct * pw)}%</b> of each ally's max HP`;
+      return '';
+    }
     if (k.mult) return `Damage: <b>${fmt(atk * k.mult)}</b>${k.count ? ` x${k.count}` : ''} (depends on ${STATNAME[d.dmg]})`;
     return '';
   }
@@ -98,12 +114,18 @@
     return `<span class="ab t-${tier}${small ? ' sm' : ''}" aria-hidden="true">${g || '?'}</span>`;
   }
   function abilityList(d, lv) {
-    const st = E.deriveStats(d, lv, D);
+    const st = E.deriveStats(d, lv, D), K = D.skills;
     return `<div class="abl">${TIERS.map(([tier, label]) => {
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
-      return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>${label} · ${cd}</i></span>
-        <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${abilityNumber(d, tier, st) ? `<br>${abilityNumber(d, tier, st)}` : ''}</span></div>`;
+      const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl), maxed = sl >= K.max;
+      return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>Level ${sl}/${K.max} · ${label} · ${cd}</i></span>
+        <button class="upb" data-up="${esc(d.id)}" data-tier="${tier}" ${maxed || save.sp < K.costPerLevel ? 'disabled' : ''} aria-label="Level up ${esc(k.name)} (${K.costPerLevel} skill point)" title="${maxed ? 'Max level' : `Level up: ${K.costPerLevel} skill point`}">${maxed ? 'MAX' : '+'}</button>
+        <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${num ? `<br>${num}` : ''}</span></div>`;
     }).join('')}</div>`;
+  }
+  function spLine() {
+    const K = D.skills, m = Math.ceil(spNextIn / 60000);
+    return `Skill points: <b>${save.sp}/${K.cap}</b> <i>${save.sp >= K.cap ? 'full, spend them' : `+1 in ${m >= 60 ? Math.floor(m / 60) + 'h ' : ''}${m % 60}m`}</i>`;
   }
   function statSheet(d, lv) {
     const st = E.deriveStats(d, lv, D), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
@@ -123,6 +145,7 @@
     return `<div class="info-art">${S.svg(d.id)}</div><div>
       <h3>${esc(nm(d))} <span class="role" style="--rc:${roleOf(d.role).color}">${roleOf(d.role).icon} ${esc(d.role)}</span> <span class="lv">Lv ${pr.level}</span></h3>
       <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>
+      <p class="spl" id="spLine">${spLine()}</p>
       <div class="info-cols">${abilityList(d, pr.level)}${statSheet(d, pr.level)}</div></div>`;
   }
 
@@ -186,11 +209,23 @@
     const c = e.target.closest('[data-cycle]'); if (c) return cycleRow(c.dataset.cycle);
     const r = e.target.closest('[data-remove]'); if (r) toggleHero(r.dataset.remove);
   });
+  $('info').addEventListener('click', e => {
+    const b = e.target.closest('[data-up]'); if (!b) return;
+    tickSp();
+    const r = P.upgradeSkill(save, b.dataset.up, b.dataset.tier, D);
+    if (!r.ok) { msg(r.reason === 'no-points' ? 'Out of skill points. You get ' + D.skills.perDay + ' a day.' : 'That ability is maxed.'); return; }
+    save = r.save; tickSp();
+    const keep = b.dataset.tier;
+    $('info').innerHTML = infoFor(b.dataset.up);
+    $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
+    const again = $('info').querySelector(`[data-up][data-tier="${keep}"]`); if (again && !again.disabled) again.focus();
+  });
+  setInterval(() => { const before = save.sp; tickSp(); const el = $('spLine'); if (el) el.innerHTML = spLine(); if (save.sp !== before && !$('squad').hidden && focusId) $('info').innerHTML = infoFor(focusId); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
   $('startBtn').addEventListener('click', () => startBattle());
   $('resetBtn').addEventListener('click', () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Click again to wipe levels and records'; setTimeout(() => { resetArmed = false; $('resetBtn').textContent = 'Reset progress'; }, 3000); return; }
-    resetArmed = false; save = P.newSave(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
+    resetArmed = false; save = P.newSave(D); tickSp(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
   });
 
   // ---- Battle -------------------------------------------------------------------------
@@ -216,7 +251,7 @@
     if (!v.ok) { show('squad'); renderSquad(); return msg(v.errors[0]); }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), seed });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), seed });
     show('battle');
     buildArena();
     running = true; paused = false; acc = 0;

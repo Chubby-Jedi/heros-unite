@@ -127,6 +127,12 @@
     // Ult numbers the engine reads directly (the rest are in each hero's ult text for now).
     tuning: { hexVuln: 0.35, hexSecs: 6 },
 
+    // Skill levels: every ability (gray, green, blue, ult) levels up separately with skill points.
+    // Points come back over time: perDay per day, banked up to cap. Each level costs costPerLevel.
+    // powerPerLevel: damage, healing and shields per level. buffPerLevel: buffs, debuffs, energy and timings per level.
+    skills: { max: 100, perDay: 24, cap: 24, startPoints: 24, costPerLevel: 1, powerPerLevel: 0.02, buffPerLevel: 0.01,
+      caps: { weaken: 0.9, shred: 0.6, hexVuln: 1 } },
+
     levels: {
       max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level
       xpToNext(level) { return 60 + 40 * level; },

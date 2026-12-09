@@ -89,6 +89,7 @@
       const d = data.heroes.find(h => h.id === p.id);
       const lvl = Math.max(1, Math.min(L.max, levels[d.id] || 1));
       const st = deriveStats(d, lvl, data);
+      const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {
         id: d.id, slot, row: p.row, name: nameOf(d), level: lvl, ult: d.ult, green: d.green, blue: d.blue, gray: d.gray,
@@ -97,15 +98,18 @@
         // skills start part-way charged (staggered so they don't all go off at once)
         cd: { green: d.green.cd * (0.35 + rng() * 0.3), blue: d.blue.cd * (0.45 + rng() * 0.3) }, held: { green: 0, blue: 0 },
         shield: 0, shieldT: 0, burnT: 0, burnDps: 0, tauntT: 0, buffT: 0, alive: true,
-        armorUpT: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, hasteT: 0, sureCrits: 0,
+        armorUpT: 0, armorUp: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, temperUp: 0, hasteT: 0, haste: 0, rallyUp: 0, sureCrits: 0,
+        sl, pw: {}, bf: {},
       };
     });
 
+    const K = data.skills;
+    heroes.forEach(h => { for (const t in h.sl) { h.sl[t] = Math.max(1, Math.min(K.max, h.sl[t] | 0)); h.pw[t] = 1 + K.powerPerLevel * (h.sl[t] - 1); h.bf[t] = 1 + K.buffPerLevel * (h.sl[t] - 1); } });
     const B = data.boss;
     const boss = {
       id: 'boss', name: nameOf(B), maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
       atkTimer: 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
-      shredT: 0, stunT: 0, weaken: 0, boltT: B.bolt.first, markDelayed: false,
+      shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: B.bolt.first, markDelayed: false,
     };
 
     const stats = {};
@@ -142,10 +146,10 @@
     let crit = false;
     if (o.canCrit && h.sureCrits > 0 && o.basic) { h.sureCrits--; amt *= R.critMult; crit = true; }
     else if (o.canCrit && s.rng() < (o.critChance != null ? o.critChance : h.st.crit / 100)) { amt *= R.critMult; crit = true; }
-    const type = o.type || h.dmg, SR = s.data.statRules, shred = b.shredT > 0 ? 1 - s.data.heroes.find(x => x.id === 'hexer').green.down : 1;
+    const type = o.type || h.dmg, SR = s.data.statRules, shred = b.shredT > 0 ? 1 - b.shred : 1;
     const def = type === 'phys' ? b.armor * shred * (1 - (o.ignore || 0)) - h.st.apen : b.mdef * shred - h.st.mpen;
     amt *= mitigate(def, SR.defenseK);
-    if (b.hexT > 0) amt *= 1 + s.data.tuning.hexVuln;
+    if (b.hexT > 0) amt *= 1 + b.hexVuln;
     if (b.staggerT > 0) amt *= 1 + W.staggerVuln;
     amt = round(amt);
     let toBoss = amt;
@@ -178,7 +182,7 @@
       return { lost: 0, absorbed: 0, dodged: true };
     }
     let amt = o.exact ? raw : raw * (1 - R.variance + s.rng() * 2 * R.variance);
-    if (type === 'phys') amt *= mitigate(h.st.armor * (h.armorUpT > 0 ? 1 + h.green.up : 1), SR.defenseK);
+    if (type === 'phys') amt *= mitigate(h.st.armor * (h.armorUpT > 0 ? 1 + h.armorUp : 1), SR.defenseK);
     else if (type === 'magic') amt *= mitigate(h.st.mdef * (h.mdefUpT > 0 ? 1 + h.mdefUp : 1), SR.defenseK);
     amt = round(amt);
     const absorbed = Math.min(h.shield, amt);
@@ -222,7 +226,7 @@
   // ---- Ultimates -----------------------------------------------------------------
   const ULTS = {
     taunt(s, h) {
-      h.tauntT = 4;
+      h.tauntT = 4 * h.bf.ult;
       const m = s.boss.mark;
       if (m && m.target !== h.id) {
         const from = s.heroes.find(x => x.id === m.target);
@@ -231,69 +235,70 @@
       }
     },
     barrier(s, h) {
-      const amt = round(h.maxHp * 0.3);
+      const amt = round(h.maxHp * 0.3 * h.pw.ult);
       living(s).forEach(a => { a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, 3); s.stats[h.id].shield += amt; });
     },
-    smash(s, h) { damageBoss(s, h, atkOf(h) * 4, { wardMult: 1.5, kind: 'big' }); },
-    flurry(s, h) { for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6, { canCrit: true, critChance: 0.5, kind: 'big' }); },
-    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9, { kind: 'big' }); },
-    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5, { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; },
-    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * (h.ult.pct || 0.25)); }); },
+    smash(s, h) { damageBoss(s, h, atkOf(h) * 4 * h.pw.ult, { wardMult: 1.5, kind: 'big' }); },
+    flurry(s, h) { for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult, { canCrit: true, critChance: 0.5, kind: 'big' }); },
+    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult, { kind: 'big' }); },
+    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult); },
+    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * (h.ult.pct || 0.25) * h.pw.ult); }); },
     rally(s, h) {
-      living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35); a.buffT = 5; });
+      living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = 5; a.rallyUp = 0.15 * h.bf.ult; });
     },
   };
   // The hero's attack for their damage type, with temporary buffs
-  const atkOf = h => (h.dmg === 'phys' ? h.st.patk * (h.temperT > 0 ? 1 + h.blue.up : 1) : h.st.matk) * (h.buffT > 0 ? 1.15 : 1);
+  const atkOf = h => (h.dmg === 'phys' ? h.st.patk * (h.temperT > 0 ? 1 + h.temperUp : 1) : h.st.matk) * (h.buffT > 0 ? 1 + h.rallyUp : 1);
+  const capOf = (s, k) => s.data.skills.caps[k];
 
   // ---- Green and blue skills: cast themselves off cooldown --------------------------------
   // ready(s, h, sk): optional "waits for" condition. If it stays false, the skill fires anyway after sk.hold seconds.
   const lowest = s => living(s).slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
   const SKILLS = {
-    ironhide: { cast(s, h, k) { h.armorUpT = k.secs; gainEnergy(s, h, k.energy); } },
-    skullbash: { cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill' }); s.boss.weaken = k.weaken; } },
+    ironhide: { cast(s, h, k, P, F) { h.armorUpT = k.secs; h.armorUp = k.up * F; gainEnergy(s, h, k.energy * F); } },
+    skullbash: { cast(s, h, k, P, F) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill' }); s.boss.weaken = Math.min(capOf(s, 'weaken'), k.weaken * F); } },
     hexward: {
       ready: s => living(s).some(a => a.hp / a.maxHp < 0.9),
-      cast(s, h, k) { const t = lowest(s); const amt = round(h.maxHp * k.pct); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt; return t.id; },
+      cast(s, h, k, P) { const t = lowest(s); const amt = round(h.maxHp * k.pct * P); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt; return t.id; },
     },
     sanctuary: {
       ready: s => !!s.boss.ward,
-      cast(s, h, k) { living(s).forEach(a => { a.mdefUpT = k.secs; a.mdefUp = k.up; }); },
+      cast(s, h, k, P, F) { living(s).forEach(a => { a.mdefUpT = k.secs; a.mdefUp = k.up * F; }); },
     },
-    ringing: { cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', canCrit: true }); } },
-    temper: { cast(s, h, k) { healHero(s, h, h, h.maxHp * k.pct); h.temperT = k.secs; } },
+    ringing: { cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); } },
+    temper: { cast(s, h, k, P, F) { healHero(s, h, h, h.maxHp * k.pct * P); h.temperT = k.secs; h.temperUp = k.up * F; } },
     feint: { cast(s, h, k) { h.sureCrits = k.count; } },
     lunge: {
       ready: s => !!s.boss.ward || s.boss.staggerT > 0,
-      cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', wardMult: k.wardMult, canCrit: true }); },
+      cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', wardMult: k.wardMult, canCrit: true }); },
     },
-    split: { cast(s, h, k) { for (let i = 0; i < k.count; i++) damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', canCrit: true }); } },
-    piercer: { cast(s, h, k) { damageBoss(s, h, atkOf(h) * k.mult, { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
-    unblink: { cast(s, h, k) { s.boss.shredT = k.secs; } },
+    split: { cast(s, h, k, P) { for (let i = 0; i < k.count; i++) damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); } },
+    piercer: { cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
+    unblink: { cast(s, h, k, P, F) { s.boss.shredT = k.secs; s.boss.shred = Math.min(capOf(s, 'shred'), k.down * F); } },
     blink: {
       ready: s => !!s.boss.mark && !s.boss.markDelayed,
-      cast(s, h, k) {
-        const m = s.boss.mark;
-        if (m && !s.boss.markDelayed) { m.left += k.delay; m.total += k.delay; s.boss.markDelayed = true; note(s, 'delay', `${h.name} delayed the Crushing Slam by ${k.delay}s.`, { good: true }); return 'delay'; }
-        s.boss.stunT = Math.max(s.boss.stunT, k.stun); return 'stun';
+      cast(s, h, k, P, F) {
+        const m = s.boss.mark, delay = +(k.delay * F).toFixed(1);
+        if (m && !s.boss.markDelayed) { m.left += delay; m.total += delay; s.boss.markDelayed = true; note(s, 'delay', `${h.name} delayed the Crushing Slam by ${delay}s.`, { good: true }); return 'delay'; }
+        s.boss.stunT = Math.max(s.boss.stunT, k.stun * F); return 'stun';
       },
     },
     remedy: {
       ready: s => living(s).some(a => a.hp / a.maxHp < 0.8),
-      cast(s, h, k) { const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult); return t.id; },
+      cast(s, h, k, P) { const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult * P); return t.id; },
     },
     rain: {
       ready: s => living(s).filter(a => a.burnT > 0).length >= 2,
-      cast(s, h, k) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, h.st.matk * k.mult); }); },
+      cast(s, h, k, P) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, h.st.matk * k.mult * P); }); },
     },
     drumroll: {
-      cast(s, h, k) {
+      cast(s, h, k, P, F) {
         const t = living(s).filter(a => a !== h && a.energy < 100).sort((a, b) => b.energy - a.energy)[0];
-        if (t) gainEnergy(s, t, k.energy);
+        if (t) gainEnergy(s, t, k.energy * F);
         return t && t.id;
       },
     },
-    rhythm: { cast(s, h, k) { living(s).forEach(a => { a.hasteT = k.secs; }); } },
+    rhythm: { cast(s, h, k, P, F) { living(s).forEach(a => { a.hasteT = k.secs; a.haste = k.up * F; }); } },
   };
 
   function skillStep(s, h, dt) {
@@ -304,7 +309,7 @@
       h.held[tier] = 0; h.cd[tier] = k.cd;
       s.stats[h.id].skills++;
       emit(s, { type: 'skill', source: h.id, tier, key: k.key, name: k.name });
-      const target = def.cast(s, h, k);
+      const target = def.cast(s, h, k, h.pw[tier], h.bf[tier]);
       if (target) s.events[s.events.length - 1].target = target;
       if (s.over) return;
     }
@@ -464,14 +469,14 @@
       skillStep(s, h, dt);
       if (s.over) return;
       if (!h.alive) continue;
-      h.atkTimer -= dt * (h.hasteT > 0 ? 1.15 : 1);
+      h.atkTimer -= dt * (h.hasteT > 0 ? 1 + h.haste : 1);
       if (h.atkTimer <= 0) {
         h.atkTimer += h.aspd;
         emit(s, { type: 'attack', source: h.id });
-        damageBoss(s, h, atkOf(h) * (h.gray.mult || 1), { canCrit: true, basic: true });
+        damageBoss(s, h, atkOf(h) * (h.gray.mult || 1) * h.pw.gray, { canCrit: true, basic: true });
         if (s.over) return;
         gainEnergy(s, h, s.data.rules.energyPerAttack);
-        if (h.healsOnAttack) healHero(s, h, lowest(s), h.st.matk * h.healsOnAttack);
+        if (h.healsOnAttack) healHero(s, h, lowest(s), h.st.matk * h.healsOnAttack * h.pw.gray);
       }
     }
     if (!s.over && s.time >= s.data.rules.maxFightSecs) finish(s, 'boss', 'timeout');

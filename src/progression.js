@@ -5,7 +5,10 @@
   const DEFAULT_DATA = NODE ? require('./data.js') : root.HU_DATA;
   const KEY = 'heros-unite-save-v1';
 
-  function newSave() { return { heroes: {}, lastLineup: null, lastPal: null, records: {} }; }
+  function newSave(data) {
+    data = data || DEFAULT_DATA;
+    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null };
+  }
 
   function heroProgress(save, id) { return save.heroes[id] || { level: 1, xp: 0 }; }
 
@@ -13,6 +16,55 @@
     const out = {};
     for (const id in save.heroes) out[id] = save.heroes[id].level;
     return out;
+  }
+
+  // ---- Skill points and skill levels ----
+  const TIERS = ['gray', 'green', 'blue', 'ult'];
+  const msPerPoint = data => 86400000 / data.skills.perDay;
+
+  // Bank points earned since spAt. Nothing accrues while the bank is full. Returns a new save
+  // plus ms until the next point (0 when full).
+  function tickSkillPoints(save, now, data) {
+    data = data || DEFAULT_DATA;
+    const K = data.skills, per = msPerPoint(data), next = Object.assign({}, save);
+    if (typeof next.sp !== 'number' || !isFinite(next.sp)) next.sp = K.startPoints;
+    if (typeof next.spAt !== 'number' || next.spAt > now) next.spAt = now;
+    if (next.sp >= K.cap) { next.spAt = now; return { save: next, nextIn: 0 }; }
+    const earned = Math.floor((now - next.spAt) / per);
+    if (earned > 0) {
+      next.sp = Math.min(K.cap, next.sp + earned);
+      next.spAt = next.sp >= K.cap ? now : next.spAt + earned * per;
+    }
+    return { save: next, nextIn: next.sp >= K.cap ? 0 : per - (now - next.spAt) };
+  }
+
+  function skillLevel(save, id, tier) {
+    const h = save.heroes[id];
+    return (h && h.skills && h.skills[tier]) || 1;
+  }
+
+  function skillLevelsOf(save) {
+    const out = {};
+    for (const id in save.heroes) if (save.heroes[id].skills) out[id] = Object.assign({}, save.heroes[id].skills);
+    return out;
+  }
+
+  // Spend points to raise one ability. Never throws: { ok, reason, save }.
+  function upgradeSkill(save, id, tier, data) {
+    data = data || DEFAULT_DATA;
+    const K = data.skills;
+    if (!data.heroes.some(h => h.id === id) || !TIERS.includes(tier)) return { ok: false, reason: 'no-such-skill', save };
+    const lv = skillLevel(save, id, tier);
+    if (lv >= K.max) return { ok: false, reason: 'max-level', save };
+    if ((save.sp || 0) < K.costPerLevel) return { ok: false, reason: 'no-points', save };
+    const next = JSON.parse(JSON.stringify(save));
+    const h = next.heroes[id] = Object.assign({ level: 1, xp: 0 }, next.heroes[id]);
+    h.skills = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, h.skills);
+    h.skills[tier] = lv + 1;
+    // spending from a full bank starts the refill clock now
+    if (next.sp >= K.cap) next.spAt = null;
+    next.sp -= K.costPerLevel;
+    return { ok: true, save: next, level: lv + 1 };
   }
 
   // Award XP to every hero who fought. Returns a new save plus what changed, for the result screen.
@@ -49,7 +101,7 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { KEY, newSave, heroProgress, levelsOf, applyResult, load, store };
+  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
