@@ -4,6 +4,8 @@
   const NODE = typeof module !== 'undefined' && module.exports;
   const DEFAULT_DATA = NODE ? require('./data.js') : root.HU_DATA;
   const DEFAULT_CG = NODE ? require('./classgear.js') : root.HU_CLASS_GEAR;
+  const E = NODE ? require('./engine.js') : root.HU_ENGINE; // glyph profiles live with the stat rules
+  const DEFAULT_GLYPHS = NODE ? require('./glyphs.js') : root.HU_GLYPHS;
   const KEY = 'heros-unite-save-v1';
   // A copy of the raw save from before the class-gear migration, written once and never overwritten.
   const BACKUP_KEY = 'heros-unite-save-v1-backup-before-class-gear';
@@ -211,6 +213,48 @@
     return { ok: true, save: next, cost, from: lv, level: lv + 1 };
   }
 
+  // ---- Glyphs: per hero, per glyph ranks bought with earned Gold ----
+  // save.glyphs = { heroId: { glyphId: rank } }. Missing = rank 0 (old saves are unchanged). Options, unlock levels,
+  // rank cap and Gold costs come from assets/glyphs/hero-glyphs.json (src/glyphs.js), never from screens.
+  // Option k (0-3: three stat glyphs, then the signature) unlocks at ownerLevelBySocket[k]; rank r -> r+1 costs
+  // suggestedUpgradeCost[r] Gold. Only buyGlyph changes ranks, and only by one.
+  function glyphRanks(save, heroId, data, G) {
+    data = data || DEFAULT_DATA;
+    const d = data.heroes.find(h => h.id === heroId), p = d && E.glyphProfile(d, G), raw = ((save && save.glyphs) || {})[heroId] || {}, out = {};
+    if (!p) return out;
+    for (const o of p.options) { const r = Math.floor(+raw[o.id]); if (r > 0 && isFinite(r)) out[o.id] = Math.min(r, p.cap); }
+    return out;
+  }
+  function glyphsAll(save, data, G) { const out = {}; for (const h of (data || DEFAULT_DATA).heroes) { const r = glyphRanks(save, h.id, data, G); if (Object.keys(r).length) out[h.id] = r; } return out; }
+  // Everything the Glyphs tab needs about one option, from the same rules buyGlyph checks.
+  function glyphInfo(save, heroId, glyphId, data, G) {
+    data = data || DEFAULT_DATA; G = G || DEFAULT_GLYPHS;
+    const d = data.heroes.find(h => h.id === heroId), p = d && E.glyphProfile(d, G);
+    if (!p) return null;
+    const k = p.options.findIndex(o => o.id === glyphId); if (k < 0) return null;
+    const o = p.options[k], rank = glyphRanks(save, heroId, data, G)[glyphId] || 0, cap = p.cap;
+    const unlock = G.defaults.ownerLevelBySocket[k], lv = heroProgress(save, heroId).level;
+    const cost = rank < cap ? G.defaults.suggestedUpgradeCost[rank] : null, gold = Number.isFinite(save.gold) && save.gold > 0 ? Math.floor(save.gold) : 0;
+    const why = !o.available ? 'unavailable' : lv < unlock ? 'locked' : rank >= cap ? 'max-rank' : !(Number.isInteger(cost) && cost > 0) ? 'bad-cost' : gold < cost ? 'no-gold' : null;
+    return { hero: heroId, id: glyphId, socket: k, option: o, rank, cap, unlock, level: lv, cost, gold, why };
+  }
+  // One deliberate upgrade. expectRank is the rank the player was looking at: a second click or a stale screen gets
+  // 'stale' and pays nothing. Every rule is re-checked here, right before spending. Never throws: { ok, reason, save }.
+  function buyGlyph(save, heroId, glyphId, expectRank, data, G) {
+    data = data || DEFAULT_DATA;
+    const d = data.heroes.find(h => h.id === heroId);
+    if (!d) return { ok: false, reason: 'no-such-hero', save };
+    const info = glyphInfo(save, heroId, glyphId, data, G);
+    if (!info) return { ok: false, reason: 'not-this-hero', save }; // unknown id, or another hero's signature
+    if (expectRank !== info.rank) return { ok: false, reason: 'stale', save };
+    if (info.why) return { ok: false, reason: info.why, save, info };
+    const next = JSON.parse(JSON.stringify(save));
+    next.gold = info.gold - info.cost;
+    next.glyphs = Object.assign({}, next.glyphs);
+    next.glyphs[heroId] = Object.assign({}, glyphRanks(save, heroId, data, G), { [glyphId]: info.rank + 1 });
+    return { ok: true, save: next, rank: info.rank + 1, cost: info.cost };
+  }
+
   // ---- Quest counters (save.quests.stats, see quests.js) ----
   // Only live play bumps these, inside the same save update as the result. A save that hasn't been migrated
   // yet (no quests.v) is skipped: its history still sits in records/slots and the one-time migration reads it.
@@ -281,7 +325,7 @@
 
   const api = { KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
     classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear,
-    marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
+    glyphRanks, glyphsAll, glyphInfo, buyGlyph, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

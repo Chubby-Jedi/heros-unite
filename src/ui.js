@@ -70,12 +70,15 @@
   const roleOf = r => D.roles.find(x => x.id === r) || { icon: '?', color: '#888' };
   const roleBadge = r => `<span class="rb" style="--rc:${roleOf(r).color}" title="${esc(r)}">${roleOf(r).icon}</span>`;
 
-  function heroPower(d) {
-    const lv = P.heroProgress(save, d.id).level;
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), atk = d.dmg === 'phys' ? st.patk : st.matk;
+  // Every screen and every fight reads a hero's stats through this one call: level, gear and saved glyph ranks.
+  const glyphsOf = id => P.glyphRanks(save, id, D);
+  const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id));
+  function powerOf(d, st) {
+    const atk = d.dmg === 'phys' ? st.patk : st.matk;
     const sk = P.TIERS.reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
+  function heroPower(d) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level)); }
 
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
@@ -135,7 +138,14 @@
     const K = D.skills, pw = 1 + K.powerPerLevel * (sl - 1), bf = 1 + K.buffPerLevel * (sl - 1);
     const k = d[tier], atk = (d.dmg === 'phys' ? st.patk : st.matk) * pw;
     const extra = sl > 1 ? `<br>Skill level ${sl}: damage, healing and shields <b>+${Math.round(100 * (pw - 1))}%</b>, buffs and energy <b>+${Math.round(100 * (bf - 1))}%</b>` : '';
-    return abilityNumber0(d, tier, st, k, atk, pw) + extra;
+    return abilityNumber0(d, tier, st, k, atk, pw) + extra + sigLine(d, tier, st);
+  }
+  // A bought signature glyph, shown on the one ability it changes, with the number the battle uses
+  function sigLine(d, tier, st) {
+    const p = E.glyphProfile(d), sg = p && p.sig; if (!sg || !sg.available || sg.tier !== tier) return '';
+    const r = glyphsOf(d.id)[sg.id] || 0; if (!r) return '';
+    const sl = { ult: P.skillLevel(save, d.id, 'ult'), blue: P.skillLevel(save, d.id, 'blue') }, v = E.sigPreview(d, st, sl, r);
+    return `<br>Glyph ${esc(sg.name)} rank ${r}: ${esc(v.label)} <b>${sigFmt(v)}</b> (was ${sigFmt(E.sigPreview(d, st, sl, 0))})`;
   }
   function abilityNumber0(d, tier, st, k, atk, pw) {
     if (tier === 'gray') return `Damage: <b>${fmt(atk * (k.mult || 1))}</b> (depends on ${STATNAME[d.dmg]})`;
@@ -158,7 +168,7 @@
     return `<span class="ab t-${tier}${small ? ' sm' : ''}" aria-hidden="true">${g || '?'}</span>`;
   }
   function abilityList(d, lv) {
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
+    const st = statsOf(d, lv), K = D.skills;
     return `<div class="abl">${TIERS.map(([tier, label]) => {
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
       const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl);
@@ -171,7 +181,7 @@
     return `Skill points: <b>${save.sp}/${K.cap}</b> <i>${save.sp >= K.cap ? 'full, spend them' : `+1 in ${m >= 60 ? Math.floor(m / 60) + 'h ' : ''}${m % 60}m`}</i>`;
   }
   function statSheet(d, lv) {
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
+    const st = statsOf(d, lv), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
     return `<div class="sheet"><p class="sh-h">Fights at the ${d.rows.join(' or ')} line<br>Main role: <em>${esc(d.role)}</em> · Special: <em>${esc(d.special)}</em><br>Main hero stat: <em>${MAIN[d.main]}</em> · Deals <em>${d.dmg === 'phys' ? 'physical' : 'magic'}</em> damage</p>
       <dl>${D.statList.map(([k, label]) => `<div${k === d.main ? ' class="main"' : ''}><dt>${label}:</dt><dd>${fmt(st[k])}${k === 'crit' ? '%' : ''}</dd></div>`).join('')}</dl></div>`;
   }
@@ -314,7 +324,7 @@
     }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -1125,6 +1135,7 @@
   const HTABS = [
     ['skills', 'Skills'], ['stats', 'Stats'],
     ['gear', 'Gear'],
+    ['glyphs', 'Glyphs'],
     ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
     ['relic', 'Relic', 'Each hero’s signature item (Andy’s hammer, Mishi’s trident). Relic levels change how one ability works, not just its numbers: an extra hit, a longer stun, a bigger shield.'],
     ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
@@ -1186,7 +1197,7 @@
     }).join('') || '<p class="hr-none">No hero by that name.</p>';
   }
   function heroSkills(d, lv) {
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
+    const st = statsOf(d, lv), K = D.skills;
     return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${TIERS.map(([tier, label]) => {
       const k = d[tier], sl = P.skillLevel(save, d.id, tier), maxed = sl >= K.max, num = abilityNumber(d, tier, st, sl);
       const cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy, you fire it' : 'Every attack';
@@ -1216,10 +1227,66 @@
         : `<p class="hp-note">Nothing in your bag fits right now. ${esc(className(cls))} pieces drop in Story missions: each mission’s Gear Drops list shows which class it pays, and the mission list can filter by class.</p>`}
       ${other.length ? `<h3 class="hp-h">In your bag, can’t go on ${esc(nm(d))}</h3><div class="loot">${other.map(([it, n]) => `<span class="bagi no">${gearIcon(it, true)}<b>×${n}</b><small>${esc(whyText(d, it))}</small></span>`).join('')}</div>` : ''}`;
   }
+  // ---- Glyphs: four per hero (three stat glyphs, one signature), ranked up with earned Gold ----
+  // Options, unlock levels, steps, cap and costs come from hero-glyphs.json via P.glyphInfo; the upgrade is P.buyGlyph.
+  const GLY = window.HU_GLYPHS, glyphPic = src => (src && window.HU_GLYPH_PICS && HU_GLYPH_PICS[src]) || src;
+  let glSel = { hero: null, id: null }; // the option shown in the detail card, per hero
+  const STATLABEL = Object.fromEntries(D.statList);
+  const sigFmt = v => v.unit === 's' ? `${v.value.toFixed(1)}s` : v.unit === '%' ? `${(Math.round(v.value * 1000) / 10)}%` : v.unit === 'x' ? `×${v.value.toFixed(2)}` : fmt(v.value);
+  const statVal = (k, v) => k === 'crit' ? `${v}%` : fmt(v);
+  const WHY = { locked: i => `Unlocks at hero level ${i.unlock} (now ${i.level}).`, 'max-rank': () => 'Maximum rank.', 'no-gold': i => `Needs ${fmt(i.cost)} Gold; you have ${fmt(i.gold)}. Gold comes from Story wins.`,
+    unavailable: () => 'Not available in this build yet.', 'bad-cost': () => 'Not available: cost data is invalid.' };
+  function glyphEffect(o, d) {
+    if (o.sig) {
+      const H = E.GLYPH_HOOKS[o.hook], v = E.sigPreview(d, statsOf(d, 1, {}), {}, 0); if (!H || !v) return `${o.ability} only.`;
+      const per = H.kind === 'scale' ? `+${Math.round(o.step * 1000) / 10}%` : v.unit === 's' ? `+${o.step}s` : v.unit === '%' ? `+${Math.round(o.step * 1000) / 10} percentage points` : `+${o.step}`;
+      return `${o.ability} only: ${v.label.replace(/ \(.*\)$/, '')} ${per} per rank.${o.hook === 'rally.attackBuffDuration' ? ' Energy given is unchanged.' : o.hook === 'tide.hitScale' ? ' The Undertow and flood are unchanged.' : o.hook === 'smash.wardDamageScale' ? ' No extra damage when no ward is up.' : ''}`;
+    }
+    const lab = STATLABEL[o.stat] || o.stat;
+    return o.stat === 'crit' ? `+${o.step} percentage points of Crit chance per rank.` : o.stat in { apen: 1, mpen: 1, dodge: 1 } ? `+${o.step} ${lab} rating per rank.`
+      : `+${Math.round(o.step * 1000) / 10}% of this hero's ${lab} (after level and gear) per rank.`;
+  }
+  function heroGlyphTab(d, lv) {
+    const p = E.glyphProfile(d);
+    if (!p) return '<p class="hp-note">This hero has no glyphs.</p>';
+    if (glSel.hero !== d.id || !p.options.some(o => o.id === glSel.id)) glSel = { hero: d.id, id: p.options[0].id };
+    const infos = p.options.map(o => P.glyphInfo(save, d.id, o.id, D)), cur = infos.find(i => i.id === glSel.id), o = cur.option;
+    const pips = i => `<span class="gl-pips" aria-hidden="true">${Array.from({ length: i.cap }, (_, k) => `<i class="${k < i.rank ? 'on' : ''}"></i>`).join('')}</span>`;
+    const btns = infos.map((i, k) => `<button class="gl-opt s${k}${i.id === glSel.id ? ' on' : ''}${i.why === 'locked' ? ' locked' : ''}${i.option.sig ? ' sig' : ''}" data-glyph="${esc(i.id)}" aria-pressed="${i.id === glSel.id}"
+        aria-label="${esc(i.option.name)}, ${i.option.sig ? 'signature' : 'stat'} glyph, rank ${i.rank} of ${i.cap}${i.why === 'locked' ? `, locked until level ${i.unlock}` : ''}">
+        <img src="${esc(glyphPic(i.option.icon))}" alt="" draggable="false"><b>${esc(i.option.name)}</b><span class="gl-rk">${i.why === 'locked' ? `🔒 Lv ${i.unlock}` : `Rank ${i.rank}/${i.cap}`}</span>${pips(i)}</button>`).join('');
+    // before -> after, from the same derivation the battle uses
+    let change;
+    const g0 = glyphsOf(d.id), nextRank = Math.min(cur.rank + 1, cur.cap), g1 = Object.assign({}, g0, { [o.id]: nextRank });
+    const st0 = statsOf(d, lv, g0), st1 = statsOf(d, lv, g1), maxed = cur.rank >= cur.cap;
+    if (o.sig) {
+      const sl = { ult: P.skillLevel(save, d.id, 'ult'), blue: P.skillLevel(save, d.id, 'blue') }, a = E.sigPreview(d, st0, sl, cur.rank), b = E.sigPreview(d, st0, sl, nextRank);
+      change = a ? `<p class="gl-ch"><span>${esc(a.label)}</span><b>${sigFmt(a)}</b>${maxed ? '' : ` → <b class="up">${sigFmt(b)}</b>`}</p>
+        <p class="hp-note">Power doesn’t count signature glyphs: this is their exact effect on ${esc(o.ability)}, at its current skill level, before Pal bonuses and enemy defense.</p>` : '<p class="hp-note">Not available in this build yet.</p>';
+    } else {
+      change = `<p class="gl-ch"><span>${esc(STATLABEL[o.stat] || o.stat)}</span><b>${statVal(o.stat, st0[o.stat])}</b>${maxed ? '' : ` → <b class="up">${statVal(o.stat, st1[o.stat])}</b>`}</p>
+        <p class="gl-ch"><span>Power</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>`;
+    }
+    const why = cur.why ? WHY[cur.why](cur) : '';
+    const bg = glyphPic(GLY.backdrop);
+    return `<div class="gl-wrap">${bg ? `<img class="gl-bg" src="${esc(bg)}" alt="" aria-hidden="true" decoding="async">` : ''}
+      <div class="gl-top"><h3 class="hp-h">${esc(nm(d))}’s glyphs</h3><span class="gl-gold"><b class="ic gold">●</b> ${fmt(cur.gold)} Gold</span></div>
+      <div class="gl-arc" role="group" aria-label="Glyphs">${btns}</div>
+      <div class="gl-detail" aria-live="polite">
+        <div class="gl-dh"><img src="${esc(glyphPic(o.icon))}" alt=""><div><h4>${esc(o.name)}</h4><p class="gl-kind">${o.sig ? `Signature · ${esc(o.ability)} · ${esc(nm(d))} only` : `Stat glyph · ${esc(STATLABEL[o.stat] || o.stat)}`}</p>
+          <p class="gl-rank">Rank <b>${cur.rank}</b> / ${cur.cap} ${pips(cur)} · unlocks at hero level ${cur.unlock}</p></div></div>
+        <p class="gl-eff">${esc(glyphEffect(o, d))}</p>${change}
+        <div class="gl-buy"><button class="trainb" id="glBuy" data-hero="${esc(d.id)}" data-glyph="${esc(o.id)}" data-rank="${cur.rank}" ${cur.why ? 'aria-disabled="true"' : ''}
+          aria-label="${maxed ? 'Maximum rank' : `Upgrade ${esc(o.name)} to rank ${cur.rank + 1} for ${fmt(cur.cost)} Gold`}">${maxed ? 'Max rank' : `Upgrade → rank ${cur.rank + 1} · <b class="ic gold">●</b> ${fmt(cur.cost)}`}</button>
+          ${why ? `<p class="gl-why" role="note">${esc(why)}</p>` : ''}</div>
+        <p class="hp-note">Each upgrade is permanent and adds exactly one rank. There’s no reset. Paid with Gold you earn in Story.</p>
+      </div></div>`;
+  }
   function heroTabHtml(d, lv) {
     if (heroTab === 'skills') return heroSkills(d, lv);
     if (heroTab === 'stats') return `<h3 class="hp-h">Stats at level ${lv}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(heroPower(d))}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>`;
     if (heroTab === 'gear') return heroGearTab(d);
+    if (heroTab === 'glyphs') return heroGlyphTab(d, lv);
     const t = HTABS.find(x => x[0] === heroTab);
     return `<div class="hp-plan"><span class="soon">Planned</span><h3 class="hp-h">${t[1]}</h3><p>${t[2]}</p><p class="hp-note">Nothing here is for sale. Every upgrade comes from playing.</p></div>`;
   }
@@ -1815,7 +1882,23 @@
     }
   });
   $('heroShow').addEventListener('click', e => { if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); } });
+  let glLock = 0; // one deliberate click: ignore repeats for a moment after a purchase
   $('heroTab').addEventListener('click', e => {
+    const og = e.target.closest('.gl-opt[data-glyph]');
+    if (og) { glSel = { hero: heroId, id: og.dataset.glyph }; renderHero(); const b = $('heroTab').querySelector(`.gl-opt[data-glyph="${og.dataset.glyph}"]`); if (b) b.focus(); return; }
+    const gb = e.target.closest('#glBuy');
+    if (gb) {
+      if (performance.now() < glLock) return;
+      if (gb.dataset.hero !== heroId) return renderHero(); // a card left over from another hero never spends
+      const r = P.buyGlyph(save, gb.dataset.hero, gb.dataset.glyph, +gb.dataset.rank, D);
+      if (!r.ok) { renderHero(); const i = r.info || P.glyphInfo(save, heroId, gb.dataset.glyph, D);
+        return toast(r.reason === 'stale' ? 'Already upgraded.' : i && WHY[r.reason] ? WHY[r.reason](i) : 'Can’t upgrade that.'); }
+      glLock = performance.now() + 400;
+      save = r.save; P.store(store, save); renderHero();
+      const o = E.glyphProfile(heroDef(heroId)).options.find(x => x.id === gb.dataset.glyph);
+      toast(`${o.name} is now rank ${r.rank} (−${fmt(r.cost)} Gold).`);
+      const again = $('glBuy'); if (again) again.focus(); return;
+    }
     const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot, eq.dataset.item);
     const b = e.target.closest('[data-up]'); if (!b) return;
     tickSp();

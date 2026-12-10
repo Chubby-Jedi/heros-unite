@@ -20,6 +20,47 @@
   const fmt = n => round(n).toLocaleString('en-US');
   const sec = t => t.toFixed(1) + 's';
 
+  // ---- Glyphs (assets/glyphs/hero-glyphs.json -> src/glyphs.js) ----------------------------------
+  // Each hero has its own four options: three stat glyphs and one signature tied to one named ability.
+  // Signature hooks the engine implements: hook -> how the bonus applies and the exact ability it touches.
+  // A signature whose hook, tier, key or ability name doesn't match the hero's live ability is inert (available: false).
+  const DEFAULT_GLYPHS = NODE ? require('./glyphs.js') : root.HU_GLYPHS;
+  const GLYPH_HOOKS = {
+    'taunt.duration': { kind: 'add', tier: 'ult', key: 'taunt' },          // + seconds of taunt
+    'barrier.amountScale': { kind: 'scale', tier: 'ult', key: 'barrier' }, // x(1 + b) shield amount
+    'smash.wardDamageScale': { kind: 'scale', tier: 'ult', key: 'smash' }, // x(1 + b) on the ward multiplier only
+    'flurry.fixedCritChance': { kind: 'add', tier: 'ult', key: 'flurry', max: 1 }, // + crit chance of each cut
+    'piercer.damageScale': { kind: 'scale', tier: 'blue', key: 'piercer' },
+    'hex.duration': { kind: 'add', tier: 'ult', key: 'hex' },              // + seconds of the vulnerability
+    'mend.healScale': { kind: 'scale', tier: 'ult', key: 'mend' },
+    'rally.attackBuffDuration': { kind: 'add', tier: 'ult', key: 'rally' }, // + seconds of the attack buff; energy untouched
+    'tide.hitScale': { kind: 'scale', tier: 'ult', key: 'tide' },          // the direct hit only; Undertow/ward cut untouched
+  };
+  const FLAT_GLYPH = { apen: 1, mpen: 1, dodge: 1 }; // flat ratings; crit is percentage points; the rest are fractions
+  const rankIn = (r, cap) => { r = Math.floor(+r); return r > 0 && isFinite(r) ? Math.min(r, cap) : 0; };
+  // A hero's own options, only when its glyph profile's role is the hero's live role (no reclassing, no guessing).
+  function glyphProfile(d, G) {
+    G = G || DEFAULT_GLYPHS;
+    const pr = d && G && G.heroProfiles && G.heroProfiles[d.id];
+    if (!pr || pr.role !== d.role) return null;
+    const common = pr.common.filter(k => G.common[k]).map(k => Object.assign({ id: k, sig: false, available: true }, G.common[k]));
+    const sg = pr.signature, H = sg && GLYPH_HOOKS[sg.hook], ab = H && d[H.tier];
+    const sig = sg ? Object.assign({}, sg, { sig: true, tier: H ? H.tier : null, available: !!(ab && ab.key === H.key && ab.name === sg.ability) }) : null;
+    return { cap: G.defaults.rankCap, common, sig, options: sig ? common.concat([sig]) : common };
+  }
+  // The signature bonus a hero takes into battle: { id, hook, bonus } or null (rank 0, inert or not theirs).
+  function sigOf(d, ranks, G) {
+    const p = glyphProfile(d, G); if (!p || !p.sig || !p.sig.available) return null;
+    const r = rankIn((ranks || {})[p.sig.id], p.cap);
+    return r ? { id: p.sig.id, hook: p.sig.hook, bonus: Math.round(p.sig.step * r * 1e6) / 1e6 } : null;
+  }
+  // One formula for battle and the Glyphs tab preview.
+  function sigApply(sig, hook, base) {
+    if (!sig || sig.hook !== hook || !sig.bonus) return base;
+    const H = GLYPH_HOOKS[hook], v = H.kind === 'add' ? base + sig.bonus : base * (1 + sig.bonus);
+    return H.max != null ? Math.min(H.max, v) : v;
+  }
+
   // ---- Lineup validation ------------------------------------------------------
   // lineup: [{ id: 'taunt', row: 'front' }, ...]
   function validateLineup(lineup, palId, data) {
@@ -55,7 +96,9 @@
   // ---- Stats ---------------------------------------------------------------------
   // Core stats (str/agi/int) feed the rest; levels then scale everything by statPerLevel.
   // gear (optional): { star, slots: { weapon: true, ... } } from the save. No gear = star 1, empty slots.
-  function deriveStats(d, level, data, gear) {
+  // glyphs (optional): this hero's saved glyph ranks { glyphId: rank }. Stat glyphs apply once, after level and gear:
+  // fractions add step x rank of that stat (no compounding), apen/mpen/dodge add flat rating, crit adds points.
+  function deriveStats(d, level, data, gear, glyphs, glyphDefs) {
     data = data || DEFAULT_DATA;
     const G = data.gear, star = gear && gear.star > 1 ? gear.star : 1;
     const R = data.statRules, m = (1 + data.levels.statPerLevel * ((level || 1) - 1)) * (G ? 1 + G.starBonus * (star - 1) : 1), b = d.base, c = d.core;
@@ -77,6 +120,13 @@
       const k = sl.stat === 'atk' ? (d.dmg === 'phys' ? 'patk' : 'matk') : sl.stat;
       if (sl.pct) st[k] = round(st[k] * (1 + sl.pct * star));
       if (sl.add) st[k] = k === 'crit' ? Math.round((st[k] + sl.add * star) * 10) / 10 : round(st[k] + sl.add * star);
+    }
+    const gp = glyphs && glyphProfile(d, glyphDefs);
+    if (gp) for (const o of gp.common) {
+      const r = rankIn(glyphs[o.id], gp.cap), k = o.stat; if (!r || !(k in st)) continue;
+      if (k === 'crit') st.crit = Math.round((st.crit + o.step * r) * 10) / 10;
+      else if (FLAT_GLYPH[k]) st[k] = round(st[k] + o.step * r);
+      else st[k] = round(st[k] * (1 + o.step * r));
     }
     return st;
   }
@@ -122,7 +172,8 @@
     const heroes = formationOrder(opts.lineup, data).map((p, slot) => {
       const d = data.heroes.find(h => h.id === p.id);
       const lvl = Math.max(1, Math.min(L.max, levels[d.id] || 1));
-      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id]);
+      const gr = (opts.glyphs || {})[d.id];
+      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs);
       const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {
@@ -134,7 +185,7 @@
         shield: 0, shieldT: 0, burnT: 0, burnDps: 0, tauntT: 0, buffT: 0, alive: true,
         armorUpT: 0, armorUp: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, temperUp: 0, hasteT: 0, haste: 0, rallyUp: 0, sureCrits: 0,
         coral: 0, coralT: 0, coralBy: null,
-        sl, pw: {}, bf: {},
+        sl, pw: {}, bf: {}, sig: sigOf(d, gr, opts.glyphDefs),
       };
     });
 
@@ -366,7 +417,7 @@
   // ---- Ultimates -----------------------------------------------------------------
   const ULTS = {
     taunt(s, h) {
-      h.tauntT = 4 * h.bf.ult;
+      h.tauntT = sigApply(h.sig, 'taunt.duration', 4 * h.bf.ult);
       const m = markOf(s);
       if (m && m.target !== h.id) {
         const from = s.heroes.find(x => x.id === m.target);
@@ -375,25 +426,48 @@
       }
     },
     barrier(s, h) {
-      const amt = round(h.maxHp * 0.3 * h.pw.ult);
+      const amt = round(sigApply(h.sig, 'barrier.amountScale', h.maxHp * 0.3 * h.pw.ult));
       living(s).forEach(a => { a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, 3); s.stats[h.id].shield += amt; });
     },
-    smash(s, h) { damageBoss(s, h, atkOf(h) * 4 * h.pw.ult, { wardMult: 1.5, kind: 'big' }); },
-    flurry(s, h) { for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult, { canCrit: true, critChance: 0.5, kind: 'big' }); },
+    smash(s, h) { damageBoss(s, h, atkOf(h) * 4 * h.pw.ult, { wardMult: sigApply(h.sig, 'smash.wardDamageScale', 1.5), kind: 'big' }); },
+    flurry(s, h) { const cc = sigApply(h.sig, 'flurry.fixedCritChance', 0.5); for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult, { canCrit: true, critChance: cc, kind: 'big' }); },
     volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult, { kind: 'big' }); },
-    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult); },
-    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * (h.ult.pct || 0.25) * h.pw.ult); }); },
+    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = sigApply(h.sig, 'hex.duration', s.data.tuning.hexSecs); s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult); },
+    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, sigApply(h.sig, 'mend.healScale', a.maxHp * (h.ult.pct || 0.25) * h.pw.ult)); }); },
     tide(s, h) {
       const u = h.ult, b = refocus(s);
       b.tideT = u.secs; b.tideLonger = Math.min(capOf(s, 'tideLonger'), u.longer * h.bf.ult); b.tideWeaker = Math.min(capOf(s, 'tideWeaker'), u.weaker * h.bf.ult);
       if (b.ward) { const cut = round(b.ward.hp * b.tideWeaker); b.ward.hp -= cut; b.ward.max = Math.max(1, b.ward.max); }
-      damageBoss(s, h, atkOf(h) * u.mult * h.pw.ult, { kind: 'big' });
+      damageBoss(s, h, sigApply(h.sig, 'tide.hitScale', atkOf(h) * u.mult * h.pw.ult), { kind: 'big' });
       if (!s.over) undertow(s, h, h.bf.ult);
     },
     rally(s, h) {
-      living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = 5; a.rallyUp = 0.15 * h.bf.ult; });
+      living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = sigApply(h.sig, 'rally.attackBuffDuration', 5); a.rallyUp = 0.15 * h.bf.ult; });
     },
   };
+  // A signature's exact number at a rank, for the Glyphs tab and ability tooltips. Same bases as ULTS / SKILLS above
+  // (a test checks these against real casts). st: deriveStats output; sl: { ult, blue } skill levels. Before Pal
+  // bonuses, temporary buffs and enemy defense. unit: 's' seconds, 'hp', 'x' multiplier, '%' fraction, 'n' damage.
+  const SIG_BASE = {
+    'taunt.duration': { label: 'Taunt lasts', unit: 's', base: (d, st, pw, bf) => 4 * bf.ult },
+    'barrier.amountScale': { label: 'Shield on each ally', unit: 'hp', base: (d, st, pw) => st.hp * 0.3 * pw.ult },
+    'smash.wardDamageScale': { label: 'Damage multiplier into an active ward', unit: 'x', base: () => 1.5 },
+    'flurry.fixedCritChance': { label: 'Crit chance of each cut', unit: '%', base: () => 0.5 },
+    'piercer.damageScale': { label: 'Rift Piercer hit (before defense)', unit: 'n', base: (d, st, pw) => (d.dmg === 'phys' ? st.patk : st.matk) * d.blue.mult * pw.blue },
+    'hex.duration': { label: 'Vulnerability lasts', unit: 's', base: (d, st, pw, bf, data) => data.tuning.hexSecs },
+    'mend.healScale': { label: 'Heals each ally (of their max HP)', unit: '%', base: (d, st, pw) => (d.ult.pct || 0.25) * pw.ult },
+    'rally.attackBuffDuration': { label: 'Attack buff lasts', unit: 's', base: () => 5 },
+    'tide.hitScale': { label: 'Direct hit (before defense)', unit: 'n', base: (d, st, pw) => (d.dmg === 'phys' ? st.patk : st.matk) * d.ult.mult * pw.ult },
+  };
+  function sigPreview(d, st, sl, rank, G, data) {
+    data = data || DEFAULT_DATA;
+    const p = glyphProfile(d, G); if (!p || !p.sig || !p.sig.available || !SIG_BASE[p.sig.hook]) return null;
+    const K = data.skills, lv = t => Math.max(1, Math.min(K.max, ((sl || {})[t] | 0) || 1));
+    const pw = { ult: 1 + K.powerPerLevel * (lv('ult') - 1), blue: 1 + K.powerPerLevel * (lv('blue') - 1) };
+    const bf = { ult: 1 + K.buffPerLevel * (lv('ult') - 1), blue: 1 + K.buffPerLevel * (lv('blue') - 1) };
+    const S = SIG_BASE[p.sig.hook], sig = sigOf(d, { [p.sig.id]: rank }, G);
+    return { label: S.label, unit: S.unit, value: sigApply(sig, p.sig.hook, S.base(d, st, pw, bf, data)) };
+  }
   // The hero's attack for their damage type, with temporary buffs
   const atkOf = h => (h.dmg === 'phys' ? h.st.patk * (h.temperT > 0 ? 1 + h.temperUp : 1) : h.st.matk) * (h.buffT > 0 ? 1 + h.rallyUp : 1);
   const capOf = (s, k) => s.data.skills.caps[k];
@@ -420,7 +494,7 @@
       cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', wardMult: k.wardMult, canCrit: true }); },
     },
     split: { cast(s, h, k, P) { for (let i = 0; i < k.count; i++) damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); } },
-    piercer: { cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
+    piercer: { cast(s, h, k, P) { damageBoss(s, h, sigApply(h.sig, 'piercer.damageScale', atkOf(h) * k.mult * P), { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
     unblink: { cast(s, h, k, P, F) { s.boss.shredT = k.secs; s.boss.shred = Math.min(capOf(s, 'shred'), k.down * F); } },
     blink: {
       ready: s => { const e = markFoe(s); return !!e && !e.markDelayed; },
@@ -810,7 +884,7 @@
       wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { mulberry32, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
+  const api = { mulberry32, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
