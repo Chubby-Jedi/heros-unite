@@ -467,9 +467,10 @@
   // exactly what it was: frames before the action pose share it, the action pose starts on the hit, and the
   // rest share the recovery, each in proportion to the pack's suggested hold.
   const POSE_MS = 560, POSE_BIG = 760, POSE_HIT = 0.42, POSE_END = 0.86;
-  // Blend option: cross-fade similar frames for BLEND_MS (off by default, saved in localStorage).
+  // Dock options saved in localStorage: blend cross-fades similar frames for BLEND_MS (off by default); autoMode is
+  // what Auto does with a ready ult: 'basic' fires instantly (default), 'smart' holds damage ults for the ward.
   const LAB_KEY = 'hu.animlab', BLEND_MS = 24;
-  const LAB = Object.assign({ blend: false }, (() => { try { return JSON.parse(localStorage.getItem(LAB_KEY)) || {}; } catch (e) { return {}; } })());
+  const LAB = Object.assign({ blend: false, autoMode: 'basic' }, (() => { try { return JSON.parse(localStorage.getItem(LAB_KEY)) || {}; } catch (e) { return {}; } })());
   // Body motion for every fighter, on the render clock, on the .pic layer only (the unit's combat position never
   // moves). Pivot is the feet; rest is 'none' so the feet are anchored at rest. Keys are attack phases:
   // wind = middle of the wind-up frame, rel = release starts, hit = action pose (the combat hit), stop = end of the
@@ -869,7 +870,7 @@
     if (running && !paused && ts >= introUntil) {
       acc += dt * speed;
       while (acc >= STEP && !B.over) {
-        if (auto) E.autoUlts(B);
+        if (auto) E.autoUlts(B, LAB.autoMode === 'smart' ? 'smart' : 'basic');
         E.step(B, STEP);
         acc -= STEP;
       }
@@ -891,6 +892,7 @@
   $('labSeg').addEventListener('click', e => {
     const b = e.target.closest('[data-lab]'); if (!b) return;
     const [k, v] = b.dataset.lab.split(':'); LAB[k] = k === 'blend' ? v === 'true' : v;
+    if (k === 'autoMode') toast(v === 'smart' ? 'Smart Auto: holds damage ults for the ward, saves shields for the slam.' : 'Instant Auto: fires every ult the moment it is ready.');
     try { localStorage.setItem(LAB_KEY, JSON.stringify(LAB)); } catch (err) {}
     labUI();
   });
