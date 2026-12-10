@@ -179,6 +179,84 @@
       max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level
       xpToNext(level) { return 60 + 40 * level; },
     },
+
+    // ---- Story Mode (src/campaign.js). Every number here is a provisional v1 value: edit freely. ----
+    campaign: {
+      chapters: 20, missions: 45,
+      bossAt: { 15: 'mini1', 30: 'mini2', 45: 'lord' }, // every other mission is a regular fight
+      // Cost to try (manual run or each Auto Finish run): a regular fight costs base + floor((chapter-1)/everyChapters);
+      // mini-bosses and the Rift Lord cost exactly bossMult x the regular cost of their chapter. Ch1 5/10/10, ch20 9/18/18.
+      energy: { start: 50, cap: 500, regenMs: 180000, cost: { base: 5, everyChapters: 4, bossMult: 2 } },
+      starsByDeaths: [3, 2, 1], // index = distinct heroes who fell in a won run (last entry covers more); a loss is 0
+      // Gold per win (also per Auto Finish run): base + perChapter*(chapter-1) + perStep*floor((mission-1)/everyMissions),
+      // x bossMult on missions 15/30/45. A first clear pays firstClearMult x that again, once. Losses pay no gold.
+      sweepMax: 50, // Auto Finish: most runs one batch (Max) settles at once
+      gold: { base: 25, perChapter: 20, perStep: 2, everyMissions: 5, bossMult: 2, firstClearMult: 1 },
+      // Rewards reuse hero XP and the gear drop rules. 'repeat' is paid on every win (and per sweep run);
+      // 'first' is paid once, on the first win of that mission, on top of repeat. Never paid by a sweep.
+      // drops: whole part = guaranteed gear pieces, fraction = chance of one more ("possible loot"). Gold is above.
+      rewards: {
+        repeat: { normal: { xp: 6, drops: 0.3 }, mini1: { xp: 15, drops: 1 }, mini2: { xp: 15, drops: 1 }, lord: { xp: 25, drops: 2 } },
+        first: { normal: { xp: 10, drops: 0 }, mini1: { xp: 40, drops: 1 }, mini2: { xp: 40, drops: 1 }, lord: { xp: 80, drops: 3 } },
+        loss: { xp: 4 },
+      },
+      // Difficulty: chapter c uses scale = 1 + perChapter*(c-1); inside a chapter each mission adds perMission.
+      // hp/dmg multiply the template; def adds to Armor and Magic defense.
+      curve: { hp: { perChapter: 0.11, perMission: 0.012 }, dmg: { perChapter: 0.085, perMission: 0.008 }, def: { perChapter: 14, perMission: 0.6 } },
+      // Encounter templates: multipliers on the Krylex stat block plus which of the existing mechanics run.
+      // A mechanic with no times / first: never is switched off. Names are placeholders, not story characters.
+      // ---- Three waves, one run (Phase 2). Every mission is exactly 3 waves fought in order with no healing between.
+      // Regular enemies: stats are unit x role multiplier x the chapter/mission curve above x the wave's step.
+      // Art ids match assets/story/story-phase2-art.json. All of this is provisional v1 tuning.
+      waves: {
+        waveSecs: 75, transitionSecs: 2, // per-wave time limit; pause between waves (skippable)
+        unit: { hp: 1700, atk: 180, def: 60 },
+        waveStep: [0.85, 1, 1.1], // opening, tougher second wave, finale
+        enrage: { at: 40, atkPerSec: 0.06 }, // regular enemies, counted from the start of their wave
+        roster: {
+          mossguard: { name: 'Mossguard', hp: 1.8, atk: 0.6, aspd: 1.7, dmg: 'phys', targets: 'front', def: 1.6 },
+          'thorn-hound': { name: 'Thorn Hound', hp: 0.9, atk: 0.85, aspd: 1.0, dmg: 'phys', targets: 'front', def: 0.8 },
+          'rift-scribe': { name: 'Rift Scribe', hp: 0.7, atk: 1.0, aspd: 1.8, dmg: 'magic', targets: 'back', def: 0.8 },
+          shardbow: { name: 'Shardbow', hp: 0.7, atk: 0.9, aspd: 1.4, dmg: 'phys', targets: 'back', def: 0.7 },
+          'chain-wisp': { name: 'Chain Wisp', hp: 0.75, atk: 0.6, aspd: 1.6, dmg: 'magic', targets: 'back', def: 0.9, bolt: { first: 5, every: 9, mult: 0.7, targets: 2 } },
+          'lantern-imp': { name: 'Lantern Imp', hp: 0.7, atk: 0.4, aspd: 1.8, dmg: 'magic', targets: 'back', def: 0.8, heal: { every: 7, pct: 0.12 } },
+        },
+        // The named boss in wave 3 of missions 15 / 30 / 45: the Krylex-scale stat block from `templates` below,
+        // with hp x bossHp (the adds and two earlier waves take the rest of the fight).
+        bosses: { mini1: { id: 'briar-gatekeeper', name: 'Briar Gatekeeper', bossHp: 0.7 },
+          mini2: { id: 'shardblade', name: 'Shardblade', bossHp: 0.7 },
+          lord: { id: 'krylex', name: 'Riftlord Krylex', bossHp: 0.65 } },
+        // Wave sets (enemy ids; 'BOSS' = the named boss). Regular missions pick a set from a fixed hash of the mission id,
+        // so a mission always has the same waves. 'opening' covers chapter 1 missions 1-5.
+        sets: {
+          opening: [[['thorn-hound'], ['mossguard', 'thorn-hound'], ['mossguard', 'shardbow']],
+            [['mossguard'], ['thorn-hound', 'shardbow'], ['mossguard', 'rift-scribe']]],
+          normal: [
+            [['thorn-hound', 'mossguard'], ['mossguard', 'shardbow', 'rift-scribe'], ['mossguard', 'thorn-hound', 'lantern-imp']],
+            [['mossguard', 'shardbow'], ['thorn-hound', 'thorn-hound', 'chain-wisp'], ['mossguard', 'rift-scribe', 'shardbow']],
+            [['thorn-hound', 'thorn-hound'], ['mossguard', 'chain-wisp', 'shardbow'], ['mossguard', 'mossguard', 'rift-scribe']],
+            [['mossguard', 'rift-scribe'], ['thorn-hound', 'shardbow', 'lantern-imp'], ['mossguard', 'thorn-hound', 'chain-wisp']],
+          ],
+          mini1: [[['thorn-hound', 'mossguard'], ['mossguard', 'lantern-imp', 'chain-wisp'], ['mossguard', 'BOSS', 'shardbow']]],
+          mini2: [[['mossguard', 'shardbow'], ['thorn-hound', 'rift-scribe', 'thorn-hound'], ['thorn-hound', 'BOSS', 'rift-scribe']]],
+          lord: [[['mossguard', 'thorn-hound'], ['mossguard', 'chain-wisp', 'lantern-imp'], ['mossguard', 'BOSS', 'lantern-imp']]],
+        },
+      },
+      templates: {
+        normal: { label: 'Rift skirmish', hp: 0.4, dmg: 0.62, aspd: 1.2, ward: { times: [] }, mark: { times: [] },
+          bolt: { first: 9, every: 11, mult: 0.8, targets: 1 }, enrage: { at: 50, atkPerSec: 0.08 },
+          twist: 'A straight fight: claws and the odd Rift Bolt.' },
+        mini1: { label: 'Ward Keeper', hp: 0.8, dmg: 0.9, aspd: 1.2, ward: { times: [8, 22], amountMult: 1.25, duration: 4 }, mark: { times: [] },
+          bolt: { first: 7, every: 9, mult: 0.9, targets: 1 }, enrage: { at: 45, atkPerSec: 0.1 },
+          twist: 'Checkpoint: raises a Rift Ward twice. Save damage ults to break it.' },
+        mini2: { label: 'Slam Brute', hp: 0.8, dmg: 0.95, aspd: 1.3, ward: { times: [] }, mark: { times: [9, 19, 29], windup: 2, slamMult: 0.85 },
+          bolt: { first: 6, every: 8, mult: 0.9, targets: 1 }, enrage: { at: 45, atkPerSec: 0.1 },
+          twist: 'Checkpoint: three Crushing Slams. Shield or taunt before each lands.' },
+        lord: { label: 'Rift Lord', hp: 0.72, dmg: 0.82, aspd: 1.2, ward: { times: [10, 28], amountMult: 0.7 }, mark: { times: [18, 36] },
+          bolt: { first: 6, every: 8, mult: 1, targets: 1 }, enrage: { at: 45, atkPerSec: 0.1 },
+          twist: 'Chapter finale: Rift Wards, Crushing Slams and Rift Bolts together.' },
+      },
+    },
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = DATA;

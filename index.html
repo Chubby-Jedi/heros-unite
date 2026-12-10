@@ -88,7 +88,8 @@
       <!-- currencies: earned only, so there is no "+" to buy more -->
       <div class="purse" title="Earned in play only. Never sold.">
         <span class="coin off"><b class="ic gem">◆</b> Gems <i>soon</i></span>
-        <span class="coin off"><b class="ic gold">●</b> Gold <i>soon</i></span>
+        <span class="coin" title="Gold, earned in Story missions"><b class="ic gold">●</b> <span id="hubGold">0</span></span>
+        <span class="coin" id="hubEnergy" title="Campaign Energy: spent to try Story missions. 1 point every 3 minutes, up to 500."></span>
       </div>
       <div class="sidebtns">
         <button class="sign off" disabled>Daily Quests <i>soon</i></button>
@@ -97,7 +98,7 @@
       </div>
 
       <button class="sign loc live" id="goRift" style="left:50%;top:26%">Rift Bosses</button>
-      <button class="sign loc off l-camp" disabled style="left:40.6%;top:12%">Campaign <i>soon</i></button>
+      <button class="sign loc live l-camp" id="goStory" style="left:40.6%;top:12%">Story</button>
       <button class="sign loc off l-tower" disabled style="left:80.3%;top:15%">Tower <i>soon</i></button>
       <button class="sign loc off l-arena" disabled style="left:70%;top:41%">Arena <i>soon</i></button>
       <button class="sign loc off l-guild" disabled style="left:13.4%;top:55%">Guild Hall <i>soon</i></button>
@@ -109,7 +110,7 @@
       <nav class="hubnav">
         <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
         <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
-        <button class="navb off" disabled><span class="ni">📜</span>Quests<i>soon</i></button>
+        <button class="navb" id="navQuests" aria-label="Quests"><span class="ni">📜</span>Quests<b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
     </div>
@@ -117,6 +118,48 @@
   </section>
 
   <!-- Heroes: the roster -->
+  <!-- Story Mode: 20 chapter maps, 45 missions each. Route, nodes, stars and labels are UI drawn over the art. -->
+  <section id="story" class="screen" hidden aria-labelledby="stTitle">
+    <div class="st-top">
+      <button class="btn ghost small" id="stBack">← Town</button>
+      <div class="st-ch">
+        <button class="st-arrow" id="stPrev" aria-label="Previous chapter">‹</button>
+        <h2 id="stTitle"></h2>
+        <button class="st-arrow" id="stNext" aria-label="Next chapter">›</button>
+      </div>
+      <div class="st-res"><span class="coin" id="stEnergy"></span><span class="coin" title="Gold"><b class="ic gold">●</b> <span id="stGold">0</span></span></div>
+    </div>
+    <p class="st-story" id="stStory"></p>
+    <div class="st-bar"><div class="st-legs" id="stLegs" role="tablist" aria-label="Chapter legs"></div>
+      <div class="st-zoom" role="group" aria-label="Map zoom"><button id="stZoomOut" aria-label="Zoom out">−</button><button id="stZoomIn" aria-label="Zoom in">+</button></div></div>
+    <div class="st-mapwrap">
+      <div class="st-scroll" id="stScroll"><div class="st-map" id="stMap"></div></div>
+    </div>
+    <div class="st-body">
+      <div class="st-panel" id="stPanel" aria-live="polite"></div>
+      <div class="st-list" id="stList" aria-label="Missions in this leg"></div>
+    </div>
+    <p class="hp-note st-local">Progress is saved in this browser only. It does not sync between devices.</p>
+    <div class="md-veil" id="stDlg" hidden><div class="md-box" id="stDlgBox" role="dialog" aria-modal="true" aria-labelledby="stDlgTitle" tabindex="-1"></div></div>
+  </section>
+
+  <!-- Quests ("Expedition Board"): lifetime progression tracks. All text, bars, rewards and buttons are live HTML;
+       the board art is a textless background. -->
+  <section id="quests" class="screen" hidden aria-labelledby="qTitle">
+    <div class="q-stage">
+      <img class="q-bg" id="qBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+      <div class="q-panel">
+        <div class="q-head">
+          <div><h2 id="qTitle">Quests</h2><p class="q-sub">Expedition Board</p></div>
+          <span class="q-ready" id="qReady" aria-live="polite"></span>
+          <button class="xbtn q-x" id="qClose" aria-label="Back to town">✕</button>
+        </div>
+        <ul class="q-list" id="qList" aria-label="Quest tracks"></ul>
+        <p class="q-foot">Lifetime goals, no timers. Rewards come from playing; nothing here is sold.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- Inventory: browse what you own and inspect it. No selling, buying or crafting. -->
   <section id="inventory" class="screen" hidden aria-labelledby="invTitle">
     <div class="frame hframe invframe">
@@ -225,10 +268,13 @@
         <path d="M940 392 l12 -40 l12 40Z" fill="#ff4f9a" opacity=".8"/><path d="M915 398 l8 -26 l8 26Z" fill="#c2255c"/></g>
         <g fill="#8fe07a" opacity=".5"><path d="M200 470 q4 -14 8 0Z"/><path d="M450 480 q4 -14 8 0Z"/><path d="M620 466 q4 -14 8 0Z"/><path d="M120 486 q4 -14 8 0Z"/></g>
       </svg>
+      <img class="bg arena-art" id="arenaArt" alt="" hidden>
       <div class="units" id="units"></div>
       <div class="fx" id="fx"></div>
       <div class="bosshud" id="bossHud"></div>
       <div class="callout" id="callout" aria-live="polite"></div>
+      <div class="wavebanner" id="waveBanner" role="status" hidden><b id="wbHead"></b><span id="wbSub"></span><span class="wbt"><i id="wbBar"></i></span>
+        <button class="gbtn" id="waveSkip" title="Skip the pause (Enter)">Next wave ▸</button></div>
       <div class="pausebox" id="pauseBox" hidden><h3>Paused</h3><p>You can still fire ults while paused.</p>
         <button class="gbtn" id="contBtn">▶ Continue</button><button class="gbtn" id="retreatBtn">Retreat</button></div>
     </div>
@@ -256,6 +302,7 @@
       <h2 id="rTitle"></h2>
       <p id="rHead"></p>
       <p class="unlock" id="rUnlock" hidden></p>
+      <div class="r-story" id="rStory" hidden></div>
     </div>
     <div class="tipbox"><b id="rTipLabel"></b><p id="rTip"></p></div>
     <div class="res-grid">
@@ -267,6 +314,8 @@
       <button class="btn big" id="rSame">Retry same seed</button>
       <button class="btn big alt" id="rNew">Retry new seed</button>
       <button class="btn big ghost" id="rChange">Change lineup</button>
+      <button class="btn big" id="rNext" hidden>Next mission</button>
+      <button class="btn big ghost" id="rMap" hidden>Map</button>
       <button class="btn big ghost" id="rTown">Town</button>
     </div>
     <p class="seed" id="rSeed"></p>
@@ -279,6 +328,11 @@
 <script src="src/sprites.js"></script>
 <script src="src/stages.js"></script>
 <script src="src/invart.js"></script>
+<script src="src/campaign.js"></script>
+<script src="src/storyart.js"></script>
+<script src="src/storyp2.js"></script>
+<script src="src/questtracks.js"></script>
+<script src="src/quests.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

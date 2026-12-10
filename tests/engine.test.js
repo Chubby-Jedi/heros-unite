@@ -301,7 +301,7 @@ test('Abyssal Tide: wards that rise during it are weaker, and it lengthens Under
   assert.ok(s.boss.tideT > 0);
   const U = s.data.tuning.undertow;
   assert.ok(s.boss.underT >= U.secs * 1.5 - 1e-9, 'Undertow lasts 50% longer under the tide');
-  s.time = s.B.ward.times[0] - 0.01; s.boss.tideT = 5;
+  s.time = s.waveT = s.B.ward.times[0] - 0.01; s.boss.tideT = 5; // mechanics run on the wave clock (same as s.time in Rift boss mode)
   E.step(s, 0.05);
   assert.ok(s.boss.ward, 'ward is up');
   assert.equal(s.boss.ward.hp, Math.round(s.B.ward.amount * (1 - s.boss.tideWeaker)));
