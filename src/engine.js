@@ -129,23 +129,75 @@
 
     const K = data.skills;
     heroes.forEach(h => { for (const t in h.sl) { h.sl[t] = Math.max(1, Math.min(K.max, h.sl[t] | 0)); h.pw[t] = 1 + K.powerPerLevel * (h.sl[t] - 1); h.bf[t] = 1 + K.buffPerLevel * (h.sl[t] - 1); } });
-    // Story Mode passes a ready-made encounter (src/campaign.js); everything else fights the Rift boss at a tier.
-    const B = opts.encounter ? JSON.parse(JSON.stringify(opts.encounter)) : bossFor(data, opts.tier);
-    const boss = {
-      id: 'boss', name: nameOf(B) + (B.tier > 0 ? ' ' + B.tierName : ''), tier: B.tier, maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
-      atkTimer: 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
-      shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: B.bolt.first, markDelayed: false,
-      underT: 0, underVuln: 0, underDown: 0, slowT: 0, slow: 0, tideT: 0, tideLonger: 0, tideWeaker: 0,
-    };
+    // Two kinds of fight:
+    //  - Rift boss mode (no encounter, or a single-boss encounter): one wave holding one enemy, Krylex at a tier.
+    //  - Story waves (encounter.waves, from campaign.js): exactly the listed waves, fought in order in one run.
+    // Either way the enemies are "foes"; s.boss is the foe the heroes are currently hitting (see focus()).
+    const enc = opts.encounter ? JSON.parse(JSON.stringify(opts.encounter)) : null;
+    const multi = !!(enc && enc.waves);
+    const B = multi ? null : (enc || bossFor(data, opts.tier));
+    const waveCfgs = multi ? enc.waves.map(w => w.enemies) : [[Object.assign({ eid: 'boss', boss: true }, B)]];
 
     const stats = {};
     heroes.forEach(h => { stats[h.id] = { dmg: 0, pdmg: 0, mdmg: 0, heal: 0, shield: 0, ults: 0, skills: 0 }; });
 
-    return {
-      data, B, seed, rng, pal, palUsed: false, time: 0, heroes, boss, stats,
-      nextWard: 0, nextMark: 0, heroDeaths: 0, later: [], events: [], timeline: [], over: false, winner: null, endReason: null,
+    const s = {
+      data, B, seed, rng, pal, palUsed: false, time: 0, heroes, boss: null, stats,
+      heroDeaths: 0, fallen: [], later: [], events: [], timeline: [], over: false, winner: null, endReason: null,
+      multi, waveCfgs, waves: waveCfgs.length, wave: 0, waveT: 0, enemies: [], transition: 0,
+      waveSecs: multi ? enc.waveSecs : null, transitionSecs: multi ? (enc.transitionSecs != null ? enc.transitionSecs : 2) : 0,
+      encounter: multi ? { id: enc.id, name: enc.name, kind: enc.kind } : null,
     };
+    spawnWave(s, 1, true);
+    return s;
   }
+
+  // ---- Foes and waves ------------------------------------------------------------
+  // One enemy. cfg carries its stats plus optional mechanics: ward, mark, bolt, enrage, heal (null/absent = none).
+  // Multi-enemy waves stagger first attacks by position so a fresh wave doesn't hit all at once (no dice used).
+  function makeFoe(cfg, i, multi) {
+    const nameStr = cfg.eid === 'boss' ? nameOf(cfg) + (cfg.tier > 0 ? ' ' + cfg.tierName : '') : cfg.name;
+    const f = {
+      id: cfg.eid, eid: cfg.eid, name: nameStr, art: cfg.art || null, level: cfg.level || null, isBoss: !!cfg.boss, cfg,
+      dmg: cfg.dmg || 'phys', targets: cfg.targets || 'front', tier: cfg.tier, alive: true,
+      maxHp: cfg.hp, hp: cfg.hp, patk: cfg.patk, matk: cfg.matk, armor: cfg.armor, mdef: cfg.mdef, aspd: cfg.aspd,
+      atkTimer: multi ? 1.5 + 0.35 * i : 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
+      shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: cfg.bolt ? cfg.bolt.first : Infinity, markDelayed: false,
+      underT: 0, underVuln: 0, underDown: 0, slowT: 0, slow: 0, tideT: 0, tideLonger: 0, tideWeaker: 0,
+      nextWard: 0, nextMark: 0, healT: cfg.heal ? cfg.heal.every : Infinity,
+    };
+    return f;
+  }
+  // Heroes all hit one foe: whoever has a Rift Ward up (break it or it explodes), else the first add standing (so a
+  // healer behind the boss can't keep it topped up forever), else the named boss.
+  function focus(s) { const al = s.enemies.filter(e => e.alive); return al.find(e => e.ward) || al.find(e => !e.isBoss) || al[0] || null; }
+  const refocus = s => { s.boss = focus(s) || s.boss; return s.boss; };
+  const livingFoes = s => s.enemies.filter(e => e.alive);
+  // The foe whose mechanics the smart Auto and the HUD should read: the named boss if one is standing.
+  const mechOwner = s => s.enemies.find(e => e.alive && e.isBoss) || s.boss;
+  const markOf = s => { const e = s.enemies.find(x => x.alive && x.mark); return e ? e.mark : null; };
+  const markFoe = s => s.enemies.find(x => x.alive && x.mark) || null;
+  function spawnWave(s, n, quiet) {
+    s.wave = n; s.waveT = 0; s.transition = 0;
+    s.enemies = s.waveCfgs[n - 1].map((c, i) => makeFoe(c, i, s.multi));
+    s.boss = focus(s);
+    if (s.multi) { emit(s, { type: 'wave', n, of: s.waves }); note(s, 'wave', `Wave ${n} of ${s.waves}: ${s.enemies.map(e => e.name).join(', ')}.`); }
+  }
+  // Wave cleared: a short pause, then the next wave. Hero HP, ult energy, cooldowns, shields and buffs carry over
+  // (nothing heals or revives). Effects that lived on the enemies (ward, mark, hex, stun...) end with them, and
+  // delayed hits still in flight (Riptide pulses) fizzle. During the pause nothing ticks.
+  function foeDown(s, e) {
+    e.alive = false; e.hp = 0; e.ward = null; e.mark = null;
+    if (livingFoes(s).length) { emit(s, { type: 'foe-down', target: e.eid }); note(s, 'foe-down', `${e.name} fell.`); refocus(s); return; }
+    if (s.wave >= s.waves) { finish(s, 'heroes', 'boss-dead'); return; }
+    emit(s, { type: 'foe-down', target: e.eid });
+    note(s, 'wave-clear', `Wave ${s.wave} cleared.`, { good: true });
+    s.later = [];
+    s.transition = s.transitionSecs;
+    if (s.transition <= 0) spawnWave(s, s.wave + 1);
+  }
+  // The UI's "skip" on the wave pause.
+  function skipTransition(s) { if (!s.over && s.transition > 0) spawnWave(s, s.wave + 1); }
 
   // ---- Helpers -------------------------------------------------------------------
   const living = s => s.heroes.filter(h => h.alive);
@@ -154,8 +206,11 @@
   const has = (s, id) => s.heroes.some(h => h.id === id);
   const heroLabel = (s, id) => nameOf(s.data.heroes.find(h => h.id === id));
 
+  // Ends the fight once. Order inside a tick is fixed (delayed hits, then enemies, then heroes in slot order), so
+  // whichever side falls first in that order loses. A "win" with no hero standing is never a win (mutual KO).
   function finish(s, winner, reason) {
     if (s.over) return;
+    if (winner === 'heroes' && !living(s).length) { winner = 'boss'; reason = 'mutual-ko'; }
     s.over = true; s.winner = winner; s.endReason = reason;
     note(s, 'end', winner === 'heroes' ? 'Boss defeated.' : 'Squad defeated.');
   }
@@ -165,8 +220,10 @@
   }
 
   function damageBoss(s, h, raw, o) {
-    const b = s.boss, R = s.data.rules, W = s.B.ward;
-    if (s.over) return;
+    if (s.over || s.transition > 0) return;
+    const b = focus(s); if (!b) return;
+    s.boss = b;
+    const R = s.data.rules, W = b.cfg.ward;
     o = o || {};
     let amt = raw * (1 - R.variance + s.rng() * 2 * R.variance);
     let crit = false;
@@ -177,7 +234,7 @@
     amt *= mitigate(def, SR.defenseK);
     if (b.hexT > 0) amt *= 1 + b.hexVuln;
     if (b.underT > 0) amt *= type === 'phys' ? 1 - b.underDown : 1 + b.underVuln;
-    if (b.staggerT > 0) amt *= 1 + W.staggerVuln;
+    if (b.staggerT > 0 && W) amt *= 1 + W.staggerVuln;
     amt = round(amt);
     let toBoss = amt;
     if (b.ward) {
@@ -187,15 +244,15 @@
       b.ward.hp -= absorbed;
       toBoss = Math.max(0, round(amt - absorbed / wm));
       s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
-      emit(s, { type: 'dmg', target: 'boss', amount: absorbed, crit, kind: 'ward', dtype: type });
-      if (b.ward.hp <= 0) breakWard(s);
+      emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'ward', dtype: type });
+      if (b.ward.hp <= 0) breakWard(s, b);
     }
     if (toBoss > 0) {
       const lost = Math.min(b.hp, toBoss);
       b.hp -= lost;
       s.stats[h.id].dmg += lost; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += lost;
-      emit(s, { type: 'dmg', target: 'boss', amount: lost, crit, kind: o.kind || 'hit', dtype: type });
-      if (b.hp <= 0) finish(s, 'heroes', 'boss-dead');
+      emit(s, { type: 'dmg', target: b.eid, amount: lost, crit, kind: o.kind || 'hit', dtype: type });
+      if (b.hp <= 0) foeDown(s, b);
     }
   }
 
@@ -245,10 +302,11 @@
 
   function killHero(s, h, cause) {
     h.alive = false; h.hp = 0; h.energy = 0; h.shield = 0; h.burnT = 0; h.tauntT = 0; h.coral = 0;
-    s.heroDeaths++; // whole-fight count for Story Mode stars; never decreases, so a revive still counts
+    s.heroDeaths++; // every death, whole run
+    if (!s.fallen.includes(h.id)) s.fallen.push(h.id); // distinct heroes who fell this run (Story stars); a revive never removes one
     emit(s, { type: 'death', target: h.id });
     if (cause !== 'slam') note(s, 'death', `${h.name} went down.`, { hero: h.id, cause });
-    if (s.boss.mark && s.boss.mark.target === h.id) s.boss.mark = null;
+    for (const e of s.enemies) if (e.mark && e.mark.target === h.id) e.mark = null;
     if (living(s).length === 0) finish(s, 'boss', 'wipe');
   }
 
@@ -290,7 +348,7 @@
   const ULTS = {
     taunt(s, h) {
       h.tauntT = 4 * h.bf.ult;
-      const m = s.boss.mark;
+      const m = markOf(s);
       if (m && m.target !== h.id) {
         const from = s.heroes.find(x => x.id === m.target);
         m.target = h.id;
@@ -307,7 +365,7 @@
     hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult); },
     mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * (h.ult.pct || 0.25) * h.pw.ult); }); },
     tide(s, h) {
-      const u = h.ult, b = s.boss;
+      const u = h.ult, b = refocus(s);
       b.tideT = u.secs; b.tideLonger = Math.min(capOf(s, 'tideLonger'), u.longer * h.bf.ult); b.tideWeaker = Math.min(capOf(s, 'tideWeaker'), u.weaker * h.bf.ult);
       if (b.ward) { const cut = round(b.ward.hp * b.tideWeaker); b.ward.hp -= cut; b.ward.max = Math.max(1, b.ward.max); }
       damageBoss(s, h, atkOf(h) * u.mult * h.pw.ult, { kind: 'big' });
@@ -332,7 +390,7 @@
       cast(s, h, k, P) { const t = lowest(s); const amt = round(h.maxHp * k.pct * P); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt; return t.id; },
     },
     sanctuary: {
-      ready: s => !!s.boss.ward,
+      ready: s => s.enemies.some(e => e.alive && e.ward),
       cast(s, h, k, P, F) { living(s).forEach(a => { a.mdefUpT = k.secs; a.mdefUp = k.up * F; }); },
     },
     ringing: { cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); } },
@@ -346,11 +404,11 @@
     piercer: { cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
     unblink: { cast(s, h, k, P, F) { s.boss.shredT = k.secs; s.boss.shred = Math.min(capOf(s, 'shred'), k.down * F); } },
     blink: {
-      ready: s => !!s.boss.mark && !s.boss.markDelayed,
+      ready: s => { const e = markFoe(s); return !!e && !e.markDelayed; },
       cast(s, h, k, P, F) {
-        const m = s.boss.mark, delay = +(k.delay * F * ctlMult(s)).toFixed(1);
-        if (m && !s.boss.markDelayed) { m.left += delay; m.total += delay; s.boss.markDelayed = true; note(s, 'delay', `${h.name} delayed the Crushing Slam by ${delay}s.`, { good: true }); return 'delay'; }
-        s.boss.stunT = Math.max(s.boss.stunT, k.stun * F * ctlMult(s)); return 'stun';
+        const e = markFoe(s), m = e && e.mark, delay = +(k.delay * F * ctlMult(s)).toFixed(1);
+        if (m && !e.markDelayed) { m.left += delay; m.total += delay; e.markDelayed = true; note(s, 'delay', `${h.name} delayed the Crushing Slam by ${delay}s.`, { good: true }); return 'delay'; }
+        refocus(s).stunT = Math.max(s.boss.stunT, k.stun * F * ctlMult(s)); return 'stun';
       },
     },
     remedy: {
@@ -413,6 +471,7 @@
     if (!h) return { ok: false, reason: 'no-such-hero' };
     if (!h.alive) return { ok: false, reason: 'hero-down' };
     if (h.energy < 100) return { ok: false, reason: 'not-enough-energy' };
+    if (s.transition > 0) return { ok: false, reason: 'between-waves' };
     h.energy = 0;
     s.stats[h.id].ults++;
     emit(s, { type: 'ult', source: h.id, text: `${h.name}: ${h.ult.name}` });
@@ -421,39 +480,44 @@
   }
 
   // ---- Boss mechanics --------------------------------------------------------------
-  function startWard(s) {
-    const W = s.B.ward;
-    const amt = s.boss.tideT > 0 ? round(W.amount * (1 - s.boss.tideWeaker)) : W.amount;
-    s.boss.ward = { hp: amt, max: amt, left: W.duration, total: W.duration };
-    emit(s, { type: 'fx', fx: 'ward-up' });
+  // Mechanics belong to the foe that has them (e.cfg). Their timers count from the start of the wave (s.waveT);
+  // in Rift boss mode there is one wave, so that is the fight clock.
+  function startWard(s, e) {
+    const W = e.cfg.ward;
+    const amt = e.tideT > 0 ? round(W.amount * (1 - e.tideWeaker)) : W.amount;
+    e.ward = { hp: amt, max: amt, left: W.duration, total: W.duration };
+    refocus(s);
+    emit(s, { type: 'fx', fx: 'ward-up', source: e.eid });
     note(s, 'ward-up', 'Rift Ward went up.');
     if (s.pal.id === 'spark') living(s).forEach(h => { h.energy = Math.min(100, h.energy + 20); });
   }
 
-  function breakWard(s) {
-    const W = s.B.ward, w = s.boss.ward;
-    s.boss.ward = null;
-    s.boss.staggerT = W.staggerSecs;
-    emit(s, { type: 'fx', fx: 'ward-break' });
-    note(s, 'ward-broken', `Broke Rift Ward with ${sec(w.left)} to spare. Boss staggered.`, { good: true, spare: w.left });
+  function breakWard(s, e) {
+    const W = e.cfg.ward, w = e.ward;
+    e.ward = null;
+    e.staggerT = W.staggerSecs;
+    refocus(s);
+    emit(s, { type: 'fx', fx: 'ward-break', source: e.eid });
+    note(s, 'ward-broken', `Broke Rift Ward with ${sec(w.left)} to spare. ${s.multi ? e.name : 'Boss'} staggered.`, { good: true, spare: w.left });
   }
 
-  function burstWard(s) {
-    const W = s.B.ward, w = s.boss.ward;
-    s.boss.ward = null;
+  function burstWard(s, e) {
+    const W = e.cfg.ward, w = e.ward;
+    e.ward = null;
+    refocus(s);
     const held = living(s).filter(h => h.energy >= 100 && ['smash', 'flurry', 'hex', 'volley', 'rally', 'tide'].includes(h.ult.key)).map(h => h.name);
     let total = 0;
-    emit(s, { type: 'fx', fx: 'ward-burst' });
+    emit(s, { type: 'fx', fx: 'ward-burst', source: e.eid });
     for (const h of living(s)) {
-      total += damageHero(s, h, W.blastDmg * (s.boss.tideT > 0 ? 1 - s.boss.tideWeaker : 1), { kind: 'blast', type: 'magic' }).lost;
+      total += damageHero(s, h, W.blastDmg * (e.tideT > 0 ? 1 - e.tideWeaker : 1), { kind: 'blast', type: 'magic' }).lost;
       if (h.alive) { h.burnT = W.burnSecs; h.burnDps = W.burnDps; }
     }
     emit(s, { type: 'warn', text: 'Rift Ward exploded!' });
     note(s, 'ward-burst', `Rift Ward exploded for ${fmt(total)} team damage plus Rift Burn. It had ${fmt(w.hp)} shield left.`,
-      { bad: true, total, remaining: w.hp, held });
+      { bad: true, total, remaining: w.hp, held, duration: W.duration });
   }
 
-  function startMark(s) {
+  function startMark(s, e) {
     const alive = living(s);
     if (!alive.length) return;
     const taunter = alive.find(h => h.tauntT > 0);
@@ -463,32 +527,46 @@
       if (!pool.length) pool = alive;
       target = pool.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
     }
-    const M = s.B.mark;
-    s.boss.mark = { target: target.id, first: target.id, left: M.windup, total: M.windup };
-    s.boss.markDelayed = false;
-    emit(s, { type: 'fx', fx: 'mark', target: target.id });
-    note(s, 'mark', `Boss marked ${target.name}.`);
+    const M = e.cfg.mark;
+    e.mark = { target: target.id, first: target.id, left: M.windup, total: M.windup };
+    e.markDelayed = false;
+    emit(s, { type: 'fx', fx: 'mark', target: target.id, source: e.eid });
+    note(s, 'mark', `${s.multi ? e.name : 'Boss'} marked ${target.name}.`);
   }
 
-  function slam(s) {
-    const m = s.boss.mark, M = s.B.mark;
-    s.boss.mark = null;
+  function slam(s, e) {
+    const m = e.mark, M = e.cfg.mark;
+    e.mark = null;
     const h = s.heroes.find(x => x.id === m.target);
     if (!h || !h.alive) return;
     const ready = living(s).filter(x => x !== h && x.energy >= 100 && ['taunt', 'barrier', 'mend'].includes(x.ult.key)).map(x => x.name);
-    emit(s, { type: 'fx', fx: 'slam', target: h.id });
+    emit(s, { type: 'fx', fx: 'slam', target: h.id, source: e.eid });
     const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true, type: 'phys', noDodge: true });
     const how = m.target !== m.first ? 'taunt' : r.absorbed > 0 ? 'shield' : 'hp';
     if (!h.alive) {
-      note(s, 'slam', `Crushing Slam killed ${h.name}.`, { bad: true, killed: true, hero: h.id, ready });
+      note(s, 'slam', `Crushing Slam killed ${h.name}.`, { bad: true, killed: true, hero: h.id, ready, windup: M.windup });
     } else {
       const why = how === 'taunt' ? ' (taunted)' : how === 'shield' ? ` (shield soaked ${fmt(r.absorbed)})` : '';
       note(s, 'slam', `${h.name} survived Crushing Slam${why}.`, { good: true, killed: false, hero: h.id });
     }
   }
 
-  function bossStep(s, dt) {
-    const b = s.boss, B = s.B;
+  // Who a foe's basic attack hits: a taunting hero first; then 'front' foes pick the front-most row, 'back' foes
+  // the back-most row (a random hero within that row).
+  function foeTarget(s, e) {
+    const alive = living(s);
+    const t = alive.find(h => h.tauntT > 0);
+    if (t) return t;
+    const rows = e.targets === 'back' ? s.data.rules.rows.slice().reverse() : s.data.rules.rows;
+    for (const r of rows) {
+      const inRow = alive.filter(h => h.row === r);
+      if (inRow.length) return inRow[Math.floor(s.rng() * inRow.length)];
+    }
+    return null;
+  }
+
+  function foeStep(s, b, dt) {
+    const C = b.cfg, T = s.waveT;
     if (b.hexT > 0) b.hexT -= dt;
     if (b.staggerT > 0) b.staggerT -= dt;
     if (b.shredT > 0) b.shredT -= dt;
@@ -497,62 +575,73 @@
     if (b.slowT > 0) b.slowT -= dt;
     if (b.tideT > 0) b.tideT -= dt;
 
-    if (s.nextWard < B.ward.times.length && s.time >= B.ward.times[s.nextWard]) { s.nextWard++; startWard(s); }
-    if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s); if (s.over) return; } }
+    if (C.ward && b.nextWard < C.ward.times.length && T >= C.ward.times[b.nextWard]) { b.nextWard++; startWard(s, b); }
+    if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s, b); if (s.over) return; } }
 
-    if (s.nextMark < B.mark.times.length && s.time >= B.mark.times[s.nextMark]) { s.nextMark++; startMark(s); }
-    if (b.mark) { b.mark.left -= dt; if (b.mark.left <= 0) { slam(s); if (s.over) return; } }
+    if (C.mark && b.nextMark < C.mark.times.length && T >= C.mark.times[b.nextMark]) { b.nextMark++; startMark(s, b); }
+    if (b.mark) { b.mark.left -= dt; if (b.mark.left <= 0) { slam(s, b); if (s.over) return; } }
 
-    if (!b.enraged && s.time >= B.enrage.at) {
+    if (C.enrage && !b.enraged && T >= C.enrage.at) {
       b.enraged = true;
-      emit(s, { type: 'fx', fx: 'enrage' });
-      note(s, 'enrage', `Boss enraged with ${round(100 * b.hp / b.maxHp)}% HP left.`, { bad: true });
+      emit(s, { type: 'fx', fx: 'enrage', source: b.eid });
+      note(s, 'enrage', `${s.multi ? b.name : 'Boss'} enraged with ${round(100 * b.hp / b.maxHp)}% HP left.`, { bad: true });
     }
     if (b.staggerT > 0 || b.stunT > 0) return;
-    const mult = b.enraged ? 1 + B.enrage.atkPerSec * (s.time - B.enrage.at) : 1;
+    const mult = b.enraged ? 1 + C.enrage.atkPerSec * (T - C.enrage.at) : 1;
+    // Lantern-style healers mend the most hurt foe (including themselves)
+    if (C.heal) {
+      b.healT -= dt;
+      if (b.healT <= 0) {
+        b.healT += C.heal.every;
+        const t = livingFoes(s).filter(x => x.hp < x.maxHp).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
+        if (t) { const got = round(Math.min(t.maxHp - t.hp, t.maxHp * C.heal.pct)); t.hp += got; emit(s, { type: 'heal', target: t.eid, source: b.eid, amount: got }); }
+      }
+    }
     // Rift Bolt: magic damage on a random back-row hero (or the furthest-back row that has anyone)
-    b.boltT -= dt;
-    if (b.boltT <= 0) {
-      b.boltT += B.bolt.every;
-      const alive = living(s);
-      // back row first; if it has fewer heroes than targets, the next row forward fills in
-      const order = s.data.rules.rows.slice().reverse().flatMap(r => {
-        const inRow = alive.filter(h => h.row === r);
-        for (let i = inRow.length - 1; i > 0; i--) { const j = Math.floor(s.rng() * (i + 1)); [inRow[i], inRow[j]] = [inRow[j], inRow[i]]; }
-        return inRow;
-      });
-      for (const t of order.slice(0, B.bolt.targets || 1)) {
-        emit(s, { type: 'fx', fx: 'bolt', target: t.id });
-        damageHero(s, t, b.matk * B.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic' });
-        if (s.over) return;
+    if (C.bolt) {
+      b.boltT -= dt;
+      if (b.boltT <= 0) {
+        b.boltT += C.bolt.every;
+        const alive = living(s);
+        // back row first; if it has fewer heroes than targets, the next row forward fills in
+        const order = s.data.rules.rows.slice().reverse().flatMap(r => {
+          const inRow = alive.filter(h => h.row === r);
+          for (let i = inRow.length - 1; i > 0; i--) { const j = Math.floor(s.rng() * (i + 1)); [inRow[i], inRow[j]] = [inRow[j], inRow[i]]; }
+          return inRow;
+        });
+        for (const t of order.slice(0, C.bolt.targets || 1)) {
+          emit(s, { type: 'fx', fx: 'bolt', target: t.id, source: b.eid });
+          damageHero(s, t, b.matk * C.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic' });
+          if (s.over) return;
+        }
       }
     }
     b.atkTimer -= dt * (b.slowT > 0 ? 1 - b.slow : 1);
     if (b.atkTimer > 0) return;
     b.atkTimer += b.aspd;
-    const alive = living(s);
-    let target = alive.find(h => h.tauntT > 0);
-    if (!target) {
-      for (const r of s.data.rules.rows) {
-        const inRow = alive.filter(h => h.row === r);
-        if (inRow.length) { target = inRow[Math.floor(s.rng() * inRow.length)]; break; }
-      }
-    }
+    const target = foeTarget(s, b);
     const weak = 1 - b.weaken; b.weaken = 0;
-    if (target) { emit(s, { type: 'attack', source: 'boss', target: target.id }); damageHero(s, target, b.patk * mult * weak, { type: 'phys', kind: 'hit' }); }
+    if (target) { emit(s, { type: 'attack', source: b.eid, target: target.id }); damageHero(s, target, (b.dmg === 'magic' ? b.matk : b.patk) * mult * weak, { type: b.dmg, kind: 'hit' }); }
+  }
+  function bossStep(s, dt) {
+    for (const e of s.enemies) { if (!e.alive) continue; foeStep(s, e, dt); if (s.over) return; }
   }
 
   // ---- Main step ---------------------------------------------------------------------
   function step(s, dt) {
     if (s.over) return;
     s.time += dt;
+    if (s.transition > 0) { s.transition -= dt; if (s.transition <= 1e-9) spawnWave(s, s.wave + 1); return; } // wave pause: nothing ticks
+    s.waveT += dt;
     if (s.later.length) {
       const due = s.later.filter(x => x.at <= s.time + 1e-9);
       if (due.length) { s.later = s.later.filter(x => x.at > s.time + 1e-9); for (const x of due) { x.run(); if (s.over) return; } }
     }
     bossStep(s, dt);
     if (s.over) return;
+    refocus(s);
     for (const h of s.heroes) {
+      if (s.transition > 0) break; // the wave just ended: the rest of this tick is pause
       if (!h.alive) continue;
       if (h.burnT > 0) {
         h.burnT -= dt;
@@ -576,11 +665,13 @@
         emit(s, { type: 'attack', source: h.id });
         damageBoss(s, h, atkOf(h) * (h.gray.mult || 1) * h.pw.gray, { canCrit: true, basic: true });
         if (s.over) return;
+        if (s.transition > 0) break;
         gainEnergy(s, h, s.data.rules.energyPerAttack);
         if (h.healsOnAttack) healHero(s, h, lowest(s), h.st.matk * h.healsOnAttack * h.pw.gray);
       }
     }
-    if (!s.over && s.time >= s.data.rules.maxFightSecs) finish(s, 'boss', 'timeout');
+    // time limit: per wave in Story (waveSecs), the whole fight in Rift boss mode
+    if (!s.over && s.transition <= 0 && s.waveT >= (s.waveSecs || s.data.rules.maxFightSecs)) finish(s, 'boss', 'timeout');
   }
 
   // ---- Auto ults -------------------------------------------------------------------
@@ -593,11 +684,13 @@
     const ready = living(s).filter(h => h.energy >= 100);
     if (skill === 'basic') { ready.forEach(fire); return fired; }
 
-    const b = s.boss, B = s.B;
-    const nextWardAt = B.ward.times[s.nextWard];
-    const wardSoon = nextWardAt != null ? nextWardAt - s.time : Infinity;
-    const marksLeft = s.nextMark < B.mark.times.length;
-    const mark = b.mark;
+    if (s.transition > 0) return fired; // hold ults through the wave pause
+    const b = mechOwner(s), B = b.cfg, T = s.waveT;
+    const wardFoe = () => s.enemies.find(e => e.alive && e.ward), mf = markFoe(s); // re-read: an ult fired in this loop can break the ward
+    const nextWardAt = B.ward ? B.ward.times[b.nextWard] : null;
+    const wardSoon = nextWardAt != null ? nextWardAt - T : Infinity;
+    const marksLeft = !!B.mark && b.nextMark < B.mark.times.length;
+    const mark = mf && mf.mark;
     const alive = living(s);
     const avg = alive.reduce((a, h) => a + h.hp / h.maxHp, 0) / Math.max(1, alive.length);
 
@@ -609,14 +702,14 @@
         case 'barrier': {
           const tgt = mark && s.heroes.find(x => x.id === mark.target);
           if (mark && mark.left <= 1.2 && tgt && tgt.tauntT <= 0) fire(h);
-          else if (b.ward && b.ward.left <= 1 && b.ward.hp > 300) fire(h);
-          else if (!mark && !marksLeft && !b.ward && wardSoon === Infinity && avg < 0.75) fire(h);
+          else if (wardFoe() && wardFoe().ward.left <= 1 && wardFoe().ward.hp > 300) fire(h);
+          else if (!mark && !marksLeft && !wardFoe() && wardSoon === Infinity && avg < 0.75) fire(h);
           break;
         }
         case 'mend': {
           // Also top up a marked hero who wouldn't survive the slam (and isn't being taunted away from it)
           const tgt = mark && s.heroes.find(x => x.id === mark.target);
-          const slamWouldKill = tgt && tgt.alive && mark.left <= 1.5 && tgt.hp + tgt.shield < B.mark.slamDmg * mitigate(tgt.st.armor, s.data.statRules.defenseK) * 1.05;
+          const slamWouldKill = tgt && tgt.alive && mark.left <= 1.5 && tgt.hp + tgt.shield < mf.cfg.mark.slamDmg * mitigate(tgt.st.armor, s.data.statRules.defenseK) * 1.05;
           if (slamWouldKill || alive.some(x => x.hp / x.maxHp < 0.4) || avg < 0.6 || alive.filter(x => x.burnT > 0).length >= 3) fire(h);
           break;
         }
@@ -625,7 +718,7 @@
           break;
         default: { // smash, flurry, volley, hex, rally: save for the ward unless there's time to recharge first
           const recharge = 100 / (s.data.rules.energyPerAttack * (1 + s.pal.energyBonus) / h.aspd);
-          if (b.ward || b.staggerT > 0 || wardSoon > recharge * s.data.rules.autoHold + 0.5) fire(h);
+          if (wardFoe() || b.staggerT > 0 || wardSoon > recharge * s.data.rules.autoHold + 0.5) fire(h);
         }
       }
     }
@@ -641,7 +734,8 @@
     let headline, tip;
 
     if (s.winner === 'heroes') {
-      headline = `Boss down in ${sec(s.time)} with ${standing} of ${s.heroes.length} heroes standing.`;
+      headline = s.multi ? `All ${s.waves} waves cleared in ${sec(s.time)} with ${standing} of ${s.heroes.length} heroes standing.`
+        : `Boss down in ${sec(s.time)} with ${standing} of ${s.heroes.length} heroes standing.`;
       const brk = s.timeline.filter(e => e.type === 'ward-broken').sort((a, b) => a.spare - b.spare)[0];
       const save = s.timeline.find(e => e.type === 'mark-moved') || s.timeline.find(e => e.type === 'slam' && !e.killed);
       tip = brk ? `Closest call: ${brk.text.replace('Broke', 'you broke')}` : save ? `Key save: ${save.text}` : 'Clean win. Try a lineup you trust less.';
@@ -655,7 +749,7 @@
         if (fail.held.length) tip = `${fail.held.join(' and ')} had a full ult and held it through the ward.`;
         else if (!has2('anvil')) tip = `${heroLabel(s, 'anvil')}'s ult does +50% to wards. Or save every damage ult until the ward goes up.`;
         else if (s.pal.id !== 'spark') tip = `${nameOf(s.data.pals.find(p => p.id === 'spark'))} gives every hero +20 energy the moment the ward goes up.`;
-        else tip = `Fire your damage ults inside the ${s.B.ward.duration}s ward window, not before it. ${heroLabel(s, 'hexer')}'s Evil Eye (+${Math.round(100 * s.data.tuning.hexVuln)}%) stacks with everything.`;
+        else tip = `Fire your damage ults inside the ${fail.duration}s ward window, not before it. ${heroLabel(s, 'hexer')}'s Evil Eye (+${Math.round(100 * s.data.tuning.hexVuln)}%) stacks with everything.`;
       } else if (fail) {
         const who = s.heroes.find(h => h.id === fail.hero);
         headline = `Crushing Slam killed ${who.name} at ${sec(fail.t)}.`;
@@ -664,7 +758,8 @@
         else if (!has2('warden')) tip = `${heroLabel(s, 'warden')}'s barrier, fired during the windup, soaks most of the slam.`;
         else tip = 'The slam picks the lowest-HP hero in the middle and back rows. Keep them topped up before it lands.';
       } else if (s.boss.enraged || s.endReason === 'timeout') {
-        headline = `Out of time: the boss enraged with ${round(100 * s.boss.hp / s.boss.maxHp)}% HP left.`;
+        headline = s.multi ? `Out of time in wave ${s.wave}: ${s.boss.name} had ${round(100 * s.boss.hp / s.boss.maxHp)}% HP left.`
+          : `Out of time: the boss enraged with ${round(100 * s.boss.hp / s.boss.maxHp)}% HP left.`;
         tip = 'Not enough damage. Swap a tank or support for a Duelist or Archer, and burst during staggers (+30% damage).';
       } else {
         const d = s.timeline.find(e => e.type === 'death');
@@ -672,10 +767,12 @@
         tip = has(s, 'healer') ? 'Put a second tank in front so the boss splits its hits.' : `Bring ${heroLabel(s, 'healer')}, or a second tank to split the boss's hits.`;
       }
     }
-    return { win: s.winner === 'heroes', time: s.time, headline, tip, timeline: tl, meter, standing, bossHpPct: s.boss.hp / s.boss.maxHp };
+    if (!s.winner || s.winner !== 'heroes') { if (s.multi && headline && !/wave/i.test(headline)) headline = `Fell in wave ${s.wave} of ${s.waves}. ` + headline; }
+    return { win: s.winner === 'heroes', time: s.time, headline, tip, timeline: tl, meter, standing, bossHpPct: s.boss.hp / s.boss.maxHp,
+      wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { mulberry32, bossFor, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
+  const api = { mulberry32, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

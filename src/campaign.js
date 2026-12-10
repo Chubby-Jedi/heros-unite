@@ -39,11 +39,11 @@
     for (let c = 1; c <= C.chapters; c++) for (let m = 1; m <= C.missions; m++) out.push(id(c, m));
     return out;
   }
-  // Energy to try a mission: scales by chapter; bosses (15, 30, 45) cost bossMult x a regular fight in that chapter.
+  // Energy to try a mission (manual run or one Auto Finish run): see data.campaign.energy.cost.
   function costOf(mid, data) {
     const p = parse(mid, data); if (!p) return null;
-    const K = cfgOf(data).energy.cost, normal = K.base + K.perChapter * (p.ch - 1);
-    return Math.round(p.kind === 'normal' ? normal : normal * K.bossMult);
+    const K = cfgOf(data).energy.cost, normal = K.base + Math.floor((p.ch - 1) / K.everyChapters);
+    return p.kind === 'normal' ? normal : normal * K.bossMult;
   }
 
   // ---- Save migration / repair --------------------------------------------------------------
@@ -63,6 +63,7 @@
     for (const [k, v] of Object.entries(s.lineup || {})) if (parse(k, data) && Array.isArray(v) && v.every(x => typeof x === 'string')) st.lineup[k] = v.slice();
     const pd = s.pending;
     if (pd && parse(pd.id, data) && fin(pd.token) && fin(pd.cost)) st.pending = { token: pd.token, id: pd.id, cost: pd.cost, at: fin(pd.at) ? pd.at : now };
+    if (s.last && typeof s.last === 'object' && parse(s.last.id, data)) st.last = Object.assign({}, s.last);
     next.story = st;
     return next;
   }
@@ -103,14 +104,22 @@
     for (;;) { const n = nextId(cur, data); if (!n || !isUnlocked(save, n, data)) return cur; cur = n; }
   }
   const canSweep = (save, mid) => bestOf(save, mid) === 3 && !!(save.story && save.story.lineup[mid] && save.story.lineup[mid].length);
-  function starsFor(win, deaths, data) {
+  // fallen = how many DISTINCT deployed heroes fell during the run (a hero who falls twice counts once).
+  function starsFor(win, fallen, data) {
     if (!win) return 0;
     const t = cfgOf(data).starsByDeaths;
-    return t[Math.min(t.length - 1, Math.max(0, deaths | 0))];
+    return t[Math.min(t.length - 1, Math.max(0, fallen | 0))];
+  }
+  // Distinct fallen heroes from a settled result: only ids that were deployed count (never Pals or anything else).
+  function fallenCount(result) {
+    if (Array.isArray(result.fallen)) return new Set(result.fallen.filter(id => (result.heroIds || []).includes(id))).size;
+    return result.deaths | 0; // older callers
   }
 
-  // ---- Encounters: a template + chapter/mission scaling, in the same stat block the engine uses -------------
-  function encounter(mid, data) {
+  // ---- Encounters --------------------------------------------------------------------------------------------
+  // bossBlock: a template + chapter/mission scaling on the Krylex stat block (the Phase 1 single-enemy fight).
+  // Phase 2 uses it for the named boss in wave 3 of missions 15 / 30 / 45.
+  function bossBlock(mid, data) {
     const C = cfgOf(data), p = parse(mid, data); if (!p) return null;
     const T = C.templates[p.kind], base = data.boss, cv = C.curve;
     const sc = k => 1 + cv[k].perChapter * (p.ch - 1) + cv[k].perMission * (p.m - 1);
@@ -125,18 +134,77 @@
     B.ward.blastDmg = round(base.ward.blastDmg * dmgS); B.ward.burnDps = round(base.ward.burnDps * dmgS);
     const mk = Object.assign({}, T.mark); delete mk.slamMult;
     Object.assign(B.mark, mk);
-    B.mark.slamDmg = round(base.mark.slamDmg * dmgS * (T.mark.slamMult || 1));
+    // the slam grows at half the damage curve's rate, so late chapters punish a missed taunt/shield without a sure one-shot
+    B.mark.slamDmg = round(base.mark.slamDmg * (1 + (dmgS / T.dmg - 1) * 0.5) * T.dmg * (T.mark.slamMult || 1));
     if (T.bolt) Object.assign(B.bolt, T.bolt); else B.bolt.first = 1e9;
     Object.assign(B.enrage, T.enrage);
     B.tier = 0; B.tierName = ''; B.xpMult = 1; B.twist = T.twist || '';
     return B;
   }
+  const hashOf = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  // Displayed enemy level: chapter, +1 per later third of the chapter, +1 for the named boss. Shown, not a stat input.
+  const levelOf = (p, boss) => p.ch + Math.floor((p.m - 1) / 15) + (boss ? 1 : 0);
+  function waveSetOf(p, mid, W) {
+    if (p.kind !== 'normal') return W.sets[p.kind][hashOf(mid) % W.sets[p.kind].length];
+    const pool = p.ch === 1 && p.m <= 5 ? W.sets.opening : W.sets.normal;
+    return pool[hashOf(mid) % pool.length];
+  }
+  // The whole mission as the engine fights it: { id, kind, waves: [{ enemies: [foe cfg] } x3], waveSecs, transitionSecs }.
+  // The mission panel's "Final Wave" preview reads waves[2] of this same object, so what you see is what you fight.
+  function encounter(mid, data) {
+    const C = cfgOf(data), p = parse(mid, data); if (!p) return null;
+    const W = C.waves, cv = C.curve;
+    const sc = k => 1 + cv[k].perChapter * (p.ch - 1) + cv[k].perMission * (p.m - 1);
+    const defAdd = round(cv.def.perChapter * (p.ch - 1) + cv.def.perMission * (p.m - 1));
+    const set = waveSetOf(p, mid, W);
+    const waves = set.map((ids, wi) => ({
+      enemies: ids.map((eid, i) => {
+        const key = `w${wi + 1}-${i + 1}`;
+        if (eid === 'BOSS') {
+          const BS = W.bosses[p.kind], B = bossBlock(mid, data);
+          B.hp = round(B.hp * BS.bossHp); B.ward.amount = round(B.ward.amount * BS.bossHp);
+          if (!B.ward.times.length) B.ward = null;
+          if (!B.mark.times.length) B.mark = null;
+          if (B.bolt.first >= 1e9) B.bolt = null;
+          return Object.assign(B, { eid: key, name: BS.name, art: BS.id, level: levelOf(p, true), boss: true, dmg: 'phys', targets: 'front' });
+        }
+        const R = W.roster[eid], k = W.waveStep[wi];
+        return {
+          eid: key, name: R.name, art: eid, level: levelOf(p, false), boss: false,
+          hp: round(W.unit.hp * R.hp * sc('hp') * k), patk: round(W.unit.atk * R.atk * sc('dmg') * k), matk: round(W.unit.atk * R.atk * sc('dmg') * k),
+          armor: round(W.unit.def * (R.def || 1)) + defAdd, mdef: round(W.unit.def * (R.def || 1)) + defAdd,
+          aspd: R.aspd, dmg: R.dmg, targets: R.targets,
+          bolt: R.bolt ? Object.assign({}, R.bolt) : null, heal: R.heal ? Object.assign({}, R.heal) : null,
+          enrage: Object.assign({}, W.enrage), ward: null, mark: null,
+        };
+      }),
+    }));
+    return { id: mid, kind: p.kind, chapter: p.ch, mission: p.m, waves, waveSecs: W.waveSecs, transitionSecs: W.transitionSecs };
+  }
+  // What the mission panel shows for the final wave: built from encounter(), never from separate data.
+  function finalWave(mid, data) {
+    const e = encounter(mid, data); if (!e) return null;
+    return e.waves[e.waves.length - 1].enemies.map(f => ({ eid: f.eid, art: f.art, name: f.name, level: f.level, boss: !!f.boss }));
+  }
 
   // ---- Gold: earned in missions only, scaled by chapter and mission ------------------------------
-  function goldFor(mid, which, data) { // which: 'repeat' | 'first' | 'loss'
-    const R = cfgOf(data).rewards, p = parse(mid, data); if (!p) return 0;
-    const base = which === 'loss' ? (R.loss.gold || 0) : (R[which][p.kind].gold || 0), g = R.goldCurve || { perChapter: 0, perMission: 0 };
-    return round(base * (1 + g.perChapter * (p.ch - 1)) * (1 + g.perMission * (p.m - 1)));
+  // One resolver for the panel, settlement and Auto Finish. which: 'repeat' (every win / sweep run), 'first' (the
+  // extra paid once on a first clear), 'loss' (always 0).
+  function goldFor(mid, which, data) {
+    const G = cfgOf(data).gold, p = parse(mid, data); if (!p || which === 'loss') return 0;
+    const repeat = (G.base + G.perChapter * (p.ch - 1) + G.perStep * Math.floor((p.m - 1) / G.everyMissions)) * (p.kind === 'normal' ? 1 : G.bossMult);
+    return which === 'first' ? round(repeat * G.firstClearMult) : repeat;
+  }
+  // Everything the mission panel lists as rewards for the NEXT win, from the same numbers settlement uses.
+  // gear: guaranteed whole pieces; possible: chance (0-1) of one more piece ("Possible loot").
+  function rewardsOf(save, mid, data) {
+    const C = cfgOf(data), p = parse(mid, data); if (!p) return null;
+    const first = bestOf(save, mid) < 1, R = C.rewards.repeat[p.kind], F = C.rewards.first[p.kind];
+    const frac = x => +(x - Math.floor(x)).toFixed(4);
+    return { first, gold: goldFor(mid, 'repeat', data) + (first ? goldFor(mid, 'first', data) : 0), goldRepeat: goldFor(mid, 'repeat', data),
+      xp: R.xp + (first ? F.xp : 0), gear: Math.floor(R.drops) + (first ? Math.floor(F.drops) : 0),
+      possible: [frac(R.drops), first ? frac(F.drops) : 0].filter(x => x > 0), cost: costOf(mid, data),
+      sweep: { gold: goldFor(mid, 'repeat', data), xp: R.xp, gear: Math.floor(R.drops), possible: frac(R.drops) } };
   }
   const addGold = (save, n) => { save.gold = (fin(save.gold) && save.gold > 0 ? Math.floor(save.gold) : 0) + n; };
 
@@ -159,14 +227,15 @@
   }
   // Drop count for one run: whole part always, fractional part as a chance.
   const rollCount = (x, rng) => Math.floor(x) + (rng() < x - Math.floor(x) ? 1 : 0);
-  // result: { win, deaths (hero deaths over the whole fight), heroIds }. rng: () => [0,1)
+  // result: { win, fallen: [distinct hero ids who fell anywhere in the run], heroIds, palId, wave, waves }. rng: () => [0,1)
+  // A loss, wipe, forfeit or timeout is win: false: no stars, no clear rewards, nothing unlocked.
   function settleFight(save, token, result, rng, data) {
     const C = cfgOf(data);
     const st0 = save.story;
     if (!st0 || !st0.pending || st0.pending.token !== token) return { ok: false, reason: 'settled', save };
     const next = clone(save), st = next.story, mid = st.pending.id, kind = kindOf(mid, data);
     st.pending = null; st.seq++;
-    const prevBest = st.best[mid] || 0, stars = starsFor(result.win, result.deaths, data);
+    const fallen = fallenCount(result), prevBest = st.best[mid] || 0, stars = starsFor(result.win, fallen, data);
     const firstClear = !!result.win && prevBest < 1;
     const nid = nextId(mid, data), unlocked = firstClear && nid ? nid : null;
     if (stars > prevBest) st.best[mid] = stars;
@@ -177,14 +246,16 @@
       xp = R.xp + (firstClear ? F.xp : 0);
       dropN = rollCount(R.drops, rng) + (firstClear ? rollCount(F.drops, rng) : 0);
       gold = goldFor(mid, 'repeat', data) + (firstClear ? goldFor(mid, 'first', data) : 0);
-    } else { xp = C.rewards.loss.xp; gold = goldFor(mid, 'loss', data); }
+    } else { xp = C.rewards.loss.xp; gold = 0; }
     addGold(next, gold);
     const gains = P.grantXp(next, result.heroIds, xp, data);
     const drops = dropN ? P.rollDrops(next, result.heroIds, dropN, rng, data) : [];
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
     if (result.win) P.noteWin(next, { palId: result.palId }, data); // quest credit: played wins only (never sweeps)
-    return { ok: true, save: next, id: mid, stars, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp, gold };
+    // compact record of the latest attempt, shown on the mission panel
+    st.last = { id: mid, win: !!result.win, wave: result.wave | 0 || null, waves: result.waves | 0 || null, fallen, stars, best: Math.max(prevBest, stars), gold, xp, gear: drops.length };
+    return { ok: true, save: next, id: mid, stars, fallen, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp, gold };
   }
   // Leaving a paid fight without a result: no refund, no rewards, no stars.
   function abandon(save, token) {
@@ -228,6 +299,6 @@
   }
 
   const api = { id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,
-    canSweep, starsFor, goldFor, encounter, startFight, settleFight, abandon, sweepPlan, sweep };
+    canSweep, starsFor, fallenCount, goldFor, rewardsOf, encounter, finalWave, bossBlock, startFight, settleFight, abandon, sweepPlan, sweep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HU_CAMPAIGN = api;
 })(typeof window !== 'undefined' ? window : globalThis);

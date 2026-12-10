@@ -137,8 +137,10 @@ test('a double click on Fight is refused (stale seq) and only charges once', () 
 // ---- energy ----
 test('costs: chapter 1 regular 5, bosses double; scales by chapter; charged once at a valid start', () => {
   assert.deepEqual(['ch01-m01', 'ch01-m14', 'ch01-m15', 'ch01-m30', 'ch01-m45'].map(x => C.costOf(x, D)), [5, 5, 10, 10, 10]);
-  assert.deepEqual(['ch02-m01', 'ch02-m15', 'ch02-m45'].map(x => C.costOf(x, D)), [6, 12, 12]);
-  assert.deepEqual(['ch20-m01', 'ch20-m30', 'ch20-m45'].map(x => C.costOf(x, D)), [24, 48, 48]);
+  // normal = 5 + floor((chapter - 1) / 4); bosses exactly x2 of their chapter's normal
+  assert.deepEqual(['ch04-m01', 'ch05-m01', 'ch05-m15', 'ch09-m01'].map(x => C.costOf(x, D)), [5, 6, 12, 7]);
+  assert.deepEqual(['ch20-m01', 'ch20-m15', 'ch20-m30', 'ch20-m45'].map(x => C.costOf(x, D)), [9, 18, 18, 18]);
+  for (let c = 1; c < 20; c++) assert.ok(C.costOf(C.id(c + 1, 1), D) >= C.costOf(C.id(c, 1), D), 'never cheaper later');
   for (const id of C.allIds(D)) { const p = C.parse(id, D); if (p.kind !== 'normal') assert.equal(C.costOf(id, D), 2 * C.costOf(C.id(p.ch, 1), D), id); }
   assert.equal(C.costOf('ch21-m01', D), null);
   const s = clearedTo('ch01-m45'); s.story.energy.amount = 30;
@@ -269,25 +271,29 @@ test('survives a JSON round trip (reload) with progress intact', () => {
 
 // ---- encounters ----
 test('every mission builds a valid encounter; bosses use their own patterns; Krylex mode is untouched', () => {
-  for (const mid of C.allIds(D)) { const B = C.encounter(mid, D); assert.ok(B.hp > 0 && B.patk > 0, mid); }
-  const n = C.encounter('ch01-m01', D), m1 = C.encounter('ch01-m15', D), m2 = C.encounter('ch01-m30', D), l = C.encounter('ch01-m45', D);
-  assert.equal(n.ward.times.length, 0); assert.equal(n.mark.times.length, 0);
-  assert.equal(m1.ward.times.length, 2); assert.equal(m1.mark.times.length, 0);
-  assert.equal(m2.ward.times.length, 0); assert.equal(m2.mark.times.length, 3);
+  const bossOf = mid => C.encounter(mid, D).waves[2].enemies.find(f => f.boss);
+  for (const mid of C.allIds(D)) { const B = C.encounter(mid, D); for (const w of B.waves) for (const f of w.enemies) assert.ok(f.hp > 0 && f.patk > 0, mid); }
+  const n = C.encounter('ch01-m01', D), m1 = bossOf('ch01-m15'), m2 = bossOf('ch01-m30'), l = bossOf('ch01-m45');
+  assert.ok(n.waves.every(w => w.enemies.every(f => !f.boss && !f.ward && !f.mark)), 'regular fights have no boss mechanics');
+  assert.equal(m1.ward.times.length, 2); assert.equal(m1.mark, null);
+  assert.equal(m2.ward, null); assert.equal(m2.mark.times.length, 3);
   assert.ok(l.ward.times.length && l.mark.times.length);
-  assert.ok(C.encounter('ch20-m01', D).hp > C.encounter('ch01-m01', D).hp);
+  const hpSum = e => e.waves.reduce((a, w) => a + w.enemies.reduce((b, f) => b + f.hp, 0), 0);
+  assert.ok(hpSum(C.encounter('ch20-m01', D)) > hpSum(C.encounter('ch01-m01', D)));
   // same seed, no encounter -> the Rift fight plays exactly as before
   const lineup = squad.map((id, i) => ({ id, row: ['front', 'front', 'middle', 'back', 'back'][i] }));
   const run = o => { const b = E.createBattle(Object.assign({ lineup, palId: 'guard', seed: 7, data: D }, o)); while (!b.over) { E.autoUlts(b, 'smart'); E.step(b, 0.05); } return [b.winner, b.time.toFixed(2), b.boss.hp]; };
   assert.deepEqual(run({ tier: 0 }), run({ tier: 0, encounter: undefined }));
   const st = E.createBattle({ lineup, palId: 'guard', seed: 7, data: D, encounter: C.encounter('ch01-m45', D) });
-  assert.equal(st.boss.name, 'Rift Lord'); assert.equal(st.boss.maxHp, C.encounter('ch01-m45', D).hp);
+  assert.equal(st.waves, 3); assert.equal(st.wave, 1);
+  assert.deepEqual(st.enemies.map(e => e.maxHp), C.encounter('ch01-m45', D).waves[0].enemies.map(f => f.hp));
 });
 
 // ---- gold ----
 test('gold: paid on wins, scales with chapter and mission, first clear once, sweeps repeat-only', () => {
-  const R = D.campaign.rewards;
-  assert.equal(C.goldFor('ch01-m01', 'repeat', D), R.repeat.normal.gold);
+  // 25 + 20 x (chapter - 1) + 2 x floor((mission - 1) / 5), x2 on boss nodes
+  assert.deepEqual(['ch01-m01', 'ch01-m05', 'ch01-m06', 'ch01-m15', 'ch02-m01', 'ch20-m44', 'ch20-m45'].map(x => C.goldFor(x, 'repeat', D)), [25, 25, 27, 58, 45, 421, 842]);
+  assert.equal(C.goldFor('ch01-m01', 'first', D), 25); assert.equal(C.goldFor('ch07-m30', 'loss', D), 0);
   assert.ok(C.goldFor('ch01-m44', 'repeat', D) > C.goldFor('ch01-m02', 'repeat', D), 'later missions pay more');
   assert.ok(C.goldFor('ch10-m01', 'repeat', D) > C.goldFor('ch02-m01', 'repeat', D), 'later chapters pay more');
   assert.ok(C.goldFor('ch01-m45', 'repeat', D) > C.goldFor('ch01-m44', 'repeat', D), 'the Rift Lord pays more than a regular fight');
@@ -296,7 +302,7 @@ test('gold: paid on wins, scales with chapter and mission, first clear once, swe
   assert.equal(a.gold, C.goldFor('ch01-m15', 'repeat', D) + C.goldFor('ch01-m15', 'first', D)); assert.equal(a.save.gold, a.gold);
   const b = play(a.save, 'ch01-m15', T0, { win: true, deaths: 0 });
   assert.equal(b.gold, C.goldFor('ch01-m15', 'repeat', D)); assert.equal(b.save.gold, a.gold + b.gold);
-  const l = play(b.save, 'ch01-m15', T0, { win: false, deaths: 5 }); assert.equal(l.gold, C.goldFor('ch01-m15', 'loss', D));
+  const l = play(b.save, 'ch01-m15', T0, { win: false, deaths: 5 }); assert.equal(l.gold, 0);
   const p = C.sweepPlan(l.save, 'ch01-m15', 5, T0, D); assert.equal(p.gold, 5 * C.goldFor('ch01-m15', 'repeat', D));
   const sw = C.sweep(l.save, 'ch01-m15', 5, T0, rng0, D); assert.equal(sw.save.gold, l.save.gold + p.gold);
 });
