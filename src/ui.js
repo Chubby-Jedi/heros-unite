@@ -149,9 +149,8 @@
     const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
     return `<div class="abl">${TIERS.map(([tier, label]) => {
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
-      const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl), maxed = sl >= K.max;
+      const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl);
       return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>Level ${sl}/${K.max} · ${label} · ${cd}</i></span>
-        <button class="upb" data-up="${esc(d.id)}" data-tier="${tier}" ${maxed || save.sp < K.costPerLevel ? 'disabled' : ''} aria-label="Level up ${esc(k.name)} (${K.costPerLevel} skill point)" title="${maxed ? 'Max level' : `Level up: ${K.costPerLevel} skill point`}">${maxed ? 'MAX' : '+'}</button>
         <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${num ? `<br>${num}` : ''}</span></div>`;
     }).join('')}</div>`;
   }
@@ -177,7 +176,7 @@
     return `<div class="info-art">${S.svg(d.id)}</div><div>
       <h3>${esc(nm(d))} <span class="role" style="--rc:${roleOf(d.role).color}">${roleOf(d.role).icon} ${esc(d.role)}</span> <span class="lv">Lv ${pr.level}</span></h3>
       <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>
-      <p class="spl" id="spLine">${spLine()}</p>
+      <p class="spl">Skills and gear are upgraded on the hero's page (Heroes, in town).</p>
       <div class="info-cols">${abilityList(d, pr.level)}${statSheet(d, pr.level)}</div></div>`;
   }
 
@@ -243,18 +242,7 @@
     const c = e.target.closest('[data-cycle]'); if (c) return cycleRow(c.dataset.cycle);
     const r = e.target.closest('[data-remove]'); if (r) toggleHero(r.dataset.remove);
   });
-  $('info').addEventListener('click', e => {
-    const b = e.target.closest('[data-up]'); if (!b) return;
-    tickSp();
-    const r = P.upgradeSkill(save, b.dataset.up, b.dataset.tier, D);
-    if (!r.ok) { msg(r.reason === 'no-points' ? 'Out of skill points. You get ' + D.skills.perDay + ' a day.' : 'That ability is maxed.'); return; }
-    save = r.save; tickSp();
-    const keep = b.dataset.tier;
-    $('info').innerHTML = infoFor(b.dataset.up);
-    $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
-    const again = $('info').querySelector(`[data-up][data-tier="${keep}"]`); if (again && !again.disabled) again.focus();
-  });
-  setInterval(() => { const before = save.sp; tickSp(); const el = $('spLine'); if (el) el.innerHTML = spLine(); if (save.sp !== before && !$('squad').hidden && focusId) $('info').innerHTML = infoFor(focusId); const hs = $('hpSp'); if (hs) hs.innerHTML = spLine(); if (save.sp !== before && !$('hero').hidden) renderHero(); }, 30000);
+  setInterval(() => { const before = save.sp; tickSp(); const hs = $('hpSp'); if (hs) hs.innerHTML = spLine(); if (save.sp !== before && !$('hero').hidden) renderHero(); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
   $('startBtn').addEventListener('click', () => startBattle());
   $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
