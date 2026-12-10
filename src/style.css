@@ -350,7 +350,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .unit .idle:has(.pic){animation:none}
 .pic .rw{display:block;position:relative}
 .pic .still{display:block;position:relative}
-.pic .pose{position:absolute;left:0;top:0;width:100%;height:auto;opacity:0;pointer-events:none;user-select:none}
+.pic .pose{position:absolute;left:-35.714%;top:-18.421%;width:171.429%;max-width:none;height:auto;opacity:0;pointer-events:none;user-select:none}
 .pic .part{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none;user-select:none}
 .unit .pic .rw{transform-origin:50% 100%;filter:drop-shadow(0 4px 3px #000a);animation:breathe 2.8s ease-in-out infinite}
 .unit.hero:nth-child(odd) .pic .rw{animation-duration:3.1s}

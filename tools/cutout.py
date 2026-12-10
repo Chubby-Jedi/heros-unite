@@ -12,8 +12,36 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageFilter
 
+def components(mask):
+    # 4-connected labels, pure numpy+BFS (no scipy here)
+    H, W = mask.shape; lab = np.zeros((H, W), np.int32); sizes = [0]
+    for sy, sx in zip(*np.nonzero(mask)):
+        if lab[sy, sx]: continue
+        n = len(sizes); lab[sy, sx] = n; q = deque([(sy, sx)]); c = 1
+        while q:
+            y, x = q.popleft()
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < H and 0 <= xx < W and mask[yy, xx] and not lab[yy, xx]:
+                    lab[yy, xx] = n; q.append((yy, xx)); c += 1
+        sizes.append(c)
+    return lab, np.array(sizes)
+
+def from_alpha(im):
+    # The picture already has a transparent background: keep its alpha, drop the faint haze
+    # (alpha of a few percent) and loose specks, and stretch the nearly-opaque body to fully opaque.
+    a = np.asarray(im).astype(np.float32)
+    al = np.clip((a[..., 3] - 12) / (240 - 12), 0, 1)
+    lab, sizes = components(al > 0.3)
+    keep = np.isin(lab, np.nonzero(sizes >= max(400, sizes.max() * 0.004))[0]) & (lab > 0)
+    near = np.asarray(Image.fromarray((keep * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7))) > 0
+    return a[..., :3].astype(np.uint8), al * near
+
 def cut(path, tol=30):
-    im = Image.open(path).convert('RGB')
+    src = Image.open(path)
+    if src.mode in ('RGBA', 'LA') or 'transparency' in src.info:
+        src = src.convert('RGBA')
+        if (np.asarray(src)[..., 3] < 8).mean() > 0.2: return from_alpha(src)
+    im = src.convert('RGB')
     a = np.asarray(im).astype(np.int16); H, W, _ = a.shape
     edge = np.concatenate([a[:6].reshape(-1, 3), a[:, :6].reshape(-1, 3), a[:, -6:].reshape(-1, 3)])
     bg = np.median(edge, axis=0)
@@ -50,6 +78,7 @@ def cut(path, tol=30):
     return a.astype(np.uint8), al
 
 CW, CH, PAD = 560, 760, 10
+PX, PT = 200, 140   # pose canvas padding
 
 def fit(al):
     ys, xs = np.where(al > 0.5)
@@ -72,13 +101,15 @@ def pose(path, slug, name, ref, out):
     fx = feet_x(al, y1)
     img = Image.fromarray(np.dstack([rgb, (al * 255).astype(np.uint8)]), 'RGBA').crop((x0, y0, x1 + 1, y1 + 1))
     img = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS)
-    canvas = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))
-    left = round(cx - (fx - x0) * s)
-    layer = Image.new('RGBA', (CW + 2 * img.width, CH + img.height), (0, 0, 0, 0))
-    layer.alpha_composite(img, (left + img.width, CH - img.height + img.height))
-    canvas = layer.crop((img.width, img.height, img.width + CW, img.height + CH))
+    # pose canvas is the idle canvas plus room around it (PX each side, PT on top) for reaching arms and spell fx;
+    # style.css places .pose with the matching negative offsets so the shared area lines up
+    W, H = CW + 2 * PX, CH + PT
+    left = round(cx - (fx - x0) * s) + PX
+    layer = Image.new('RGBA', (W + 2 * img.width, H + img.height), (0, 0, 0, 0))
+    layer.alpha_composite(img, (left + img.width, H - img.height + img.height))
+    canvas = layer.crop((img.width, img.height, img.width + W, img.height + H))
     canvas.save(os.path.join(out, f'{slug}-{name}.webp'), quality=84, method=6)
-    print(slug, name, 'scale', round(s, 3), 'left', left, 'clipped' if left < 0 or left + img.width > CW or img.height > CH else '')
+    print(slug, name, 'scale', round(s, 3), 'left', left, 'CLIPPED' if left < 0 or left + img.width > W or img.height > H else '')
 
 def main():
     path, slug = sys.argv[1], sys.argv[2]

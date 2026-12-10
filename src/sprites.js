@@ -262,8 +262,8 @@
     taunt: { pic: 'stone', parts: arm([330, 400], 'bash') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
     anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', parts: arm([330, 270], 'spin') },
     archer: { pic: 'crossbow', parts: arm([250, 350], 'shoot') }, hexer: { pic: 'oldwoman', parts: arm([300, 250], 'raise') },
-    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', parts: arm([120, 265], 'drum') },
-    mage: { pic: 'mishi', parts: [{ part: 'arm', pivot: [130, 330], move: 'staff' }, { part: 'fx', pivot: [440, 100], move: 'orb' }] },
+    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: ['windup', 'strike', 'hit'] },
+    mage: { pic: 'mishi', poses: ['windup', 'strike', 'hit'] },
     guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true, parts: arm([320, 240], 'keys') },
   };
   const picSrc = (id, face) => {
