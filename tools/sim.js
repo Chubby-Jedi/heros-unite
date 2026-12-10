@@ -13,6 +13,9 @@ const DT = 0.05;
   keys.slice(0, -1).forEach(k => { o = o[k]; }); o[keys[keys.length - 1]] = +val;
 });
 
+// Leave heroes out of the pool: SKIP=mage,archer
+if (process.env.SKIP) { const sk = process.env.SKIP.split(','); DATA.heroes = DATA.heroes.filter(h => !sk.includes(h.id)); }
+
 function* combos(arr, k, start = 0, acc = []) {
   if (acc.length === k) { yield acc.slice(); return; }
   for (let i = start; i < arr.length; i++) { acc.push(arr[i]); yield* combos(arr, k, i + 1, acc); acc.pop(); }

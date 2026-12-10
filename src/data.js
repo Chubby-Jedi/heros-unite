@@ -85,6 +85,17 @@
         green: { key: 'drumroll', name: 'Drumroll', cd: 6, text: '+10 energy to the ally closest to READY.', energy: 10 },
         blue: { key: 'rhythm', name: 'Battle Rhythm', cd: 16, text: 'All allies attack 15% faster for 5s.', up: 0.15, secs: 5 },
         ult: { key: 'rally', name: 'War Beat', text: '+35 energy to every other ally and +15% attack for 5s.' } },
+      { id: 'mage', name: 'Mishi', label: 'Tide Mage', role: 'Mage', special: 'Tidecaller', tone: 'colorful', rows: ['middle', 'back'],
+        main: 'int', dmg: 'magic', aspd: 1.4,
+        core: { str: 16, agi: 12, int: 46 },
+        base: { hp: 560, patk: 0, matk: 30, armor: 24, mdef: 72, apen: 0, mpen: 20, dodge: 0, crit: 10 },
+        gray: { name: 'Trident Flick', text: 'A splash of tidewater off the trident. 1x magic.' },
+        green: { key: 'riptide', name: 'Riptide Orb', cd: 9, mult: 0.45, pulses: 3, gap: 0.4,
+          text: 'Rolls a whirlpool at the boss that bursts three times on the way (0.45x magic each). The last burst drags the boss into the Undertow.' },
+        blue: { key: 'coral', name: 'Coral Bulwark', cd: 18, hits: 2, secs: 10, energy: 10, slow: 0.25, slowSecs: 3, burst: 0.4,
+          text: 'Grows a coral shell on the front-line ally taking hits. It blocks the next 2 Claws or Rift Bolts outright; each block gives Mishi +10 energy and slows the boss\'s attacks 25% for 3s. On the second block (or after 10s) it shatters for 0.4x Mishi\'s max HP as magic damage and starts the Undertow.' },
+        ult: { key: 'tide', name: 'Abyssal Tide', mult: 2, secs: 6, longer: 0.5, weaker: 0.15,
+          text: '2x magic hit and the Undertow. For 10s the field floods: every Undertow, stun and slam delay lasts 50% longer, and the Rift Ward, its explosion and Rift Bolts are 20% weaker (a ward already up loses 20% of what\'s left).' } },
     ],
 
     // How core stats turn into the rest. Damage taken = raw x K / (K + defense), so 600 defense halves it.
@@ -135,13 +146,14 @@
     },
 
     // Ult numbers the engine reads directly (the rest are in each hero's ult text for now).
-    tuning: { hexVuln: 0.35, hexSecs: 6 },
+    // Undertow (Mishi): boss stunned for stun seconds, then for secs takes +magicVuln magic damage and -physDown physical.
+    tuning: { hexVuln: 0.35, hexSecs: 6, undertow: { stun: 0.3, secs: 3, magicVuln: 0.3, physDown: 0.3 } },
 
     // Skill levels: every ability (gray, green, blue, ult) levels up separately with skill points.
     // Points come back over time: perDay per day, banked up to cap. Each level costs costPerLevel.
     // powerPerLevel: damage, healing and shields per level. buffPerLevel: buffs, debuffs, energy and timings per level.
     skills: { max: 100, perDay: 24, cap: 24, startPoints: 24, costPerLevel: 1, powerPerLevel: 0.02, buffPerLevel: 0.01,
-      caps: { weaken: 0.9, shred: 0.6, hexVuln: 1 } },
+      caps: { weaken: 0.9, shred: 0.6, hexVuln: 1, underVuln: 0.5, slow: 0.4, tideWeaker: 0.3, tideLonger: 0.75 } },
 
     levels: {
       max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level

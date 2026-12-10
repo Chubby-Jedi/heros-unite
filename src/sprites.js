@@ -245,18 +245,23 @@
 
   const RIG = {};
   for (const k in ART) if (typeof ART[k] === 'object') RIG[k] = ART[k].rig;
+  RIG.mage = { kind: 'cast', pivot: [60, 60] }; // painted-only hero: whole-body cast pose
 
   // Head-and-shoulders crops for portrait cards (x y w h in viewBox units)
   const FACE = { taunt: '28 0 62 62', warden: '28 6 62 62', anvil: '22 34 76 76', duelist: '28 4 64 64', archer: '30 6 60 60',
     hexer: '24 2 72 72', healer: '24 8 72 72', drummer: '28 14 70 70', guard: '6 40 100 66', spark: '26 26 68 68', rift: '18 20 86 86' };
 
-  // Painted art (assets/art). These replace the SVG drawings above, which stay as a fallback
-  // for anything without a picture. flip mirrors the picture so it faces the other way in battle.
+  // Painted art (assets/art). Each hero points at a picture: <pic>.webp is the full-body fighter (560x760,
+  // feet at the bottom), <pic>-face.webp the portrait crop. To give a hero a different picture, change pic here.
+  // flip mirrors the fighter so it faces the other way in battle. The old SVG drawings above are only a fallback.
   // dist/heros-unite.html inlines the files into window.HU_PICS.
-  const PIC = { taunt: {}, warden: {}, anvil: {}, duelist: {}, archer: {}, hexer: {}, healer: {}, drummer: {},
-    guard: {}, spark: {}, rift: { flip: true } };
+  const PIC = {
+    taunt: { pic: 'stone' }, warden: { pic: 'fishman' }, anvil: { pic: 'hammer' }, duelist: { pic: 'tiefling' },
+    archer: { pic: 'crossbow' }, hexer: { pic: 'oldwoman' }, healer: { pic: 'tree' }, drummer: { pic: 'goblin' },
+    mage: { pic: 'mishi' }, guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true },
+  };
   const picSrc = (id, face) => {
-    const k = id + (face ? '-face' : '');
+    const k = (PIC[id] ? PIC[id].pic : id) + (face ? '-face' : '');
     return (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
   };
 

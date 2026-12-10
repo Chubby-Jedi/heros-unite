@@ -234,3 +234,75 @@ test('boss tiers: stats scale, twists apply, data untouched; winning unlocks the
   save = r.save; save.tierUnlocked = 4;
   assert.equal(P.applyResult(save, { heroIds: ['archer'], win: true, key: 'k', time: 30, tier: 4 }).save.tierUnlocked, 4, 'no tier past V');
 });
+
+// ---- Mishi -------------------------------------------------------------------------------
+const MISHI = [
+  { id: 'taunt', row: 'front' }, { id: 'warden', row: 'front' },
+  { id: 'mage', row: 'middle' }, { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' },
+];
+const mishiBattle = seed => {
+  const s = E.createBattle({ lineup: MISHI, palId: 'guard', seed: seed || 5 });
+  s.heroes.forEach(h => { h.cd.green = h.cd.blue = 999; }); // nothing casts unless the test says so
+  return s;
+};
+
+test('Undertow: brief stun, then more magic damage and less physical damage', () => {
+  // Measure through a real fight step: zero all timers except one hero's attack
+  const measure = (under, id) => {
+    const s = mishiBattle(); s.data = clone(); s.data.rules.variance = 0;
+    s.heroes.forEach(h => { h.atkTimer = 99; }); s.boss.atkTimer = 99; s.boss.boltT = 99;
+    const h = s.heroes.find(x => x.id === id); h.atkTimer = 0.01; h.st.crit = 0;
+    if (under) { s.boss.underT = 3; s.boss.underVuln = 0.3; s.boss.underDown = 0.3; }
+    const hp = s.boss.hp; E.step(s, 0.05); return hp - s.boss.hp;
+  };
+  assert.ok(measure(true, 'mage') > measure(false, 'mage') * 1.25, 'magic +30%');
+  assert.ok(measure(true, 'taunt') < measure(false, 'taunt') * 0.75, 'physical -30%');
+  // Riptide's last pulse starts the Undertow and stuns briefly
+  const s = mishiBattle(); const m = s.heroes.find(h => h.id === 'mage');
+  m.cd.green = 0;
+  run(s, 0.1);
+  assert.equal(s.boss.underT, 0, 'not yet: the orb is still travelling');
+  run(s, 1);
+  assert.ok(s.boss.underT > 0 && s.boss.stunT >= 0, 'Undertow after the third burst');
+});
+
+test('Riptide Orb bursts three times over its travel time', () => {
+  const s = mishiBattle(); const m = s.heroes.find(h => h.id === 'mage');
+  s.heroes.forEach(h => { h.atkTimer = 99; });
+  m.cd.green = 0;
+  const pulses = [];
+  for (let i = 0; i < 30; i++) { E.step(s, 0.05); s.events.filter(e => e.type === 'fx' && e.fx === 'pulse').forEach(e => pulses.push(+s.time.toFixed(2))); s.events.length = 0; }
+  assert.equal(pulses.length, 3);
+  assert.ok(pulses[2] - pulses[0] >= 0.75, `spread over time: ${pulses}`);
+});
+
+test('Coral Bulwark blocks claws, feeds Mishi energy, slows the boss, then shatters into Undertow', () => {
+  const s = mishiBattle(); const m = s.heroes.find(h => h.id === 'mage');
+  s.boss.boltT = 99;
+  m.cd.blue = 0; E.step(s, 0.05);
+  const t = s.heroes.find(h => h.coral > 0);
+  assert.ok(t && t.row === 'front', 'shell goes on a front-liner');
+  s.heroes.filter(h => h.row === 'front' && h !== t).forEach(h => { h.alive = false; }); // make the boss hit the shelled hero
+  const hp = t.hp, en = m.energy;
+  let blocks = 0;
+  for (let i = 0; i < 200 && !s.over && blocks < 2; i++) { E.step(s, 0.05); blocks += s.events.filter(e => e.type === 'block').length; s.events.length = 0; }
+  assert.equal(blocks, 2);
+  assert.equal(t.hp, hp, 'blocked hits do no damage');
+  assert.ok(m.energy >= en + 20 * 0.99, 'energy per block');
+  assert.equal(t.coral, 0, 'shell is gone after the second block');
+  assert.ok(s.boss.underT > 0, 'shatter starts the Undertow');
+  assert.ok(s.boss.slowT > 0 && s.boss.slow > 0, 'boss slowed');
+});
+
+test('Abyssal Tide: wards that rise during it are weaker, and it lengthens Undertow', () => {
+  const s = mishiBattle(); const m = s.heroes.find(h => h.id === 'mage');
+  m.energy = 100;
+  assert.equal(E.useUlt(s, m.slot).ok, true);
+  assert.ok(s.boss.tideT > 0);
+  const U = s.data.tuning.undertow;
+  assert.ok(s.boss.underT >= U.secs * 1.5 - 1e-9, 'Undertow lasts 50% longer under the tide');
+  s.time = s.B.ward.times[0] - 0.01; s.boss.tideT = 5;
+  E.step(s, 0.05);
+  assert.ok(s.boss.ward, 'ward is up');
+  assert.equal(s.boss.ward.hp, Math.round(s.B.ward.amount * (1 - s.boss.tideWeaker)));
+});

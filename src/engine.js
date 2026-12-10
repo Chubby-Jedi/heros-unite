@@ -114,6 +114,7 @@
         cd: { green: d.green.cd * (0.35 + rng() * 0.3), blue: d.blue.cd * (0.45 + rng() * 0.3) }, held: { green: 0, blue: 0 },
         shield: 0, shieldT: 0, burnT: 0, burnDps: 0, tauntT: 0, buffT: 0, alive: true,
         armorUpT: 0, armorUp: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, temperUp: 0, hasteT: 0, haste: 0, rallyUp: 0, sureCrits: 0,
+        coral: 0, coralT: 0, coralBy: null,
         sl, pw: {}, bf: {},
       };
     });
@@ -125,6 +126,7 @@
       id: 'boss', name: nameOf(B) + (B.tier > 0 ? ' ' + B.tierName : ''), tier: B.tier, maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
       atkTimer: 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
       shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: B.bolt.first, markDelayed: false,
+      underT: 0, underVuln: 0, underDown: 0, slowT: 0, slow: 0, tideT: 0, tideLonger: 0, tideWeaker: 0,
     };
 
     const stats = {};
@@ -132,7 +134,7 @@
 
     return {
       data, B, seed, rng, pal, palUsed: false, time: 0, heroes, boss, stats,
-      nextWard: 0, nextMark: 0, events: [], timeline: [], over: false, winner: null, endReason: null,
+      nextWard: 0, nextMark: 0, later: [], events: [], timeline: [], over: false, winner: null, endReason: null,
     };
   }
 
@@ -165,6 +167,7 @@
     const def = type === 'phys' ? b.armor * shred * (1 - (o.ignore || 0)) - h.st.apen : b.mdef * shred - h.st.mpen;
     amt *= mitigate(def, SR.defenseK);
     if (b.hexT > 0) amt *= 1 + b.hexVuln;
+    if (b.underT > 0) amt *= type === 'phys' ? 1 - b.underDown : 1 + b.underVuln;
     if (b.staggerT > 0) amt *= 1 + W.staggerVuln;
     amt = round(amt);
     let toBoss = amt;
@@ -192,6 +195,7 @@
     o = o || {};
     const R = s.data.rules;
     const SR = s.data.statRules, type = o.type || 'phys';
+    if (h.coral > 0 && (o.kind === 'hit' || o.kind === 'bolt')) return blockCoral(s, h);
     if (type === 'phys' && !o.noDodge && h.st.dodge > 0 && s.rng() < Math.min(SR.dodgeCap, h.st.dodge / (h.st.dodge + SR.dodgeK))) {
       emit(s, { type: 'dodge', target: h.id });
       return { lost: 0, absorbed: 0, dodged: true };
@@ -231,12 +235,46 @@
   }
 
   function killHero(s, h, cause) {
-    h.alive = false; h.hp = 0; h.energy = 0; h.shield = 0; h.burnT = 0; h.tauntT = 0;
+    h.alive = false; h.hp = 0; h.energy = 0; h.shield = 0; h.burnT = 0; h.tauntT = 0; h.coral = 0;
     emit(s, { type: 'death', target: h.id });
     if (cause !== 'slam') note(s, 'death', `${h.name} went down.`, { hero: h.id, cause });
     if (s.boss.mark && s.boss.mark.target === h.id) s.boss.mark = null;
     if (living(s).length === 0) finish(s, 'boss', 'wipe');
   }
+
+  // ---- Mishi's tide mechanics ------------------------------------------------------------
+  // Control effects (Undertow, stuns, slam delays) last longer while Abyssal Tide floods the field.
+  const ctlMult = s => (s.boss.tideT > 0 ? 1 + s.boss.tideLonger : 1);
+  // Undertow: the boss is stunned briefly, then for a few seconds takes more magic damage and less physical damage.
+  function undertow(s, h, F) {
+    const b = s.boss, U = s.data.tuning.undertow, m = ctlMult(s);
+    b.underT = Math.max(b.underT, U.secs * m);
+    b.underVuln = Math.min(capOf(s, 'underVuln'), U.magicVuln * (F || 1));
+    b.underDown = U.physDown;
+    b.stunT = Math.max(b.stunT, U.stun * m);
+    emit(s, { type: 'fx', fx: 'undertow', source: h.id });
+  }
+  function blockCoral(s, h) {
+    const src = s.heroes.find(x => x.id === h.coralBy), k = src && src.blue;
+    h.coral--;
+    emit(s, { type: 'block', target: h.id, left: h.coral });
+    if (src && k) {
+      gainEnergy(s, src, k.energy * src.bf.blue);
+      s.boss.slowT = k.slowSecs; s.boss.slow = Math.min(capOf(s, 'slow'), k.slow * src.bf.blue);
+    }
+    if (h.coral <= 0) shatterCoral(s, h);
+    return { lost: 0, absorbed: 0, blocked: true };
+  }
+  function shatterCoral(s, h) {
+    const src = s.heroes.find(x => x.id === h.coralBy);
+    h.coral = 0; h.coralT = 0; h.coralBy = null;
+    emit(s, { type: 'fx', fx: 'coral-burst', target: h.id, source: src && src.id });
+    if (!src || !src.alive) return;
+    damageBoss(s, src, src.maxHp * src.blue.burst * src.pw.blue, { kind: 'skill', type: 'magic' });
+    if (!s.over) undertow(s, src, src.bf.blue);
+  }
+  // Things that land a moment after they're cast (Riptide Orb pulses as it travels)
+  function later(s, delay, run) { s.later.push({ at: s.time + delay, run }); }
 
   // ---- Ultimates -----------------------------------------------------------------
   const ULTS = {
@@ -258,6 +296,13 @@
     volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult, { kind: 'big' }); },
     hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = s.data.tuning.hexSecs; s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult); },
     mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, a.maxHp * (h.ult.pct || 0.25) * h.pw.ult); }); },
+    tide(s, h) {
+      const u = h.ult, b = s.boss;
+      b.tideT = u.secs; b.tideLonger = Math.min(capOf(s, 'tideLonger'), u.longer * h.bf.ult); b.tideWeaker = Math.min(capOf(s, 'tideWeaker'), u.weaker * h.bf.ult);
+      if (b.ward) { const cut = round(b.ward.hp * b.tideWeaker); b.ward.hp -= cut; b.ward.max = Math.max(1, b.ward.max); }
+      damageBoss(s, h, atkOf(h) * u.mult * h.pw.ult, { kind: 'big' });
+      if (!s.over) undertow(s, h, h.bf.ult);
+    },
     rally(s, h) {
       living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = 5; a.rallyUp = 0.15 * h.bf.ult; });
     },
@@ -293,9 +338,9 @@
     blink: {
       ready: s => !!s.boss.mark && !s.boss.markDelayed,
       cast(s, h, k, P, F) {
-        const m = s.boss.mark, delay = +(k.delay * F).toFixed(1);
+        const m = s.boss.mark, delay = +(k.delay * F * ctlMult(s)).toFixed(1);
         if (m && !s.boss.markDelayed) { m.left += delay; m.total += delay; s.boss.markDelayed = true; note(s, 'delay', `${h.name} delayed the Crushing Slam by ${delay}s.`, { good: true }); return 'delay'; }
-        s.boss.stunT = Math.max(s.boss.stunT, k.stun * F); return 'stun';
+        s.boss.stunT = Math.max(s.boss.stunT, k.stun * F * ctlMult(s)); return 'stun';
       },
     },
     remedy: {
@@ -311,6 +356,27 @@
         const t = living(s).filter(a => a !== h && a.energy < 100).sort((a, b) => b.energy - a.energy)[0];
         if (t) gainEnergy(s, t, k.energy * F);
         return t && t.id;
+      },
+    },
+    riptide: {
+      cast(s, h, k, P, F) {
+        for (let i = 0; i < k.pulses; i++) {
+          later(s, i * k.gap, () => {
+            if (!h.alive) return;
+            emit(s, { type: 'fx', fx: 'pulse', source: h.id, n: i });
+            damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill' });
+            if (i === k.pulses - 1 && !s.over) undertow(s, h, F);
+          });
+        }
+      },
+    },
+    coral: {
+      cast(s, h, k) {
+        const alive = living(s);
+        const t = alive.find(a => a.tauntT > 0) || alive.filter(a => a.row === alive[0].row).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (t.coral > 0) shatterCoral(s, t);
+        t.coral = k.hits; t.coralT = k.secs; t.coralBy = h.id;
+        return t.id;
       },
     },
     rhythm: { cast(s, h, k, P, F) { living(s).forEach(a => { a.hasteT = k.secs; a.haste = k.up * F; }); } },
@@ -347,7 +413,8 @@
   // ---- Boss mechanics --------------------------------------------------------------
   function startWard(s) {
     const W = s.B.ward;
-    s.boss.ward = { hp: W.amount, max: W.amount, left: W.duration, total: W.duration };
+    const amt = s.boss.tideT > 0 ? round(W.amount * (1 - s.boss.tideWeaker)) : W.amount;
+    s.boss.ward = { hp: amt, max: amt, left: W.duration, total: W.duration };
     emit(s, { type: 'fx', fx: 'ward-up' });
     note(s, 'ward-up', 'Rift Ward went up.');
     if (s.pal.id === 'spark') living(s).forEach(h => { h.energy = Math.min(100, h.energy + 20); });
@@ -364,11 +431,11 @@
   function burstWard(s) {
     const W = s.B.ward, w = s.boss.ward;
     s.boss.ward = null;
-    const held = living(s).filter(h => h.energy >= 100 && ['smash', 'flurry', 'hex', 'volley', 'rally'].includes(h.ult.key)).map(h => h.name);
+    const held = living(s).filter(h => h.energy >= 100 && ['smash', 'flurry', 'hex', 'volley', 'rally', 'tide'].includes(h.ult.key)).map(h => h.name);
     let total = 0;
     emit(s, { type: 'fx', fx: 'ward-burst' });
     for (const h of living(s)) {
-      total += damageHero(s, h, W.blastDmg, { kind: 'blast', type: 'magic' }).lost;
+      total += damageHero(s, h, W.blastDmg * (s.boss.tideT > 0 ? 1 - s.boss.tideWeaker : 1), { kind: 'blast', type: 'magic' }).lost;
       if (h.alive) { h.burnT = W.burnSecs; h.burnDps = W.burnDps; }
     }
     emit(s, { type: 'warn', text: 'Rift Ward exploded!' });
@@ -416,6 +483,9 @@
     if (b.staggerT > 0) b.staggerT -= dt;
     if (b.shredT > 0) b.shredT -= dt;
     if (b.stunT > 0) b.stunT -= dt;
+    if (b.underT > 0) b.underT -= dt;
+    if (b.slowT > 0) b.slowT -= dt;
+    if (b.tideT > 0) b.tideT -= dt;
 
     if (s.nextWard < B.ward.times.length && s.time >= B.ward.times[s.nextWard]) { s.nextWard++; startWard(s); }
     if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s); if (s.over) return; } }
@@ -443,11 +513,11 @@
       });
       for (const t of order.slice(0, B.bolt.targets || 1)) {
         emit(s, { type: 'fx', fx: 'bolt', target: t.id });
-        damageHero(s, t, b.matk * B.bolt.mult * mult, { kind: 'bolt', type: 'magic' });
+        damageHero(s, t, b.matk * B.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic' });
         if (s.over) return;
       }
     }
-    b.atkTimer -= dt;
+    b.atkTimer -= dt * (b.slowT > 0 ? 1 - b.slow : 1);
     if (b.atkTimer > 0) return;
     b.atkTimer += b.aspd;
     const alive = living(s);
@@ -459,13 +529,17 @@
       }
     }
     const weak = 1 - b.weaken; b.weaken = 0;
-    if (target) { emit(s, { type: 'attack', source: 'boss', target: target.id }); damageHero(s, target, b.patk * mult * weak, { type: 'phys' }); }
+    if (target) { emit(s, { type: 'attack', source: 'boss', target: target.id }); damageHero(s, target, b.patk * mult * weak, { type: 'phys', kind: 'hit' }); }
   }
 
   // ---- Main step ---------------------------------------------------------------------
   function step(s, dt) {
     if (s.over) return;
     s.time += dt;
+    if (s.later.length) {
+      const due = s.later.filter(x => x.at <= s.time + 1e-9);
+      if (due.length) { s.later = s.later.filter(x => x.at > s.time + 1e-9); for (const x of due) { x.run(); if (s.over) return; } }
+    }
     bossStep(s, dt);
     if (s.over) return;
     for (const h of s.heroes) {
@@ -482,6 +556,7 @@
       if (h.mdefUpT > 0) h.mdefUpT -= dt;
       if (h.temperT > 0) h.temperT -= dt;
       if (h.hasteT > 0) h.hasteT -= dt;
+      if (h.coral > 0) { h.coralT -= dt; if (h.coralT <= 0) { shatterCoral(s, h); if (s.over) return; } }
       skillStep(s, h, dt);
       if (s.over) return;
       if (!h.alive) continue;
@@ -535,6 +610,9 @@
           if (slamWouldKill || alive.some(x => x.hp / x.maxHp < 0.4) || avg < 0.6 || alive.filter(x => x.burnT > 0).length >= 3) fire(h);
           break;
         }
+        case 'tide': // an uptime effect: weaker wards and bolts, longer control. Keep it rolling.
+          fire(h);
+          break;
         default: { // smash, flurry, volley, hex, rally: save for the ward unless there's time to recharge first
           const recharge = 100 / (s.data.rules.energyPerAttack * (1 + s.pal.energyBonus) / h.aspd);
           if (b.ward || b.staggerT > 0 || wardSoon > recharge * s.data.rules.autoHold + 0.5) fire(h);

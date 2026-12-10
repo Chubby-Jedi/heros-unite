@@ -62,6 +62,12 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 | 6 | Guston | Disruptor / Hexer | Int · magic | Back | Stare · Unblinking · Blink of Doubt · **Evil Eye** |
 | 7 | Kissamee | Healer / Cleanser | Int · magic | Back | Lily Pad Toss · Ribbit Remedy · Cleansing Rain · **Pond Blessing** |
 | 8 | Goober | Support / Energizer | Int · magic | Middle, Back | Bonk · Drumroll · Battle Rhythm · **War Beat** |
+| 9 | Mishi | Mage / Tidecaller | Int · magic | Middle, Back | Trident Flick · Riptide Orb · Coral Bulwark · **Abyssal Tide** |
+
+**Mishi's kit** is built around the **Undertow**: the boss is stunned for a moment, then for 3s takes +30% magic damage and -30% physical damage. That makes her great with magic teams and awkward with physical ones.
+- **Riptide Orb** (green): a whirlpool that bursts three times as it rolls at the boss. The last burst starts the Undertow.
+- **Coral Bulwark** (blue): a shell on the front-liner taking hits. It blocks the next 2 Claws outright, and each block gives Mishi energy and slows the boss. Then it shatters for damage based on her Health and starts the Undertow.
+- **Abyssal Tide** (ult): a big hit plus the Undertow, then 6s where control effects last 50% longer, and the Rift Ward, its explosion and Rift Bolts are 15% weaker. Auto fires it as soon as it's ready, because it's an uptime effect.
 
 What each ability does (with live numbers) is on the picker: hover or tap an ability. Full text lives in `src/data.js`.
 
@@ -114,7 +120,7 @@ That runs the rule tests (Node's built-in runner, nothing to install). They cove
 node tools/sim.js 24
 ```
 
-The sim plays every legal lineup (334, counting pals) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, `SKILL=25` sets every ability's skill level, `TIER=3` fights Krylex III, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
+The sim plays every legal lineup (808 with Mishi, counting pals; `SKIP=mage` leaves heroes out) under three policies: **smart** (the auto-ult logic), **basic** (fire every ult the instant it's ready) and **never**. Optional: a second argument sets hero level, `SKILL=25` sets every ability's skill level, `TIER=3` fights Krylex III, and `OVR="boss.patk=250,boss.ward.amount=4000"` tries values without editing the file.
 
 Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 
@@ -128,6 +134,8 @@ Results with stats + 4 abilities, averaged over all 334 lineups (24 seeds each):
 Each tier was calibrated so smart Auto wins about 55% at the checkpoint in the tier table (sim: II 55%, III 55%, IV 54%, V 55%; mashing ults 39-48%). Showing up a tier early mostly loses: Tier II at level 1 is about 10%.
 
 Hero pick strength at level 1 (avg smart win of lineups including them): Kissamee 66%, Zora 66%, Paladin Jay 60%, Goober 55%, Guston 52%, Andy 50%, Bowflex 50%, Knight Reaver 49%.
+
+With Mishi in the pool (808 lineups, 4 seeds): Tier I smart 61% / mash 50%, Tier IV (L8, skills 50) 64% / 55%, Tier V (L10, skills 100) 60% / 52%. Teams including Mishi: 64%, 71%, 64%, so she sits mid-pack. The old heroes' numbers are unchanged (`SKIP=mage` gives the same results as before). The Undertow pushes magic heroes up and physical heroes down.
 
 Never using ults wins 0% at level 1.
 
@@ -148,15 +156,18 @@ portraits.html      naming sheet with every portrait
 src/data.js         all tunable numbers and text
 src/engine.js       combat rules: no DOM, runs in browser and Node
 src/progression.js  XP, levels, records, save/load
-assets/art/         painted character art: <id>.webp (cut out, 420px wide) and <id>-face.webp (192px portrait crop)
+assets/art/         painted art: <pic>.webp full-body fighters (560x760) and <pic>-face.webp portraits (192px)
 src/sprites.js      picks the painted art when it exists; the old SVG drawings stay as a fallback
 src/ui.js           squad select, battle board, result screen
 src/style.css       styles
 tests/              rule tests
 tools/sim.js        balance simulator
 tools/bundle.js     builds the single-file dist/heros-unite.html
+tools/cutout.py     cuts a new render off its background into assets/art
 ```
 
-**Swapping art:** drop a new `assets/art/<id>.webp` (transparent background, character facing right) and a square `<id>-face.webp`, then reload. Ids: taunt, warden, anvil, duelist, archer, hexer, healer, drummer, guard, spark, rift. The boss picture is mirrored in battle (`PIC.rift.flip` in `src/sprites.js`). Painted art has no separate weapon layer, so attacks animate the whole figure (lean, wind up, strike) instead of swinging an arm.
+**Art:** each hero points at a picture in `PIC` in `src/sprites.js`. `assets/art/<pic>.webp` is the full-body fighter (560x760, feet at the bottom, facing right) and `<pic>-face.webp` is the square portrait. To give a hero a different picture, change its `pic`. New renders on a flat light background can be cut out with `python3 tools/cutout.py <image> <pic>` (needs Pillow and numpy). The boss is mirrored in battle (`flip`).
+
+**Movement:** heroes walk in, melee heroes march up to the boss and fight from there, and ranged heroes step into their shots. Ults each have their own move: leaps, charges, jumps and casts. The boss lunges at whoever it claws and leaps onto the hero it slams. Hits knock heroes back, and the winners celebrate. Limbs don't move, because each picture is one flat image. Real arm and weapon swings need the weapon on its own layer, or pose frames (idle, wind-up, strike).
 
 Saves live in your browser's local storage: levels, last lineup and per-lineup records. "Reset progress" on the squad screen wipes them.

@@ -95,8 +95,9 @@
   const TIERS = [['gray', 'Basic'], ['green', 'Uncommon'], ['blue', 'Rare'], ['ult', 'Ultimate']];
   const GLYPH = { taunt: '⚔', warden: '⬡', anvil: '⚒', duelist: '➶', archer: '➹', hexer: '◉', healer: '❦', drummer: '♫',
     ironhide: '⛨', skullbash: '☠', hexward: '⬢', sanctuary: '✧', ringing: '✹', temper: '♨', feint: '↯', lunge: '➤',
-    split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬' };
-  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯' };
+    split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬',
+    mage: '♆', riptide: '🌀', coral: '🐚' };
+  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯', tide: '🌊' };
   const STATNAME = { phys: 'Physical attack', magic: 'Magic attack' };
   function abilityNumber(d, tier, st, sl) {
     const K = D.skills, pw = 1 + K.powerPerLevel * (sl - 1), bf = 1 + K.buffPerLevel * (sl - 1);
@@ -108,8 +109,10 @@
     if (tier === 'gray') return `Damage: <b>${fmt(atk * (k.mult || 1))}</b> (depends on ${STATNAME[d.dmg]})`;
     if (k.key === 'remedy' || k.key === 'rain') return `Heal: <b>${fmt(st.matk * k.mult * pw)}</b> (depends on Magic attack)`;
     if (k.key === 'hexward') return `Shield: <b>${fmt(st.hp * k.pct * pw)}</b> (depends on Health)`;
+    if (k.key === 'coral') return `Shatter damage: <b>${fmt(st.hp * k.burst * pw)}</b> (depends on Health)`;
+    if (k.key === 'riptide') return `Damage per burst: <b>${fmt(atk * k.mult)}</b> x${k.pulses} (depends on Magic attack)`;
     if (tier === 'ult') {
-      const U = { smash: 4, flurry: 1.6, volley: 0.9, hex: 1.5 }[k.key];
+      const U = { smash: 4, flurry: 1.6, volley: 0.9, hex: 1.5, tide: k.mult }[k.key];
       if (U) return `Damage: <b>${fmt(atk * U)}</b>${k.key === 'flurry' ? ' x3' : k.key === 'volley' ? ' x5' : ''} (depends on ${STATNAME[d.dmg]})`;
       if (k.key === 'barrier') return `Shield: <b>${fmt(st.hp * 0.3 * pw)}</b> each (depends on Health)`;
       if (k.key === 'mend') return `Heal: <b>${Math.round(100 * k.pct * pw)}%</b> of each ally's max HP`;
@@ -244,7 +247,7 @@
   const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ROW_X = { front: 50, middle: 35, back: 20 };
   const MELEE = { taunt: 1, warden: 1, anvil: 1, duelist: 1 };
-  const SHOT = { archer: 'arrow', hexer: 'orb', healer: 'leaf', drummer: 'note' };
+  const SHOT = { archer: 'arrow', hexer: 'orb', healer: 'leaf', drummer: 'note', mage: 'tide' };
   const SHOTS = {
     arrow: '<svg viewBox="0 0 40 40"><path d="M2 20 L34 20" stroke="#e9d8b4" stroke-width="3"/><path d="M40 20 L30 14 L30 26Z" fill="#cfd8cf"/><path d="M2 20 l-2 -5 M2 20 l-2 5" stroke="#8fe07a" stroke-width="3"/></svg>',
     orb: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#9b5de5" opacity=".35"/><circle cx="20" cy="20" r="9" fill="#c9a8ff"/><circle cx="17" cy="17" r="3" fill="#fff"/></svg>',
@@ -254,6 +257,9 @@
     pierce: '<svg viewBox="0 0 40 40"><path d="M0 20 L30 20" stroke="#a6ff7a" stroke-width="6" opacity=".5"/><path d="M2 20 L32 20" stroke="#fff" stroke-width="3"/><path d="M40 20 L28 13 L28 27Z" fill="#dcffc4"/></svg>',
     bolt: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" fill="#ff4f9a" opacity=".4"/><path d="M24 4 L14 20 L22 20 L16 36 L28 16 L20 16Z" fill="#ffd6e8"/></svg>',
     shard: '<svg viewBox="0 0 40 40"><path d="M20 2 L30 20 L20 38 L12 18Z" fill="#bfe6ff" opacity=".9"/></svg>',
+    tide: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="14" fill="#ff4fc8" opacity=".35"/><circle cx="20" cy="20" r="8" fill="#ffb3ec"/><path d="M12 20 Q20 10 28 20" stroke="#fff" stroke-width="2" fill="none"/></svg>',
+    whirl: '<svg viewBox="0 0 40 40" class="spin"><circle cx="20" cy="20" r="18" fill="#ff4fc8" opacity=".25"/><path d="M20 20 m0 -3 a3 3 0 1 1 -3 3 a7 7 0 0 1 7 -7 a11 11 0 1 1 -11 11 a15 15 0 0 1 15 -15" stroke="#ffc4f0" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+    coral: '<svg viewBox="0 0 40 40"><path d="M20 4 L26 18 L20 36 L14 18Z" fill="#ff8fb8"/><path d="M20 4 L23 18 L20 30Z" fill="#ffd6e6"/></svg>',
   };
   const WARD_CRACKS = '<svg viewBox="0 0 100 100" class="cracks"><path d="M50 8 L44 30 L56 42 L46 60 M56 42 L74 48 L82 66 M44 30 L24 36 L16 54 M46 60 L40 80 M74 48 L88 38" stroke="#fff" stroke-width="2" fill="none"/></svg>';
   const RETICLE = '<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke="#ff4f9a" stroke-width="3" stroke-dasharray="8 5"/><circle cx="25" cy="25" r="4" fill="#ff4f9a"/><path d="M25 0v10M25 40v10M0 25h10M40 25h10" stroke="#ff4f9a" stroke-width="3"/></svg>';
@@ -278,6 +284,7 @@
       });
       anim(refs.bossBody, [{ transform: 'translateY(-130%)', opacity: 0 }, { transform: 'translateY(-130%)', opacity: 1, offset: 0.55 }, { transform: 'translateY(4%) scaleY(.9)', offset: 0.85 }, { transform: 'translateY(0)' }], 1250, { easing: 'ease-in' });
       setTimeout(() => { if (refs) shake(10); }, dur(1060));
+      setTimeout(() => { if (refs && running) engage(); }, dur(1250));
     }
     render();
   }
@@ -305,7 +312,7 @@
         <div class="mark">${RETICLE}<span class="mt"></span></div>
         <div class="uhp"><i class="f"></i><i class="sh"></i></div><div class="uen"><i></i></div>
         <div class="body"><div class="idle" style="animation-delay:-${(h.slot * 0.47).toFixed(2)}s">
-          <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span>
+          <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span><span class="aura coral"></span>
         </div></div></div>`;
     }).join('');
     const boss = `<div class="unit boss" id="uBoss" style="left:80%;bottom:3%">
@@ -422,7 +429,7 @@
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
     const el = bodyOf(id); if (!el) return;
-    anim(el, [{ filter: 'brightness(2.2)', transform: 'translateX(-3%)' }, { filter: 'brightness(1)', transform: 'translateX(0)' }], 220);
+    anim(el, [{ filter: 'brightness(2.2)', transform: 'translateX(-7%) rotate(-3deg)' }, { filter: 'brightness(1)', transform: 'translateX(0)' }], 260);
   }
   function shake(power) { if (!REDUCE) anim(refs.arena, [{ transform: 'translate(0,0)' }, { transform: `translate(${power}px,${-power / 2}px)` }, { transform: `translate(${-power}px,${power / 2}px)` }, { transform: 'translate(0,0)' }], 260); }
   function slash(x, y, w, color, delay) {
@@ -438,12 +445,66 @@
     f.textContent = text; setTimeout(() => f.remove(), 950);
   }
 
+  // ---- Movement: heroes walk, charge, leap and recoil instead of standing still -------------------
+  // Melee heroes close in on the boss after the walk-in and fight from there; ranged heroes hold their row.
+  function gait(el, ms) {
+    anim(el, Array.from({ length: 9 }, (_, k) => ({ transform: k % 2 ? 'translateY(-5%) rotate(3deg)' : 'translateY(0) rotate(-2deg)' })), ms);
+  }
+  function engage() {
+    if (REDUCE) return;
+    let i = 0;
+    B.heroes.forEach((h, slot) => {
+      if (!MELEE[h.id] || !h.alive) return;
+      const r = refs.heroes[slot], x = 61 - 4.5 * i++;
+      if (x <= parseFloat(r.u.style.left)) return;
+      r.u.style.transition = `left ${dur(750)}ms ease-in-out`;
+      r.u.style.left = x + '%';
+      gait(r.body.querySelector('.idle'), 750);
+    });
+  }
+  // Pixel gap from one unit to another (for charges and leaps)
+  function gapTo(fromId, toId, frac) {
+    const f = centerOf(fromId), t = centerOf(toId);
+    return f && t ? (t.x - f.x) * frac : 0;
+  }
+  function move(id, frames, ms, opt) { return anim(bodyOf(id), frames, ms, Object.assign({ easing: 'ease-in-out' }, opt || {})); }
+  // Ults: every hero has their own big move
+  const ULTMOVE = {
+    taunt: id => move(id, [{ transform: 'none' }, { transform: 'translateY(-30%) scale(1.08)', offset: 0.4 }, { transform: 'translateY(4%) scale(1.12,.9)', offset: 0.6 }, { transform: 'none' }], 520),
+    barrier: id => move(id, [{ transform: 'none' }, { transform: 'translateX(12%) scale(1.1)', offset: 0.35 }, { transform: 'translateX(12%) scale(1.1)', offset: 0.7 }, { transform: 'none' }], 620),
+    smash: id => { const g = gapTo(id, 'boss', 0.55); return move(id, [{ transform: 'none' }, { transform: `translate(${g * 0.6}px,-70%) rotate(-12deg)`, offset: 0.45 }, { transform: `translate(${g}px,0) rotate(10deg) scale(1.08,.92)`, offset: 0.65 }, { transform: `translate(${g}px,0)`, offset: 0.8 }, { transform: 'none' }], 760); },
+    flurry: id => { const g = gapTo(id, 'boss', 0.6); return move(id, [{ transform: 'none' }, { transform: `translateX(${g}px)`, offset: 0.2 }, { transform: `translateX(${g * 0.8}px) rotate(-8deg)`, offset: 0.4 }, { transform: `translateX(${g * 1.1}px) rotate(8deg)`, offset: 0.6 }, { transform: `translateX(${g}px)`, offset: 0.75 }, { transform: 'none' }], 760); },
+    volley: id => move(id, [{ transform: 'none' }, { transform: 'translate(-18%,-35%) rotate(-6deg)', offset: 0.35 }, { transform: 'translate(-18%,-35%) rotate(-6deg)', offset: 0.75 }, { transform: 'none' }], 700),
+    cast: id => move(id, [{ transform: 'none', filter: 'none' }, { transform: 'translateY(-22%) scale(1.06)', filter: 'brightness(1.4)', offset: 0.4 }, { transform: 'translateY(-22%) scale(1.06)', filter: 'brightness(1.4)', offset: 0.7 }, { transform: 'none', filter: 'none' }], 700),
+    rally: id => move(id, [{ transform: 'none' }, { transform: 'translateY(-15%)', offset: 0.2 }, { transform: 'none', offset: 0.4 }, { transform: 'translateY(-15%)', offset: 0.6 }, { transform: 'none' }], 640),
+  };
+  ULTMOVE.hex = ULTMOVE.mend = ULTMOVE.tide = ULTMOVE.cast;
+  // The boss moves too: it lunges at whoever it claws and leaps onto a marked hero
+  function bossClaw(targetId) {
+    const g = gapTo('boss', targetId, 0.35);
+    move('boss', [{ transform: 'none' }, { transform: 'translateX(4%) rotate(3deg)', offset: 0.3 }, { transform: `translateX(${g}px) rotate(-4deg)`, offset: 0.6 }, { transform: 'none' }], 560);
+  }
+  function bossLeap(targetId) {
+    const g = gapTo('boss', targetId, 0.75);
+    move('boss', [{ transform: 'none' }, { transform: `translate(${g * 0.5}px,-45%)`, offset: 0.35 }, { transform: `translate(${g}px,0) scale(1.06,.94)`, offset: 0.5 }, { transform: `translate(${g}px,0)`, offset: 0.7 }, { transform: 'none' }], 900);
+  }
+  function celebrate(win) {
+    if (REDUCE || !refs) return;
+    if (win) {
+      B.heroes.forEach((h, i) => { if (h.alive) move(h.id, [{ transform: 'none' }, { transform: 'translateY(-22%)', offset: 0.25 }, { transform: 'none', offset: 0.5 }, { transform: 'translateY(-22%)', offset: 0.75 }, { transform: 'none' }], 800, { delay: i * 80 }); });
+      anim(refs.bossBody, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(10%) rotate(8deg) scale(.95)', opacity: 0.2 }], 900, { fill: 'forwards' });
+    } else {
+      move('boss', [{ transform: 'none' }, { transform: 'translateY(-12%) scale(1.06)', offset: 0.4 }, { transform: 'none' }], 600);
+    }
+  }
+
   // Green and blue skills: each one has its own motion and effect
   const TIERCOL = { green: '#62e23a', blue: '#5ab0ff' };
   function skillFx(ev) {
     const h = B.heroes.find(x => x.id === ev.source); if (!h) return;
     const me = centerOf(h.id), bc = centerOf('boss', 0.5), tc = ev.target && ev.target !== 'delay' && ev.target !== 'stun' ? centerOf(ev.target) : null;
     const col = TIERCOL[ev.tier];
+    if (ev.key === 'riptide') ev.gapTotal = h.green.gap * (h.green.pulses - 1) / Math.max(1, speed);
     floater(h.id, ev.name, 'skn ' + ev.tier);
     const hit = swingArm(h.id, ev.tier === 'blue');
     const later = fn => setTimeout(() => { if (refs) fn(); }, hit || 0);
@@ -464,6 +525,13 @@
       case 'remedy': if (tc) { burst(tc.x, tc.y, '#5fd38a', tc.w * 1.2, 520); shoot('leaf', h.id, ev.target); } break;
       case 'rain': living.forEach(x => { const c = centerOf(x.id); if (c) { burst(c.x, c.y - c.w * 0.4, '#8fd3ff', c.w, 600); for (let i = 0; i < 3; i++) { const d = spawn('💧', 'fl heal', c.x + (i - 1) * 14, c.y - c.w * 0.5); d.style.fontSize = '14px'; setTimeout(() => d.remove(), 950); } } }); break;
       case 'drumroll': if (ev.target) shoot('note', h.id, ev.target, hit * Math.max(1, speed)); break;
+      case 'riptide': if (bc && me) {
+          const p = spawn(SHOTS.whirl, 'p whirl', me.x, me.y); p.style.width = p.style.height = me.w * 0.5 + 'px';
+          const ms = 1000 * ev.gapTotal || 900, dx = bc.x - bc.w * 0.2 - me.x, dy = bc.y - me.y;
+          const a = anim(p, [{ transform: 'translate(-50%,-50%) scale(.4)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.3)` }], ms, { easing: 'linear' });
+          a ? a.onfinish = () => p.remove() : p.remove();
+        } break;
+      case 'coral': if (tc) { ring(tc.x, tc.y, '#ff8fb8', tc.w * 1.2, 520); burst(tc.x, tc.y + tc.w * 0.3, '#ffb3d1', tc.w, 500); shoot('coral', h.id, ev.target); } break;
       case 'rhythm': if (me) for (let i = 0; i < 3; i++) setTimeout(() => { if (refs) ring(me.x, me.y, '#ffc845', me.w * (1.2 + i * 0.7), 600); }, dur(i * 150)); living.forEach(x => anim(bodyOf(x.id), [{ transform: 'translateY(0)' }, { transform: 'translateY(-6%)' }, { transform: 'translateY(0)' }], 300)); break;
     }
     if (me) ring(me.x, me.y, col, me.w * 0.9, 380);
@@ -472,7 +540,7 @@
   function ultFx(h) {
     swingArm(h.id, true);
     const me = centerOf(h.id), bc = centerOf('boss', 0.5);
-    anim(bodyOf(h.id), [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-18%) scale(1.08)' }, { transform: 'translateY(0) scale(1)' }], 380);
+    (ULTMOVE[h.ult.key] || ULTMOVE.cast)(h.id);
     if (me) ring(me.x, me.y, '#ffc845', me.w * 1.3, 520);
     const living = B.heroes.filter(x => x.alive);
     switch (h.ult.key) {
@@ -488,6 +556,12 @@
       case 'volley': for (let i = 0; i < 5; i++) shoot('arrow', h.id, 'boss', i * 70); break;
       case 'hex': shoot('orb', h.id, 'boss', 0, t => { burst(t.x, t.y, '#9b5de5', t.w * 1.1, 600); ring(t.x, t.y, '#c9a8ff', t.w * 0.9, 600); }); break;
       case 'mend': living.forEach(x => { const c = centerOf(x.id); if (c) { burst(c.x, c.y, '#5fd38a', c.w * 1.3, 600); for (let i = 0; i < 3; i++) { const s = spawn('✦', 'fl heal', c.x + (i - 1) * 16, c.y); s.style.fontSize = '18px'; setTimeout(() => s.remove(), 950); } } }); break;
+      case 'tide': {
+        const A = refs.arena, wv = spawn('', 'wave', 0, 0); wv.style.height = A.clientHeight + 'px';
+        const a = anim(wv, [{ transform: 'translateX(-60%)', opacity: 0.9 }, { transform: `translateX(${A.clientWidth}px)`, opacity: 0.6 }], 900, { easing: 'ease-in' });
+        a ? a.onfinish = () => wv.remove() : wv.remove();
+        if (bc) setTimeout(() => { if (refs) { burst(bc.x, bc.y, '#ff4fc8', bc.w * 1.2, 600); shake(8); } }, dur(600));
+      } break;
       case 'rally': if (me) { for (let i = 0; i < 3; i++) setTimeout(() => ring(me.x, me.y, '#ffc845', me.w * (1.6 + i * 0.6), 700), dur(i * 140)); } break;
     }
   }
@@ -498,14 +572,15 @@
         case 'attack':
           if (ev.source === 'boss') {
             const hit = swingArm('boss');
-            lunge('boss', -6, 520);
+            bossClaw(ev.target);
             const t = centerOf(ev.target); if (t) setTimeout(() => { if (refs) slash(t.x, t.y, t.w * 0.9, '#ff4f9a'); }, hit || dur(140));
           } else if (MELEE[ev.source]) {
             const hit = swingArm(ev.source);
-            lunge(ev.source, 18, 420);
+            lunge(ev.source, 32, 420);
             const bc = centerOf('boss'); if (bc) setTimeout(() => { if (refs) slash(bc.x - bc.w * 0.15, bc.y + 10, bc.w * 0.35, '#fff3c4'); }, hit || dur(150));
           } else {
             const hit = swingArm(ev.source);
+            move(ev.source, [{ transform: 'none' }, { transform: 'translateX(5%)', offset: 0.4 }, { transform: 'translateX(-4%)', offset: 0.6 }, { transform: 'none' }], 420);
             shoot(SHOT[ev.source] || 'orb', ev.source, 'boss', hit * Math.max(1, speed));
           }
           break;
@@ -517,6 +592,7 @@
           break;
         case 'heal': floater(ev.target, '+' + fmt(ev.amount), 'heal'); break;
         case 'skill': skillFx(ev); break;
+        case 'block': { floater(ev.target, 'Blocked!', 'abs'); const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#ff8fb8', c.w * 0.9, 380); break; }
         case 'dodge': { floater(ev.target, 'Dodge!', 'abs'); const el = bodyOf(ev.target); anim(el, [{ transform: 'translateX(0)' }, { transform: 'translateX(-14%) translateY(-4%)' }, { transform: 'translateX(0)' }], 300); break; }
         case 'ult': { const h = B.heroes.find(x => x.id === ev.source); floater(h.id, h.ult.name, 'ultn'); ultFx(h); break; }
         case 'death': { const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#ffffff', c.w, 500); break; }
@@ -524,7 +600,14 @@
         case 'fx': {
           const bc = centerOf('boss');
           if (ev.fx === 'ward-up' && bc) ring(bc.x, bc.y, '#8fd3ff', bc.w * 1.1, 700);
-          else if (ev.fx === 'bolt') { if (bc) burst(bc.x, bc.y - bc.w * 0.15, '#ff4f9a', bc.w * 0.4, 300); shoot('bolt', 'boss', ev.target, 0, t => burst(t.x, t.y, '#ff4f9a', t.w, 420)); }
+          else if (ev.fx === 'pulse') {
+            const me = centerOf(ev.source); const h = B.heroes.find(x => x.id === ev.source);
+            if (me && bc && h) { const f = ev.n / Math.max(1, h.green.pulses - 1), x = me.x + (bc.x - bc.w * 0.2 - me.x) * f, y = me.y + (bc.y - me.y) * f; burst(x, y, '#ff4fc8', bc.w * 0.35, 380); ring(x, y, '#ffc4f0', bc.w * 0.3, 380); }
+          } else if (ev.fx === 'undertow' && bc) { ring(bc.x, bc.y + bc.w * 0.3, '#ff4fc8', bc.w * 1.2, 700); ring(bc.x, bc.y + bc.w * 0.3, '#ffc4f0', bc.w * 0.8, 600); floater('boss', 'Undertow!', 'skn blue'); }
+          else if (ev.fx === 'coral-burst') {
+            const t = centerOf(ev.target);
+            if (t) { burst(t.x, t.y, '#ff8fb8', t.w * 1.3, 500); for (let i = 0; i < 5; i++) setTimeout(() => { if (refs) shoot('coral', ev.target, 'boss'); }, dur(i * 60)); }
+          } else if (ev.fx === 'bolt') { if (bc) burst(bc.x, bc.y - bc.w * 0.15, '#ff4f9a', bc.w * 0.4, 300); shoot('bolt', 'boss', ev.target, 0, t => burst(t.x, t.y, '#ff4f9a', t.w, 420)); }
           else if (ev.fx === 'ward-break' && bc) {
             for (let i = 0; i < 8; i++) {
               const sd = spawn(SHOTS.shard, 'p', bc.x, bc.y); const ang = i * 45, dx = Math.cos(ang * Math.PI / 180) * bc.w * 0.7, dy = Math.sin(ang * Math.PI / 180) * bc.w * 0.7;
@@ -541,8 +624,12 @@
             shake(14);
           } else if (ev.fx === 'slam') {
             const t = centerOf(ev.target);
-            lunge('boss', -45, 420);
-            if (t) setTimeout(() => { burst(t.x, t.y + t.w * 0.2, '#ff4f9a', t.w * 1.8, 560); ring(t.x, t.y + t.w * 0.3, '#ff4f9a', t.w * 2, 600); shake(16); }, dur(200));
+            bossLeap(ev.target);
+            if (t) setTimeout(() => {
+              if (!refs) return;
+              move(ev.target, [{ transform: 'none' }, { transform: 'translate(-18%,4%) scale(1.06,.9)', offset: 0.3 }, { transform: 'none' }], 500);
+              burst(t.x, t.y + t.w * 0.2, '#ff4f9a', t.w * 1.8, 560); ring(t.x, t.y + t.w * 0.3, '#ff4f9a', t.w * 2, 600); shake(16);
+            }, dur(430));
           } else if (ev.fx === 'enrage' && bc) { ring(bc.x, bc.y, '#ff2d55', bc.w * 1.4, 900); shake(6); }
           break;
         }
@@ -561,11 +648,15 @@
     $('bWard').hidden = !b.ward;
     if (b.ward) { bar($('bWardI'), b.ward.hp / b.ward.max); $('bWardT').textContent = `Rift Ward ${fmt(b.ward.hp)} · ${Math.max(0, b.ward.left).toFixed(1)}s left`; }
     const bu = refs.boss.classList;
+    bu.toggle('under', b.underT > 0); refs.arena.classList.toggle('tide', b.tideT > 0);
     bu.toggle('warded', !!b.ward); bu.toggle('staggered', b.staggerT > 0); bu.toggle('hexed', b.hexT > 0); bu.toggle('enraged', b.enraged);
     if (b.ward && refs.cracks) refs.cracks.style.opacity = (1 - b.ward.hp / b.ward.max).toFixed(2);
     const chips = [];
     if (b.staggerT > 0) chips.push(`<span class="st good">Staggered +${Math.round(100 * BD.ward.staggerVuln)}% dmg ${b.staggerT.toFixed(1)}s</span>`);
     if (b.hexT > 0) chips.push(`<span class="st good">Hexed +${Math.round(100 * D.tuning.hexVuln)}% ${b.hexT.toFixed(1)}s</span>`);
+    if (b.underT > 0) chips.push(`<span class="st good">Undertow ${b.underT.toFixed(1)}s</span>`);
+    if (b.slowT > 0) chips.push(`<span class="st good">Slowed</span>`);
+    if (b.tideT > 0) chips.push(`<span class="st good">Abyssal Tide ${b.tideT.toFixed(1)}s</span>`);
     if (b.enraged) chips.push('<span class="st bad">Enraged</span>');
     $('bChips').innerHTML = chips.join('');
     const nextWard = BD.ward.times[B.nextWard], nextMark = BD.mark.times[B.nextMark];
@@ -601,13 +692,14 @@
       c.classList.toggle('marked', isMarked); u.classList.toggle('marked', isMarked);
       if (isMarked) r.mt.textContent = `MARKED ${Math.max(0, b.mark.left).toFixed(1)}s`;
       u.classList.toggle('show-bubble', h.shield > 0); u.classList.toggle('show-taunt', h.tauntT > 0);
-      u.classList.toggle('show-burn', h.burnT > 0); u.classList.toggle('show-buff', h.buffT > 0);
+      u.classList.toggle('show-burn', h.burnT > 0); u.classList.toggle('show-buff', h.buffT > 0); u.classList.toggle('show-coral', h.coral > 0);
       r.rdy.textContent = !h.alive ? 'Down' : ready ? 'READY' : `${Math.floor(h.energy)}/100`;
       const st = [];
       if (isMarked) st.push(`<span class="st bad">◎ Marked</span>`);
       if (h.tauntT > 0) st.push('<span class="st info">Taunting</span>');
       if (h.shield > 0) st.push(`<span class="st info">Shield ${fmt(h.shield)}</span>`);
       if (h.burnT > 0) st.push('<span class="st bad">Burn</span>');
+      if (h.coral > 0) st.push(`<span class="st info">Coral ×${h.coral}</span>`);
       r.chips.innerHTML = st.join('');
     });
   }
@@ -622,7 +714,7 @@
         acc -= STEP;
       }
       drain(); render();
-      if (B.over) { running = false; setTimeout(endBattle, 900); }
+      if (B.over) { running = false; celebrate(B.winner === 'heroes'); setTimeout(endBattle, 1100); }
     }
     requestAnimationFrame(frame);
   }
