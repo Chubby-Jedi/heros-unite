@@ -433,7 +433,7 @@
     if (!u || !rig || REDUCE) return 0;
     const pic = u.querySelector('.pic');
     const def = S.PIC[id === 'boss' ? 'rift' : id];
-    if (pic && def && def.poses) return posePlay(pic, def, big);
+    if (pic && def && def.poses) return posePlay(pic, def, big, id);
     if (pic && def && def.parts) {
       // Rigged art: the weapon / shield / spell hand moves on its own layer (perspective gives the swing depth),
       // and the body leans into it a little.
@@ -468,21 +468,80 @@
   // exactly what it was: frames before the action pose share it, the action pose starts on the hit, and the
   // rest share the recovery, each in proportion to the pack's suggested hold.
   const POSE_MS = 560, POSE_BIG = 760, POSE_HIT = 0.42, POSE_END = 0.86;
-  function showFrame(el, from, to, ms) {
-    if (!el || to <= from) return;
-    const e = 0.0005;
-    anim(el, [{ opacity: 0 }, { opacity: 0, offset: Math.max(0, from - e) }, { opacity: 1, offset: from }, { opacity: 1, offset: Math.max(from, to - e) }, { opacity: 0, offset: to }, { opacity: 0 }], ms, { easing: 'linear' });
+  // Animation lab (A/B while piloting): motion 'new' adds the per-hero body motion below; 'old' is the plain
+  // frame swap. blend cross-fades similar frames for BLEND_MS. Saved in localStorage.
+  const LAB_KEY = 'hu.animlab', BLEND_MS = 24;
+  const LAB = Object.assign({ motion: 'new', blend: false }, (() => { try { return JSON.parse(localStorage.getItem(LAB_KEY)) || {}; } catch (e) { return {}; } })());
+  // Body motion for pilot heroes, on the render clock, on the .pic layer only (the unit's combat position never
+  // moves). Pivot is the feet; rest is 'none' so the feet are anchored at rest. Keys are attack phases:
+  // wind = middle of the wind-up frame, rel = release starts, hit = action pose (the combat hit), stop = end of the
+  // visual hit-stop, follow = middle of follow-through, settle = settle starts, end = back on the idle frame.
+  // hitStop freezes the visuals (frames and motion) for that many ms after the hit; combat timing is untouched.
+  const MOTION = {
+    mage: { hitStop: 0, k: [ // restrained cast: small lean back, a step of weight forward, glide home
+      ['wind', 'translateX(-1.2%) rotate(-0.8deg)', 'ease-in-out'],
+      ['rel', 'translateX(0.4%) rotate(0deg)', 'ease-out'],
+      ['hit', 'translateX(2.2%) rotate(0.8deg)', 'ease-out'],
+      ['follow', 'translateX(1.8%) rotate(0.5deg)', 'ease-in-out'],
+      ['end', 'translateX(0.3%) rotate(0deg)', 'ease-out']] },
+    drummer: { hitStop: 60, k: [ // big drummer: rise back, dip hard into the strike, rebound, settle
+      ['wind', 'translateX(-2.5%) rotate(-2.2deg) scale(0.99, 1.03)', 'ease-in'],
+      ['rel', 'translateX(1.2%) rotate(0.5deg) scale(1.03, 0.95)', 'ease-in'],
+      ['hit', 'translateX(3.2%) rotate(1.6deg) scale(1.06, 0.9)', 'linear'],
+      ['stop', 'translateX(3.2%) rotate(1.6deg) scale(1.06, 0.9)', 'ease-out'],
+      ['follow', 'translateX(1.6%) translateY(-2%) rotate(-0.6deg) scale(0.97, 1.05)', 'ease-in-out'],
+      ['settle', 'translateX(0.6%) rotate(0deg) scale(1.01, 0.985)', 'ease-out'],
+      ['end', 'translateX(0.1%) scale(1, 1)', 'ease-out']] },
+  };
+  const motionFor = id => LAB.motion === 'new' ? MOTION[id] : null;
+  // Opacity track for one layer from [ms, opacity] points, as a Web Animation over total ms.
+  function track(el, pts, total) {
+    if (!el) return;
+    const k = pts.map(([t, o]) => ({ opacity: o, offset: Math.min(1, Math.max(0, t / total)) }));
+    for (let i = 1; i < k.length; i++) if (k[i].offset < k[i - 1].offset) k[i].offset = k[i - 1].offset;
+    if (k[0].offset > 0) k.unshift({ opacity: k[0].opacity, offset: 0 });
+    if (k[k.length - 1].offset < 1) k.push({ opacity: k[k.length - 1].opacity, offset: 1 });
+    anim(el, k, total, { easing: 'linear' });
   }
-  function posePlay(pic, def, big) {
-    const ms = big ? POSE_BIG : POSE_MS, F = def.poses.attack;
+  function posePlay(pic, def, big, id) {
+    const ms = big ? POSE_BIG : POSE_MS, F = def.poses.attack, M = motionFor(id);
+    const stop = M ? M.hitStop * (big ? 1.2 : 1) : 0;
+    const hitMs = ms * POSE_HIT, endMs = ms * POSE_END + stop, total = ms + stop;
     const ai = F.findIndex(f => f[0] === def.poses.action);
-    const pre = F.slice(0, ai), post = F.slice(ai);
-    const span = (list, a, b) => { const tot = list.reduce((t, f) => t + f[1], 0); let t = a; return list.map(f => { const s0 = t; t += (b - a) * f[1] / tot; return [f[0], s0, t]; }); };
-    const plan = span(pre, 0, POSE_HIT).concat(span(post, POSE_HIT, POSE_END));
-    plan.forEach(([n, a, b]) => showFrame(pic.querySelector('.pz-' + n), a, b, ms));
-    const st = pic.querySelector('.still');
-    anim(st, [{ opacity: 0 }, { opacity: 0, offset: POSE_END - 0.0005 }, { opacity: 1, offset: POSE_END }, { opacity: 1 }], ms, { easing: 'linear' });
-    return dur(ms * POSE_HIT);
+    const span = (list, a, b) => { const tot = list.reduce((t, f) => t + f[1], 0); let t = a; return list.map(f => { const s0 = t; t += (b - a) * f[1] / tot; return { n: f[0], a: s0, b: t }; }); };
+    // the action frame starts on the hit and holds through the hit-stop; the frames after it start that much later
+    const post = span(F.slice(ai), hitMs + stop, endMs); post[0].a = hitMs;
+    const segs = span(F.slice(0, ai), 0, hitMs).concat(post);
+    // boundaries: idle > first ... last > idle. A blended boundary fades over BLEND_MS ending on the cut
+    // (starting at 0 for the very first). Cuts are 0.3 ms steps.
+    const names = ['idle'].concat(segs.map(x => x.n), ['idle']);
+    const times = [0].concat(segs.map(x => x.b));
+    const win = i => {
+      const t = times[i], blend = LAB.blend && (def.poses.similar || []).includes(names[i] + '>' + names[i + 1]);
+      const w = blend ? BLEND_MS : 0.3;
+      return t === 0 ? [0, w] : [t - w, t];
+    };
+    const e = 0.3;
+    segs.forEach((sg, k) => {
+      const [i0, i1] = win(k), [o0, o1] = win(k + 1), last = k === segs.length - 1;
+      // in: fade up over the window (incoming frames are stacked above the outgoing ones)
+      const pts = [[0, 0], [i0, 0], [i1, 1]];
+      // out: if the next layer is above, stay until it is fully opaque, then cut; if it's the idle (below), fade out
+      if (last) pts.push([o0, 1], [o1, 0]); else pts.push([o1, 1], [o1 + e, 0]);
+      track(pic.querySelector('.pz-' + sg.n), pts, total);
+    });
+    const [f0, f1] = win(0), [l0, l1] = win(segs.length);
+    track(pic.querySelector('.still'), [[0, 1], [f1, 1], [f1 + e, 0], [l0 - e, 0], [l0, 1], [total, 1]], total);
+    if (M) {
+      const at = { wind: segs[1] ? (segs[1].a + segs[1].b) / 2 : hitMs * 0.4, rel: segs[ai - 1] ? segs[ai - 1].a : hitMs * 0.8, hit: hitMs, stop: hitMs + stop,
+        follow: segs[ai + 1] ? (segs[ai + 1].a + segs[ai + 1].b) / 2 : hitMs + stop + 60, settle: segs[ai + 2] ? segs[ai + 2].a : endMs - 60, end: endMs };
+      const kf = [{ transform: 'none', offset: 0, easing: 'ease-in-out' }];
+      M.k.forEach(([ph, tf, ez]) => { if (ph === 'stop' && !stop) return; kf.push({ transform: tf, offset: Math.min(1, at[ph] / total), easing: ez }); });
+      kf.push({ transform: 'none', offset: 1 });
+      for (let i = 1; i < kf.length; i++) if (kf[i].offset < kf[i - 1].offset) kf[i].offset = kf[i - 1].offset;
+      anim(pic, kf, total, { easing: 'linear' }); // per-keyframe easings only: a whole-timeline easing would shift the hit
+    }
+    return dur(hitMs);
   }
   // Hurt frame: only on a confirmed hit (flash() is called when damage lands), and never over an attack.
   function hitPose(id) {
@@ -491,8 +550,8 @@
     const pic = u.querySelector('.pic'), st = pic && pic.querySelector('.still');
     if (!st || st.getAnimations().length) return;
     const ms = def.poses.hurt[1];
-    showFrame(pic.querySelector('.pz-' + def.poses.hurt[0]), 0, 1, ms);
-    anim(st, [{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }], ms, { easing: 'linear' });
+    track(pic.querySelector('.pz-' + def.poses.hurt[0]), [[0, 1], [ms - 0.3, 1], [ms, 0]], ms);
+    track(st, [[0, 0], [ms - 0.3, 0], [ms, 1]], ms);
   }
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
@@ -666,7 +725,7 @@
             const bc = centerOf('boss'); if (bc) setTimeout(() => { if (refs) slash(bc.x - bc.w * 0.15, bc.y + 10, bc.w * 0.35, '#fff3c4'); }, hit || dur(150));
           } else {
             const hit = swingArm(ev.source);
-            move(ev.source, [{ transform: 'none' }, { transform: 'translateX(5%)', offset: 0.4 }, { transform: 'translateX(-4%)', offset: 0.6 }, { transform: 'none' }], 420);
+            if (!motionFor(ev.source)) move(ev.source, [{ transform: 'none' }, { transform: 'translateX(5%)', offset: 0.4 }, { transform: 'translateX(-4%)', offset: 0.6 }, { transform: 'none' }], 420);
             shoot(SHOT[ev.source] || 'orb', ev.source, 'boss', hit * Math.max(1, speed));
           }
           break;
@@ -810,6 +869,17 @@
     speed = +b.dataset.s;
     $('speedSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   });
+  // animation lab toggles (pilot: Mishi and Goober)
+  function labUI() {
+    document.querySelectorAll('#labSeg [data-lab]').forEach(b => { const [k, v] = b.dataset.lab.split(':'); const on = String(LAB[k]) === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
+  $('labSeg').addEventListener('click', e => {
+    const b = e.target.closest('[data-lab]'); if (!b) return;
+    const [k, v] = b.dataset.lab.split(':'); LAB[k] = k === 'blend' ? v === 'true' : v;
+    try { localStorage.setItem(LAB_KEY, JSON.stringify(LAB)); } catch (err) {}
+    labUI();
+  });
+  labUI();
   $('autoBtn').addEventListener('click', () => {
     auto = !auto;
     $('autoBtn').classList.toggle('on', auto); $('autoBtn').setAttribute('aria-pressed', auto);

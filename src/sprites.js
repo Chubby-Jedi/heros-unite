@@ -261,15 +261,16 @@
   // Eight-pose pack (assets/art/frames.json, cut by tools/poses.py): the attack plays these frames in order.
   // ms are the pack's suggested holds, used only as proportions: ui.js stretches the frames before the action
   // pose over the existing wind-up and the rest over the recovery, so hit timing never changes.
-  const eight = action => ({ action, hurt: ['hurt', 120],
+  // similar: frame swaps that may cross-fade when the blend option is on (from tools/pose_similarity.py).
+  const eight = (action, similar) => ({ action, hurt: ['hurt', 120], similar: similar || [],
     attack: [['anticipation', 55], ['windup', 85], ['release', 50], [action, 65], ['followthrough', 75], ['settle', 75]] });
   const poseNames = P => P.poses ? P.poses.attack.map(f => f[0]).concat(P.poses.hurt ? [P.poses.hurt[0]] : []) : [];
   const PIC = {
     taunt: { pic: 'stone', poses: eight('strike') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
     anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', poses: eight('cast') },
     archer: { pic: 'crossbow', parts: arm([250, 350], 'shoot') }, hexer: { pic: 'oldwoman', parts: arm([300, 250], 'raise') },
-    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: eight('strike') },
-    mage: { pic: 'mishi', poses: eight('cast') },
+    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: eight('strike', ['anticipation>windup', 'windup>release', 'strike>followthrough', 'followthrough>settle']) },
+    mage: { pic: 'mishi', poses: eight('cast', ['windup>release', 'cast>followthrough']) },
     guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true, parts: arm([320, 240], 'keys') },
   };
   const picSrc = (id, face) => {
