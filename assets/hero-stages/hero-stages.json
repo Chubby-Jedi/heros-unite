@@ -1,0 +1,38 @@
+{
+  "taunt": {
+    "hero": "Knight Reaver",
+    "asset": "assets/hero-stages/taunt.webp"
+  },
+  "warden": {
+    "hero": "Paladin Jay",
+    "asset": "assets/hero-stages/warden.webp"
+  },
+  "anvil": {
+    "hero": "Andy",
+    "asset": "assets/hero-stages/anvil.webp"
+  },
+  "duelist": {
+    "hero": "Zora",
+    "asset": "assets/hero-stages/duelist.webp"
+  },
+  "archer": {
+    "hero": "Bowflex",
+    "asset": "assets/hero-stages/archer.webp"
+  },
+  "hexer": {
+    "hero": "Guston",
+    "asset": "assets/hero-stages/hexer.webp"
+  },
+  "healer": {
+    "hero": "Kissamee",
+    "asset": "assets/hero-stages/healer.webp"
+  },
+  "drummer": {
+    "hero": "Goober",
+    "asset": "assets/hero-stages/drummer.webp"
+  },
+  "mage": {
+    "hero": "Mishi",
+    "asset": "assets/hero-stages/mage.webp"
+  }
+}

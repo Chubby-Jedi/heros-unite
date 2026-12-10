@@ -1082,6 +1082,10 @@
     const t = HTABS.find(x => x[0] === heroTab);
     return `<div class="hp-plan"><span class="soon">Planned</span><h3 class="hp-h">${t[1]}</h3><p>${t[2]}</p><p class="hp-note">Nothing here is for sale. Every upgrade comes from playing.</p></div>`;
   }
+  // Painted backdrop behind the hero on their own page. Decorative only; if the file is missing the
+  // stage's gradient shows instead.
+  const stageBg = id => { const u = window.HU_STAGES && HU_STAGES.stageUrl(id);
+    return u ? `<img class="hp-bg" src="${esc(u)}" alt="" aria-hidden="true" decoding="async" draggable="false">` : ''; };
   function renderHero() {
     const d = heroDef(heroId); if (!d) return;
     const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
@@ -1090,13 +1094,14 @@
     $('heroTab').innerHTML = heroTabHtml(d, pr.level);
     $('heroShow').innerHTML = `<h2 class="ribbon hp-name" id="hName">${esc(nm(d))}</h2>
       <div class="hp-gear"><div class="gcol">${gs.left}</div>
-        <div class="hp-stage" style="--rc:${rc.color}">${S.svg(d.id)}<span class="hp-shadow"></span></div>
+        <div class="hp-stage" style="--rc:${rc.color}">${stageBg(d.id)}${S.svg(d.id)}<span class="hp-shadow"></span></div>
         <div class="gcol">${gs.right}</div></div>
       <div class="hp-rank">${stars(gs.g.star)}${full ? (gs.g.star < GD.maxStar ? `<button class="prestige" id="hPrestige">Prestige → ${gs.g.star + 1}★</button>` : '<span class="maxrank">Maximum rank</span>') : `<span class="gcount">Gear ${nFilled}/6 · ${esc(GD.rarity[gs.g.star - 1].name)} set</span>`}</div>
       <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
         <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button></div>
       <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in Rift fights` : 'Max level'}</small></div>
         <div class="hp-pow">⚔<b>${fmt(heroPower(d))}</b><small>Power</small></div></div>`;
+    const bg = $('heroShow').querySelector('.hp-bg'); if (bg) bg.addEventListener('error', () => bg.remove());
     $('heroStrip').innerHTML = heroOrder().map(id => `<button class="hs-face${id === heroId ? ' on' : ''}" data-hero="${esc(id)}" aria-label="${esc(nm(heroDef(id)))}"${id === heroId ? ' aria-current="true"' : ''}>${S.svg(id, 'face', true)}<b>${P.heroProgress(save, id).level}</b></button>`).join('');
     $('heroShow').querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
     const cur = $('heroStrip').querySelector('.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
