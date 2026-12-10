@@ -1,7 +1,7 @@
 // Heros Unite interface: squad select, battle board, result screen. All rules live in engine.js.
 {
   const D = window.HU_DATA, E = window.HU_ENGINE, P = window.HU_PROGRESS, S = window.HU_SPRITES;
-  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART, Q = window.HU_QUESTS, QCFG = window.HU_QUEST_TRACKS;
+  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART, P2 = window.HU_STORY_P2 || null, Q = window.HU_QUESTS, QCFG = window.HU_QUEST_TRACKS;
   const STEP = 0.05;
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -322,7 +322,7 @@
         const idle = el.querySelector('.idle');
         anim(idle, Array.from({ length: 9 }, (_, k) => ({ transform: k % 2 ? 'translateY(-5%) rotate(4deg)' : 'translateY(0) rotate(-2deg)' })), 1000);
       });
-      anim(refs.bossBody, [{ transform: 'translateY(-130%)', opacity: 0 }, { transform: 'translateY(-130%)', opacity: 1, offset: 0.55 }, { transform: 'translateY(4%) scaleY(.9)', offset: 0.85 }, { transform: 'translateY(0)' }], 1250, { easing: 'ease-in' });
+      for (const e of B.enemies) anim(refs.foes[e.eid].body, [{ transform: 'translateY(-130%)', opacity: 0 }, { transform: 'translateY(-130%)', opacity: 1, offset: 0.55 }, { transform: 'translateY(4%) scaleY(.9)', offset: 0.85 }, { transform: 'translateY(0)' }], 1250, { easing: 'ease-in' });
       setTimeout(() => { if (refs) shake(10); }, dur(1060));
       setTimeout(() => { if (refs && running) engage(); }, dur(1250));
     }
@@ -355,11 +355,13 @@
           <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span><span class="aura coral"></span>
         </div></div></div>`;
     }).join('');
-    const boss = `<div class="unit boss" id="uBoss" style="left:80%;bottom:3%">
-        <div class="body"><div class="idle">${S.svg('rift')}<div class="ward">${WARD_CRACKS}</div><div class="stars">✦ ✧ ✦</div></div></div></div>`;
-    $('units').innerHTML = lanes + heroes + boss;
+    $('units').innerHTML = lanes + heroes + '<div id="foes"></div>';
+    // Story fights stand on the chapter's battlefield (by chapter id from story-phase2-art.json); the Rift keeps its sky
+    const ar = storyCtx && P2 ? P2.arenas['ch' + String(SC.parse(storyCtx.mid, D).ch).padStart(2, '0')] : null;
+    $('arenaArt').hidden = !ar; $('arena').querySelector('svg.bg').style.display = ar ? 'none' : '';
+    if (ar) { $('arenaArt').src = storyPic(ar.path); $('arenaArt').alt = ''; }
     $('fx').innerHTML = '';
-    $('bossHud').innerHTML = `<div class="bname">${esc(B.boss.name)}<span class="chips" id="bChips"></span></div>
+    $('bossHud').innerHTML = `<div class="bname">${B.multi ? '<span class="wavec" id="bWave"></span>' : ''}<span id="bName">${esc(B.boss.name)}</span><span class="chips" id="bChips"></span></div>
       <div class="bar hp"><i class="f" id="bHp"></i><span class="t" id="bHpT"></span></div>
       <div class="bar ward" id="bWard" hidden><i id="bWardI"></i><span class="t" id="bWardT"></span></div>
       <div class="next" id="bNext"></div>`;
@@ -373,13 +375,37 @@
     $('palBadge').innerHTML = card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
     $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}`;
     refs = {
-      arena: $('arena'), boss: $('uBoss'), bossBody: $('uBoss').querySelector('.body'), cracks: $('uBoss').querySelector('.cracks'),
+      arena: $('arena'), foes: {}, foesWave: 0,
       heroes: B.heroes.map(h => {
         const u = $('u' + h.slot), c = $('hb' + h.slot);
         return { u, body: u.querySelector('.body'), uhp: u.querySelector('.uhp .f'), ush: u.querySelector('.uhp .sh'), uen: u.querySelector('.uen i'), mt: u.querySelector('.mt'),
           c, hp: c.querySelector('.hp .f'), sh: c.querySelector('.hp .sh'), hpT: c.querySelector('.hp .t'), en: c.querySelector('.en .f'), rdy: c.querySelector('.rdy'), chips: c.querySelector('.chips'), cdg: c.querySelector('.cdp.g i'), cdb: c.querySelector('.cdp.b i') };
       }),
     };
+    buildFoes(false);
+  }
+
+  // One unit per living foe of the current wave. Rebuilt when a new wave spawns (anim: drop the newcomers in).
+  // Placement: the middle slot is the front one, so a wave-3 boss (always listed second) stands centre-front.
+  const FOE_POS = { 1: [[80, 3]], 2: [[72, 14], [87, 3]], 3: [[69, 20], [81, 3], [93, 20]], 4: [[67, 20], [78, 3], [89, 20], [95, 4]], 5: [[66, 22], [75, 3], [85, 22], [92, 4], [96, 24]] };
+  function buildFoes(animIn) {
+    if (refs.foesWave === B.wave) return;
+    refs.foesWave = B.wave;
+    const pos = FOE_POS[Math.min(5, B.enemies.length)] || FOE_POS[5];
+    $('foes').innerHTML = B.enemies.map((e, i) => {
+      if (!B.multi) return `<div class="unit boss foe" id="uF-${e.eid}" style="left:80%;bottom:3%">
+        <div class="body"><div class="idle">${S.svg('rift')}<div class="ward">${WARD_CRACKS}</div><div class="stars">✦ ✧ ✦</div></div></div></div>`;
+      const [x, y] = pos[i] || [80, 3], rig = e.art === 'krylex', P = P2 && P2.enemies[e.art];
+      const art = rig ? S.svg('rift') : P ? `<img class="foe-art" src="${esc(storyPic(P.sprite))}" alt="" draggable="false">` : '';
+      return `<div class="unit foe m${e.isBoss ? ' named' : ''}${rig ? ' rig' : ''}" id="uF-${e.eid}" style="left:${x}%;bottom:${y}%;z-index:${y > 10 ? 4 : 6}" title="${esc(e.name)} · Lv ${e.level}">
+        <div class="fname">${e.isBoss ? '<b>BOSS</b> ' : ''}${esc(e.name)} <i>Lv ${e.level}</i></div>
+        <div class="uhp"><i class="f"></i></div>
+        <div class="body"><div class="idle" style="animation-delay:-${(i * 0.6).toFixed(1)}s">${art}<div class="ward">${WARD_CRACKS}</div><div class="stars">✦ ✧ ✦</div></div></div></div>`;
+    }).join('');
+    refs.foes = {};
+    for (const e of B.enemies) { const u = $('uF-' + e.eid); refs.foes[e.eid] = { u, body: u.querySelector('.body'), hp: u.querySelector('.uhp .f'), cracks: u.querySelector('.cracks') }; }
+    if (animIn && !REDUCE) B.enemies.forEach((e, i) => anim(refs.foes[e.eid].body, [{ transform: 'translateX(60%)', opacity: 0 }, { transform: 'translateX(60%)', opacity: 0, offset: 0.1 + 0.15 * i }, { transform: 'none', opacity: 1 }], 700, { easing: 'ease-out' }));
+    if (B.multi && $('bName')) $('bName').textContent = B.boss.name;
   }
 
   $('herobar').addEventListener('click', e => { const b = e.target.closest('[data-slot]'); if (b) fire(+b.dataset.slot); });
@@ -392,14 +418,22 @@
     if (!r.ok) {
       if (r.reason === 'not-enough-energy') toast(`${h.name} isn't ready: ${Math.floor(h.energy)}/100 energy.`);
       else if (r.reason === 'hero-down') toast(`${h.name} is down and can't act.`);
+      else if (r.reason === 'between-waves') toast('Between waves: ults fire again when the next wave arrives.');
       return;
     }
     drain(); render();
   }
 
   // ---- Visual effects (Web Animations; purely cosmetic) -----------------------------------
-  const unitEl = id => id === 'boss' ? refs.boss : refs.heroes[B.heroes.findIndex(h => h.id === id)]?.u;
-  const bodyOf = id => id === 'boss' ? refs.bossBody : refs.heroes[B.heroes.findIndex(h => h.id === id)]?.body;
+  // Enemies: 'boss' means whichever foe the heroes are hitting (B.boss); any other foe is addressed by its eid.
+  // The one-wave Krylex fight has a single foe whose eid is 'boss', so it renders exactly as before.
+  const foeRef = id => refs && refs.foes && refs.foes[id === 'boss' ? (B.boss && B.boss.eid) : id];
+  const isFoe = id => id === 'boss' || !!(refs && refs.foes && refs.foes[id]);
+  const foeOf = id => id === 'boss' ? B.boss : B.enemies.find(e => e.eid === id);
+  // Which rig/pose set an id animates with: Krylex keeps his animated rig, painted story enemies have none
+  const artKey = id => { if (!isFoe(id)) return id; const f = foeOf(id); return !B.multi || (f && f.art === 'krylex') ? 'rift' : null; };
+  const unitEl = id => isFoe(id) ? foeRef(id)?.u : refs.heroes[B.heroes.findIndex(h => h.id === id)]?.u;
+  const bodyOf = id => isFoe(id) ? foeRef(id)?.body : refs.heroes[B.heroes.findIndex(h => h.id === id)]?.body;
   function centerOf(id, yFrac) {
     const el = bodyOf(id); if (!el) return null;
     const a = refs.arena.getBoundingClientRect(), r = el.getBoundingClientRect();
@@ -473,9 +507,9 @@
   }
   // Plays one attack on any element holding a hero's art (battle unit or the hero page). Returns ms to the hit.
   function playAttack(u, id, big) {
-    const rig = S.RIG[id === 'boss' ? 'rift' : id]; if (!rig) return 0;
+    const rig = S.RIG[artKey(id)]; if (!rig) return 0;
     const pic = u.querySelector('.pic');
-    const def = S.PIC[id === 'boss' ? 'rift' : id];
+    const def = S.PIC[artKey(id)];
     if (pic && def && def.poses) return posePlay(pic, def, big, id);
     if (pic && def && def.parts) {
       // Rigged art: the weapon / shield / spell hand moves on its own layer (perspective gives the swing depth),
@@ -551,7 +585,7 @@
   const MIRROR = M => ({ hitStop: 0, k: M.k.map(([ph, tf, ez]) => [ph, tf.replace(/(translateX|rotate)\((-?[\d.]+)/g, (_, f, v) => `${f}(${-v}`), ez]) });
   const MOTION = { mage: CAST(1), hexer: CAST(1), healer: CAST(1), duelist: CAST(1.4), drummer: STRIKE, anvil: STRIKE,
     taunt: BASH, warden: BASH, archer: SHOOT, rift: MIRROR(BASH) };
-  const motionFor = id => MOTION[id === 'boss' ? 'rift' : id] || null;
+  const motionFor = id => MOTION[artKey(id)] || null;
   // body motion keyframes at phase times (ms) over total ms; pivot is the feet and it starts/ends at rest
   function playMotion(pic, M, at, total, withStop) {
     const kf = [{ transform: 'none', offset: 0, easing: 'ease-in-out' }];
@@ -604,7 +638,7 @@
   }
   // Hurt frame: only on a confirmed hit (flash() is called when damage lands), and never over an attack.
   function hitPose(id) {
-    const def = S.PIC[id === 'boss' ? 'rift' : id], u = unitEl(id);
+    const def = S.PIC[artKey(id)], u = unitEl(id);
     if (!def || !def.poses || !def.poses.hurt || !u) return;
     const pic = u.querySelector('.pic'), st = pic && pic.querySelector('.still');
     if (!st || st.getAnimations().length) return;
@@ -617,7 +651,7 @@
     const el = bodyOf(id); if (!el) return;
     hitPose(id);
     // red hit tint + knock back, like the reference video
-    const dir = id === 'boss' ? 1 : -1;
+    const dir = isFoe(id) ? 1 : -1;
     anim(el, [{ filter: 'brightness(1.3) sepia(1) saturate(7) hue-rotate(-45deg)', transform: `translateX(${7 * dir}%) rotate(${3 * dir}deg)` }, { filter: 'brightness(1.15) sepia(.6) saturate(4) hue-rotate(-45deg)', offset: 0.4 }, { filter: 'none', transform: 'translateX(0)' }], 300);
   }
   function shake(power) { if (!REDUCE) anim(refs.arena, [{ transform: 'translate(0,0)' }, { transform: `translate(${power}px,${-power / 2}px)` }, { transform: `translate(${-power}px,${power / 2}px)` }, { transform: 'translate(0,0)' }], 260); }
@@ -629,7 +663,7 @@
     a ? a.onfinish = () => d.remove() : d.remove();
   }
   function floater(id, text, cls) {
-    const c = centerOf(id, id === 'boss' ? 0.25 : 0.1); if (!c) return;
+    const c = centerOf(id, isFoe(id) ? 0.25 : 0.1); if (!c) return;
     const f = spawn('', 'fl ' + (cls || ''), c.x + (Math.random() * 30 - 15), c.y);
     f.textContent = text; setTimeout(() => f.remove(), 950);
   }
@@ -669,21 +703,21 @@
   };
   ULTMOVE.hex = ULTMOVE.mend = ULTMOVE.tide = ULTMOVE.cast;
   // The boss moves too: it lunges at whoever it claws and leaps onto a marked hero
-  function bossClaw(targetId) {
-    const g = gapTo('boss', targetId, 0.35);
-    move('boss', [{ transform: 'none' }, { transform: 'translateX(4%) rotate(3deg)', offset: 0.3 }, { transform: `translateX(${g}px) rotate(-4deg)`, offset: 0.6 }, { transform: 'none' }], 560);
+  function bossClaw(src, targetId) {
+    const g = gapTo(src, targetId, 0.35);
+    move(src, [{ transform: 'none' }, { transform: 'translateX(4%) rotate(3deg)', offset: 0.3 }, { transform: `translateX(${g}px) rotate(-4deg)`, offset: 0.6 }, { transform: 'none' }], 560);
   }
-  function bossLeap(targetId) {
-    const g = gapTo('boss', targetId, 0.75);
-    move('boss', [{ transform: 'none' }, { transform: `translate(${g * 0.5}px,-45%)`, offset: 0.35 }, { transform: `translate(${g}px,0) scale(1.06,.94)`, offset: 0.5 }, { transform: `translate(${g}px,0)`, offset: 0.7 }, { transform: 'none' }], 900);
+  function bossLeap(src, targetId) {
+    const g = gapTo(src, targetId, 0.75);
+    move(src, [{ transform: 'none' }, { transform: `translate(${g * 0.5}px,-45%)`, offset: 0.35 }, { transform: `translate(${g}px,0) scale(1.06,.94)`, offset: 0.5 }, { transform: `translate(${g}px,0)`, offset: 0.7 }, { transform: 'none' }], 900);
   }
   function celebrate(win) {
     if (REDUCE || !refs) return;
     if (win) {
       B.heroes.forEach((h, i) => { if (h.alive) move(h.id, [{ transform: 'none' }, { transform: 'translateY(-22%)', offset: 0.25 }, { transform: 'none', offset: 0.5 }, { transform: 'translateY(-22%)', offset: 0.75 }, { transform: 'none' }], 800, { delay: i * 80 }); });
-      anim(refs.bossBody, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(10%) rotate(8deg) scale(.95)', opacity: 0.2 }], 900, { fill: 'forwards' });
+      if (!B.multi) anim(foeRef('boss').body, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(10%) rotate(8deg) scale(.95)', opacity: 0.2 }], 900, { fill: 'forwards' });
     } else {
-      move('boss', [{ transform: 'none' }, { transform: 'translateY(-12%) scale(1.06)', offset: 0.4 }, { transform: 'none' }], 600);
+      B.enemies.forEach(e => { if (e.alive) move(e.eid, [{ transform: 'none' }, { transform: 'translateY(-12%) scale(1.06)', offset: 0.4 }, { transform: 'none' }], 600); });
     }
   }
 
@@ -774,9 +808,9 @@
     for (const ev of B.events) {
       switch (ev.type) {
         case 'attack':
-          if (ev.source === 'boss') {
-            const hit = swingArm('boss');
-            bossClaw(ev.target);
+          if (isFoe(ev.source)) {
+            const hit = swingArm(ev.source);
+            bossClaw(ev.source, ev.target);
             const t = centerOf(ev.target); if (t) setTimeout(() => { if (refs) slash(t.x, t.y, t.w * 0.9, '#ff4f9a'); }, hit || dur(140));
           } else if (MELEE[ev.source]) {
             const hit = swingArm(ev.source);
@@ -789,8 +823,8 @@
           }
           break;
         case 'dmg':
-          if (ev.target !== 'boss') flash(ev.target);
-          if (ev.target === 'boss' && ev.kind === 'hit' && !ev.crit) break;
+          if (!isFoe(ev.target)) flash(ev.target);
+          if (isFoe(ev.target) && ev.kind === 'hit' && !ev.crit) break;
           if (ev.absorbed) floater(ev.target, `(${fmt(ev.absorbed)})`, 'abs');
           if (ev.amount) floater(ev.target, '-' + fmt(ev.amount) + (ev.crit ? '!' : ''), ev.crit ? 'crit' : ev.kind);
           break;
@@ -801,17 +835,24 @@
         case 'ult': { const h = B.heroes.find(x => x.id === ev.source); floater(h.id, h.ult.name, 'ultn'); ultFx(h); break; }
         case 'death': { const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#ffffff', c.w, 500); break; }
         case 'pal': { const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
+        case 'wave': buildFoes(true); break;
+        case 'foe-down': {
+          const r = refs.foes[ev.target]; if (!r) break;
+          const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#c9a8ff', c.w, 500);
+          r.u.classList.add('dead'); break;
+        }
         case 'fx': {
-          const bc = centerOf('boss');
+          const fs = isFoe(ev.source) ? ev.source : 'boss'; // the foe that did it, or the one being hit
+          const bc = centerOf(fs);
           if (ev.fx === 'ward-up' && bc) ring(bc.x, bc.y, '#8fd3ff', bc.w * 1.1, 700);
           else if (ev.fx === 'pulse') {
             const me = centerOf(ev.source); const h = B.heroes.find(x => x.id === ev.source);
             if (me && bc && h) { const f = ev.n / Math.max(1, h.green.pulses - 1), x = me.x + (bc.x - bc.w * 0.2 - me.x) * f, y = me.y + (bc.y - me.y) * f; burst(x, y, '#ff4fc8', bc.w * 0.35, 380); ring(x, y, '#ffc4f0', bc.w * 0.3, 380); }
-          } else if (ev.fx === 'undertow' && bc) { ring(bc.x, bc.y + bc.w * 0.3, '#ff4fc8', bc.w * 1.2, 700); ring(bc.x, bc.y + bc.w * 0.3, '#ffc4f0', bc.w * 0.8, 600); floater('boss', 'Undertow!', 'skn blue'); }
+          } else if (ev.fx === 'undertow' && bc) { ring(bc.x, bc.y + bc.w * 0.3, '#ff4fc8', bc.w * 1.2, 700); ring(bc.x, bc.y + bc.w * 0.3, '#ffc4f0', bc.w * 0.8, 600); floater(fs, 'Undertow!', 'skn blue'); }
           else if (ev.fx === 'coral-burst') {
             const t = centerOf(ev.target);
             if (t) { burst(t.x, t.y, '#ff8fb8', t.w * 1.3, 500); for (let i = 0; i < 5; i++) setTimeout(() => { if (refs) shoot('coral', ev.target, 'boss'); }, dur(i * 60)); }
-          } else if (ev.fx === 'bolt') { if (bc) burst(bc.x, bc.y - bc.w * 0.15, '#ff4f9a', bc.w * 0.4, 300); shoot('bolt', 'boss', ev.target, 0, t => burst(t.x, t.y, '#ff4f9a', t.w, 420)); }
+          } else if (ev.fx === 'bolt') { if (bc) burst(bc.x, bc.y - bc.w * 0.15, '#ff4f9a', bc.w * 0.4, 300); shoot('bolt', fs, ev.target, 0, t => burst(t.x, t.y, '#ff4f9a', t.w, 420)); }
           else if (ev.fx === 'ward-break' && bc) {
             for (let i = 0; i < 8; i++) {
               const sd = spawn(SHOTS.shard, 'p', bc.x, bc.y); const ang = i * 45, dx = Math.cos(ang * Math.PI / 180) * bc.w * 0.7, dy = Math.sin(ang * Math.PI / 180) * bc.w * 0.7;
@@ -828,7 +869,7 @@
             shake(14);
           } else if (ev.fx === 'slam') {
             const t = centerOf(ev.target);
-            bossLeap(ev.target);
+            bossLeap(fs, ev.target);
             if (t) setTimeout(() => {
               if (!refs) return;
               move(ev.target, [{ transform: 'none' }, { transform: 'translate(-18%,4%) scale(1.06,.9)', offset: 0.3 }, { transform: 'none' }], 500);
@@ -845,40 +886,69 @@
   function bar(el, frac) { el.style.width = Math.max(0, Math.min(100, 100 * frac)) + '%'; }
 
   function render() {
-    const b = B.boss, BD = B.B;
+    // b: the foe the heroes are hitting (HUD); M: the foe whose mechanics are coming (the named boss while it stands)
+    const b = B.boss, M = B.enemies.find(e => e.alive && e.isBoss) || b, C = M.cfg, T = B.waveT;
+    const vuln = ((b.cfg && b.cfg.ward) || {}).staggerVuln || 0;
     $('clock').textContent = B.time.toFixed(1) + 's';
+    if (B.multi) {
+      $('bWave').textContent = `Wave ${B.wave}/${B.waves}`;
+      if ($('bName').textContent !== b.name) $('bName').textContent = b.name;
+    }
     bar($('bHp'), b.hp / b.maxHp);
     $('bHpT').textContent = `${fmt(b.hp)} / ${fmt(b.maxHp)}`;
     $('bWard').hidden = !b.ward;
     if (b.ward) { bar($('bWardI'), b.ward.hp / b.ward.max); $('bWardT').textContent = `Rift Ward ${fmt(b.ward.hp)} · ${Math.max(0, b.ward.left).toFixed(1)}s left`; }
-    const bu = refs.boss.classList;
-    bu.toggle('under', b.underT > 0); refs.arena.classList.toggle('tide', b.tideT > 0);
-    bu.toggle('warded', !!b.ward); bu.toggle('staggered', b.staggerT > 0); bu.toggle('hexed', b.hexT > 0); bu.toggle('enraged', b.enraged);
-    if (b.ward && refs.cracks) refs.cracks.style.opacity = (1 - b.ward.hp / b.ward.max).toFixed(2);
+    refs.arena.classList.toggle('tide', B.enemies.some(e => e.alive && e.tideT > 0));
+    for (const e of B.enemies) {
+      const r = refs.foes[e.eid]; if (!r) continue;
+      const bu = r.u.classList;
+      bu.toggle('under', e.underT > 0); bu.toggle('warded', !!e.ward); bu.toggle('staggered', e.staggerT > 0); bu.toggle('hexed', e.hexT > 0);
+      bu.toggle('enraged', e.enraged); bu.toggle('focus', B.multi && e === b && e.alive); bu.toggle('dead', !e.alive);
+      if (e.ward && r.cracks) r.cracks.style.opacity = (1 - e.ward.hp / e.ward.max).toFixed(2);
+      if (r.hp) bar(r.hp, e.hp / e.maxHp);
+    }
     const chips = [];
-    if (b.staggerT > 0) chips.push(`<span class="st good">Staggered +${Math.round(100 * BD.ward.staggerVuln)}% dmg ${b.staggerT.toFixed(1)}s</span>`);
+    if (b.staggerT > 0) chips.push(`<span class="st good">Staggered +${Math.round(100 * vuln)}% dmg ${b.staggerT.toFixed(1)}s</span>`);
     if (b.hexT > 0) chips.push(`<span class="st good">Hexed +${Math.round(100 * D.tuning.hexVuln)}% ${b.hexT.toFixed(1)}s</span>`);
     if (b.underT > 0) chips.push(`<span class="st good">Undertow ${b.underT.toFixed(1)}s</span>`);
     if (b.slowT > 0) chips.push(`<span class="st good">Slowed</span>`);
     if (b.tideT > 0) chips.push(`<span class="st good">Abyssal Tide ${b.tideT.toFixed(1)}s</span>`);
     if (b.enraged) chips.push('<span class="st bad">Enraged</span>');
     $('bChips').innerHTML = chips.join('');
-    const nextWard = BD.ward.times[B.nextWard], nextMark = BD.mark.times[B.nextMark];
-    const nexts = [];
-    if (nextWard != null) nexts.push(`Rift Ward in ${(nextWard - B.time).toFixed(1)}s`);
-    if (nextMark != null) nexts.push(`Slam mark in ${(nextMark - B.time).toFixed(1)}s`);
-    if (!b.enraged) nexts.push(`Enrage in ${(BD.enrage.at - B.time).toFixed(1)}s`);
-    $('bNext').textContent = 'Coming up: ' + nexts.join(' · ');
+    const nextWard = C.ward && C.ward.times ? C.ward.times[M.nextWard] : null, nextMark = C.mark && C.mark.times ? C.mark.times[M.nextMark] : null;
+    const nexts = [], who = B.multi && M !== b ? `${M.name}: ` : '';
+    if (B.transition > 0) nexts.push(`Wave ${B.wave + 1} of ${B.waves} in ${B.transition.toFixed(1)}s`);
+    else {
+      if (nextWard != null) nexts.push(`${who}Rift Ward in ${(nextWard - T).toFixed(1)}s`);
+      if (nextMark != null) nexts.push(`${who}Slam mark in ${(nextMark - T).toFixed(1)}s`);
+      if (C.enrage && !M.enraged) nexts.push(`${B.multi ? 'Wave enrage' : 'Enrage'} in ${(C.enrage.at - T).toFixed(1)}s`);
+    }
+    $('bNext').textContent = nexts.length ? 'Coming up: ' + nexts.join(' · ') : '';
 
     const co = $('callout');
-    const marked = b.mark && B.heroes.find(h => h.id === b.mark.target);
-    if (b.ward) { co.className = 'callout warn'; co.textContent = `Rift Ward: break ${fmt(b.ward.hp)} in ${Math.max(0, b.ward.left).toFixed(1)}s or it explodes. Burst now!`; }
-    else if (marked) { co.className = 'callout warn'; co.textContent = `${marked.name} is MARKED: Crushing Slam in ${Math.max(0, b.mark.left).toFixed(1)}s. Taunt, shield or heal!`; }
-    else if (b.staggerT > 0) { co.className = 'callout good'; co.textContent = `Ward broken! +${Math.round(100 * BD.ward.staggerVuln)}% damage for ${b.staggerT.toFixed(1)}s.`; }
+    const mf = B.enemies.find(e => e.alive && e.mark), mk = mf && mf.mark;
+    const marked = mk && B.heroes.find(h => h.id === mk.target);
+    const wardFoe = B.enemies.find(e => e.alive && e.ward), wd = wardFoe && wardFoe.ward;
+    if (B.transition > 0) co.className = 'callout';
+    else if (wd) { co.className = 'callout warn'; co.textContent = `Rift Ward: break ${fmt(wd.hp)} in ${Math.max(0, wd.left).toFixed(1)}s or it explodes. Burst now!`; }
+    else if (marked) { co.className = 'callout warn'; co.textContent = `${marked.name} is MARKED: Crushing Slam in ${Math.max(0, mk.left).toFixed(1)}s. Taunt, shield or heal!`; }
+    else if (b.staggerT > 0) { co.className = 'callout good'; co.textContent = `Ward broken! +${Math.round(100 * vuln)}% damage for ${b.staggerT.toFixed(1)}s.`; }
     else if (b.enraged) { co.className = 'callout warn'; co.textContent = 'Enraged: it hits harder every second. Finish it!'; }
     else if (paused) { co.className = 'callout plain'; co.textContent = 'Paused. You can still fire ults.'; }
-    else if (B.time < 2) { co.className = 'callout plain'; co.textContent = 'Fight! Save damage ults for the Rift Ward.'; }
+    else if (B.multi && T < 2.5) { co.className = 'callout plain'; co.textContent = B.wave === 1 ? 'Wave 1 of 3. HP and ult energy carry into the next wave: nothing heals between waves.' : B.wave === B.waves ? `Final wave: ${(B.enemies.find(e => e.isBoss) || b).name}${B.enemies.some(e => e.isBoss) ? ' is here' : ''}.` : `Wave ${B.wave} of ${B.waves}.`; }
+    else if (!B.multi && B.time < 2) { co.className = 'callout plain'; co.textContent = 'Fight! Save damage ults for the Rift Ward.'; }
     else co.className = 'callout';
+    // Between waves: a short pause the player can skip (Enter or the button). It is not the Auto toggle.
+    const wb = $('waveBanner');
+    if (B.multi && B.transition > 0 && !B.over) {
+      if (wb.hidden) {
+        const nx = B.wave + 1, boss = (B.waveCfgs[nx - 1].find(e => e.boss) || {}).name;
+        $('wbHead').textContent = `Wave ${B.wave} cleared`;
+        $('wbSub').textContent = nx === B.waves ? `Final wave${boss ? `: ${boss}` : ''} · ${B.waves} of ${B.waves}` : `Wave ${nx} of ${B.waves} incoming`;
+        wb.hidden = false;
+      }
+      $('wbBar').style.width = (100 * (1 - B.transition / (B.transitionSecs || 2))) + '%';
+    } else if (!wb.hidden) wb.hidden = true;
 
     B.heroes.forEach((h, i) => {
       const r = refs.heroes[i], c = r.c, u = r.u;
@@ -894,7 +964,7 @@
       c.classList.toggle('ready', ready); u.classList.toggle('ready', ready);
       c.classList.toggle('down', !h.alive); u.classList.toggle('dead', !h.alive);
       c.classList.toggle('marked', isMarked); u.classList.toggle('marked', isMarked);
-      if (isMarked) r.mt.textContent = `MARKED ${Math.max(0, b.mark.left).toFixed(1)}s`;
+      if (isMarked) r.mt.textContent = `MARKED ${Math.max(0, mk.left).toFixed(1)}s`;
       u.classList.toggle('show-bubble', h.shield > 0); u.classList.toggle('show-taunt', h.tauntT > 0);
       u.classList.toggle('show-burn', h.burnT > 0); u.classList.toggle('show-buff', h.buffT > 0); u.classList.toggle('show-coral', h.coral > 0);
       r.rdy.textContent = !h.alive ? 'Down' : ready ? 'READY' : `${Math.floor(h.energy)}/100`;
@@ -965,9 +1035,12 @@
     show('squad'); renderSquad();
   });
 
+  function skipWave() { if (!B || !running || !(B.transition > 0)) return; E.skipTransition(B); drain(); render(); }
+  $('waveSkip').addEventListener('click', skipWave);
   document.addEventListener('keydown', e => {
     if ($('battle').hidden) return;
-    if (e.key >= '1' && e.key <= '5') { e.preventDefault(); fire(+e.key - 1); }
+    if (e.key === 'Enter' && B && B.transition > 0 && !e.target.closest('button')) { e.preventDefault(); skipWave(); }
+    else if (e.key >= '1' && e.key <= '5') { e.preventDefault(); fire(+e.key - 1); }
     else if (e.key === ' ') { e.preventDefault(); togglePause(); }
   });
 
@@ -998,9 +1071,9 @@
   }
   // Timeline, meter and XP: the same for Rift and Story fights
   function resultDetails(rep, res) {
-    const keep = ['ward-broken', 'ward-burst', 'mark-moved', 'slam', 'pal', 'enrage', 'death', 'end'];
+    const keep = ['wave', 'ward-broken', 'ward-burst', 'mark-moved', 'slam', 'pal', 'enrage', 'death', 'end'];
     let deaths = 0;
-    const tl = B.timeline.filter(e => keep.includes(e.type) && (e.type !== 'death' || deaths++ < 2)).slice(0, 7);
+    const tl = B.timeline.filter(e => keep.includes(e.type) && (e.type !== 'death' || deaths++ < 2)).slice(0, B.multi ? 10 : 7);
     $('rTl').innerHTML = tl.map(e => `<li class="${e.good ? 'good' : e.bad || e.type === 'death' ? 'bad' : ''}">
       <span class="tt">${e.t.toFixed(1)}s</span><span class="mk" aria-hidden="true">${e.good ? '+' : e.bad || e.type === 'death' ? '!' : '·'}</span><span>${esc(e.text)}</span></li>`).join('');
 
@@ -1284,18 +1357,35 @@
   // Rules (energy, unlocks, stars, sweep) live in campaign.js; this only draws and calls them.
   const ST_TYPE = { regular: 'Regular', 'mini-boss': 'Checkpoint', 'rift-lord': 'Rift Lord' };
   const ST_KIND_ICON = { 'mini-boss': '☠', 'rift-lord': '♛' };
-  let stCh = 1, stSel = null, stLeg = 0, stZoom = null, stConfirmMax = null, stNote = '';
+  let stCh = 1, stSel = null, stLeg = 0, stZoom = null, stNote = '';
   const chArt = n => ART.chapters[n - 1];
   const mOf = mid => { const p = SC.parse(mid, D); return p && chArt(p.ch).legs.flatMap(l => l.missions)[p.m - 1]; };
   const storyPic = src => (window.HU_STORY_PICS && HU_STORY_PICS[src]) || src;
   const starRow = n => `<span class="st-stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
   const mmss = ms => { const t = Math.ceil(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  // Mission names: 15 and 30 come from the chapter manifest, 45 is the chapter's Rift; regular missions get a
+  // stable original name from two short word lists (9 x 5: every regular mission in a chapter is named differently).
+  const NAME_A = ['Quiet', 'Crooked', 'Sunken', 'Burning', 'Broken', 'Lantern', 'Thorned', 'Cold', 'Bellwater'];
+  const NAME_B = ['Trail', 'Crossing', 'Watch', 'Steps', 'Ridge'];
   function missionTitle(mid) {
-    const p = SC.parse(mid, D), c = chArt(p.ch), m = mOf(mid);
+    const p = SC.parse(mid, D), c = chArt(p.ch);
     if (p.m === 15) return c.story.mission15;
     if (p.m === 30) return c.story.mission30;
-    if (p.m === 45) return 'Rift Lord';
-    return `${ST_TYPE[m.type]} fight`;
+    if (p.m === 45) return `The Rift at ${c.name}`;
+    const i = p.m - 1; return `${NAME_A[(i + p.ch) % 9]} ${NAME_B[(i + 2 * p.ch) % 5]}`;
+  }
+  // One line of story, written from the same final wave the fight uses (never a separate description)
+  function missionLine(mid) {
+    const p = SC.parse(mid, D), c = chArt(p.ch), fw = SC.finalWave(mid, D), has = a => fw.some(f => f.art === a);
+    if (p.m === 45) return c.story.closingObjective;
+    if (p.m === 1) return c.story.opening;
+    const boss = fw.find(f => f.boss);
+    const lead = boss ? `${boss.name} holds this checkpoint. ` : '';
+    if (has('lantern-imp')) return lead + 'A Lantern Imp keeps the last line patched up. Drop it first or the fight drags.';
+    if (has('chain-wisp')) return lead + 'A Chain Wisp waits at the back, arcing lightning through your back row.';
+    if (has('rift-scribe')) return lead + 'A Rift Scribe hangs back and aims its spells at your back row.';
+    if (has('shardbow')) return lead + 'A Shardbow covers the far end and shoots past your front line.';
+    return lead + 'Mossguards and hounds hold the way. Plain steel, no tricks.';
   }
   function chapterUnlocked(n) { return SC.isUnlocked(save, SC.id(n, 1), D); }
   function storyRefusal(r) {
@@ -1313,7 +1403,7 @@
     ['hubEnergy', 'stEnergy'].forEach(id => { const el = $(id); if (el) el.innerHTML = txt; });
     if (v.amount !== lastEnergy || force) {
       lastEnergy = v.amount;
-      if (!$('story').hidden) { renderStoryPanel(); renderStoryList(); }
+      if (!$('story').hidden) { renderStoryPanel(); renderStoryList(); if (stDlg) renderMission(); }
       if (!$('squad').hidden && storyCtx) renderStorySquad();
     }
     return v;
@@ -1321,14 +1411,14 @@
   setInterval(() => { if (!$('hub').hidden || !$('story').hidden || (!$('squad').hidden && storyCtx)) energyTick(false); }, 1000);
 
   function openStory(mid) {
-    stConfirmMax = null; stNote = '';
+    stNote = ''; stDlg = null; stAsk = null; $('stDlg').hidden = true; document.body.classList.remove('dlg-open');
     const target = mid || stSel || SC.frontier(save, D), p = SC.parse(target, D);
     stCh = p.ch; stSel = target; stLeg = Math.floor((p.m - 1) / 15);
     show('story'); renderStory(true);
   }
   function setChapter(n) {
     if (n < 1 || n > ART.chapters.length) return;
-    stCh = n; stConfirmMax = null; stNote = '';
+    stCh = n; stNote = '';
     const fr = SC.frontier(save, D), fp = SC.parse(fr, D);
     stSel = fp.ch === n ? fr : SC.id(n, chapterUnlocked(n) ? 45 : 1);
     if (fp.ch > n) stSel = SC.id(n, 1);
@@ -1382,36 +1472,107 @@
     sc.scrollLeft = Math.max(0, b.offsetLeft - sc.clientWidth / 2);
     sc.scrollTop = Math.max(0, b.offsetTop - sc.clientHeight / 2);
   }
-  function rewardLine(mid, first) {
-    const R = D.campaign.rewards, k = SC.kindOf(mid, D), r = R.repeat[k], f = R.first[k];
-    const gold = SC.goldFor(mid, 'repeat', D) + (first ? SC.goldFor(mid, 'first', D) : 0);
-    const xp = r.xp + (first ? f.xp : 0), dr = r.drops + (first ? f.drops : 0);
-    return `<b class="ic gold">●</b> ${fmt(gold)} gold · ${xp} XP per hero · ${dr >= 1 ? `${dr} gear piece${dr === 1 ? '' : 's'}` : dr > 0 ? `${Math.round(dr * 100)}% chance of gear` : 'no gear'}`;
-  }
+  const p2ui = k => P2 && P2.ui[k] ? storyPic(P2.ui[k]) : '';
+  const p2icon = (k, alt) => p2ui(k) ? `<img class="p2i" src="${esc(p2ui(k))}" alt="${esc(alt || '')}">` : '';
+  const pct = x => `${Math.round(x * 100)}%`;
+  const gearLine = (n, possible) => [n ? `${n} gear piece${n === 1 ? '' : 's'}` : '', ...possible.map(x => `<span class="st-poss">Possible loot: ${pct(x)} chance of a gear piece</span>`)].filter(Boolean).join(' · ') || 'no gear';
+  // Story map side panel: a short summary of the selected node. The full mission panel is the dialog below.
   function renderStoryPanel() {
-    const mid = stSel, p = SC.parse(mid, D), m = mOf(mid), st = nodeState(mid), best = SC.bestOf(save, mid);
-    const enc = SC.encounter(mid, D), cost = SC.costOf(mid, D), v = SC.energyView(save, Date.now(), D);
-    const short = v.amount < cost;
-    const why = st === 'locked' ? `Locked. Win mission ${p.m === 1 ? `45 of chapter ${p.ch - 1}` : p.m - 1} first.`
-      : short ? `Not enough Energy: costs ${cost}, you have ${v.amount}. ${v.full ? '' : `Next point in ${mmss(v.nextInMs)}.`}` : '';
+    const mid = stSel, p = SC.parse(mid, D), m = mOf(mid), st = nodeState(mid), best = SC.bestOf(save, mid), cost = SC.costOf(mid, D);
+    $('stPanel').innerHTML = `<div class="st-ph"><span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span><h3>Mission ${p.m} · ${esc(missionTitle(mid))}</h3>${best ? starRow(best) : ''}</div>
+      <p class="st-enemy">${esc(missionLine(mid))}</p>
+      ${st === 'locked' ? `<p class="st-lock" role="status"><b>Locked.</b> ${esc(lockWhy(mid))}</p>`
+        : `<div class="st-fight"><button class="tobattle" id="stOpen">Open mission <i>⚡${cost}</i></button></div>`}
+      ${stNote && !stDlg ? `<p class="st-note" role="status">${stNote}</p>` : ''}`;
+  }
+  function lockWhy(mid) {
+    const p = SC.parse(mid, D);
+    if (p.m === 1) return `Win Chapter ${p.ch - 1}’s Rift Lord (mission 45) to open this chapter.`;
+    return `Win mission ${p.m - 1}${p.m - 1 === 15 || p.m - 1 === 30 ? ` (${missionTitle(SC.id(p.ch, p.m - 1))})` : ''} first. Only a win opens the next mission.`;
+  }
+  // ---- Mission panel (dialog) ---------------------------------------------------------------
+  // Everything in it is read live from campaign.js: the final wave from SC.finalWave (built from the same
+  // encounter the fight uses), rewards from SC.rewardsOf, cost and Energy from the save and the clock.
+  let stDlg = null, stAsk = null; // stDlg: mission id the panel shows; stAsk: pending Auto Finish confirm { n, seq }
+  function openMission(mid) {
+    if (nodeState(mid) === 'locked') return;
+    stDlg = mid; stAsk = null; stNote = '';
+    $('stDlg').hidden = false; document.body.classList.add('dlg-open');
+    renderMission();
+    $('stDlgBox').focus();
+  }
+  function closeMission() {
+    if (!stDlg) return;
+    const mid = stDlg; stDlg = null; stAsk = null;
+    $('stDlg').hidden = true; document.body.classList.remove('dlg-open');
+    renderStory(false);
+    const n = $('stMap').querySelector(`[data-mid="${mid}"]`); if (n) n.focus();
+  }
+  function lastLine(mid) {
+    const L = save.story && save.story.last; if (!L || L.id !== mid) return '';
+    const res = L.win ? 'Victory' : 'Defeat';
+    const reach = L.waves ? `${L.win ? 'cleared' : 'reached'} wave ${L.wave} of ${L.waves}` : '';
+    const fell = `${L.fallen} hero${L.fallen === 1 ? '' : 'es'} fell`;
+    const stars = L.win ? `${L.stars}★ (best ${L.best}★)` : 'no stars';
+    const got = L.win ? `+${fmt(L.gold)} gold, +${L.xp} XP${L.gear ? `, ${L.gear} gear` : ''}` : 'no rewards';
+    return `<p class="md-last"><b>Last attempt:</b> ${res} · ${[reach, fell, stars, got].filter(Boolean).join(' · ')}</p>`;
+  }
+  function renderMission() {
+    const mid = stDlg; if (!mid) return;
+    const keep = document.activeElement && $('stDlg').contains(document.activeElement) ? (document.activeElement.id || document.activeElement.dataset.sweep) : null;
+    const p = SC.parse(mid, D), m = mOf(mid), best = SC.bestOf(save, mid), R = SC.rewardsOf(save, mid, D);
+    const v = SC.energyView(save, Date.now(), D), short = v.amount < R.cost, fw = SC.finalWave(mid, D);
+    const stars = [1, 2, 3].map(i => p2ui('star-earned') ? `<img class="md-star" src="${esc(p2ui(i <= best ? 'star-earned' : 'star-empty'))}" alt="">` : `<span class="md-star">${i <= best ? '★' : '☆'}</span>`).join('');
+    const foes = fw.map(f => { const P = P2 && P2.enemies[f.art];
+      return `<li class="md-foe${f.boss ? ' boss' : ''}">${P ? `<img src="${esc(storyPic(P.portrait))}" alt="">` : ''}${f.boss ? `<span class="md-bb">${p2icon('rift-boss')}BOSS</span>` : ''}
+        <b>${esc(f.name)}</b><i>Lv ${f.level}</i></li>`; }).join('');
     let sweep;
-    if (!SC.canSweep(save, mid)) sweep = `<p class="hp-note">Auto Finish unlocks for this mission after a 3-star clear (no hero deaths).</p>`;
+    if (!SC.canSweep(save, mid)) sweep = `<p class="hp-note">Auto Finish unlocks here after you win this mission with 3 stars in a fight you play (no hero falls).</p>`;
     else {
       const opt = (n, label) => { const pl = SC.sweepPlan(save, mid, n, Date.now(), D);
-        return `<button class="st-sw" data-sweep="${n}" ${pl.ok ? '' : 'disabled'} title="${pl.ok ? `${pl.runs} run${pl.runs === 1 ? '' : 's'}: ${pl.cost} Energy` : esc(storyRefusal({ reason: pl.reason, need: cost * (n === 'max' ? 1 : n), have: v.amount }))}">${label}<i>⚡${pl.ok ? pl.cost : cost * (n === 'max' ? 1 : n)}</i></button>`; };
-      const maxPl = SC.sweepPlan(save, mid, 'max', Date.now(), D);
-      sweep = `<div class="st-sweep"><b>Auto Finish</b> <span class="hp-note">instant repeat: repeat rewards only, never first-clear rewards</span>
-        <div class="st-swrow">${opt(1, 'x1')}${opt(5, 'x5')}${opt('max', 'Max')}</div>
-        ${stConfirmMax === mid && maxPl.ok ? `<div class="st-confirm" role="alertdialog" aria-label="Confirm Max">Spend <b>⚡${maxPl.cost}</b> on <b>${maxPl.runs}</b> runs for about <b>${fmt(maxPl.gold)} gold</b> and <b>${maxPl.xp} XP</b> per hero?
-          <button class="st-sw go" id="stMaxYes">Confirm</button><button class="st-sw" id="stMaxNo">Cancel</button></div>` : ''}
-        <p class="hp-note">Per run: ⚡${cost} → ${rewardLine(mid, false)}</p></div>`;
+        return `<button class="st-sw${stAsk && stAsk.n === n ? ' on' : ''}" data-sweep="${n}" ${pl.ok ? '' : 'disabled'} aria-label="Auto Finish ${label}: ${pl.ok ? `${pl.runs} run${pl.runs === 1 ? '' : 's'} for ${pl.cost} Energy` : 'not enough Energy'}">${label}<i>⚡${pl.ok ? pl.cost : n === 'max' ? R.cost : R.cost * n}</i></button>`; };
+      const ask = stAsk && SC.sweepPlan(save, mid, stAsk.n, Date.now(), D);
+      sweep = `<div class="st-swrow" role="group" aria-label="Auto Finish amount">${opt(1, 'x1')}${opt(5, 'x5')}${opt('max', 'Max')}</div>
+        ${ask && ask.ok ? `<div class="st-confirm" role="group" aria-label="Confirm Auto Finish">Auto Finish <b>${ask.runs}×</b> for <b>⚡${ask.cost}</b> (you have ${ask.have}).
+          Guaranteed: <b>${fmt(ask.gold)} gold</b> and <b>${ask.xp} XP</b> per hero${R.sweep.gear ? `, ${R.sweep.gear * ask.runs} gear` : ''}.${R.sweep.possible ? ` <span class="st-poss">Possible loot: ${pct(R.sweep.possible)} chance of gear each run.</span>` : ''}
+          <span class="md-btns"><button class="st-sw go" id="stSwYes">Confirm</button><button class="st-sw" id="stSwNo">Cancel</button></span></div>` : ''}
+        <p class="hp-note">Instant repeat with your 3-star squad: no fight, no first-clear rewards, no stars, no quest credit. Per run ⚡${R.cost} → ${fmt(R.sweep.gold)} gold, ${R.sweep.xp} XP per hero.</p>`;
     }
-    $('stPanel').innerHTML = `<div class="st-ph"><span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span><h3>Mission ${p.m} · ${esc(missionTitle(mid))}</h3>${best ? starRow(best) : ''}</div>
-      <p class="st-enemy"><b>${esc(enc.label)}</b> ${esc(enc.twist)}${p.m === 45 ? `<br><em>${esc(chArt(p.ch).story.closingObjective)}</em>` : ''}</p>
-      <p class="st-rew">${best >= 1 ? 'Rewards' : '<b>First clear</b>'}: ${rewardLine(mid, best < 1)}</p>
-      <div class="st-fight"><button class="tobattle" id="stFight" ${st === 'locked' || short ? 'disabled' : ''}>Fight <i>⚡${cost}</i></button>
-        <p class="hp-note">${why ? `<b class="bad">${esc(why)}</b><br>` : ''}Energy is spent when the fight starts. Losing or giving up keeps it spent.</p></div>
-      ${st === 'locked' ? '' : sweep}${stNote ? `<p class="st-note" role="status">${stNote}</p>` : ''}`;
+    $('stDlgBox').innerHTML = `<div class="md-head"><button class="md-x" id="stDlgClose" aria-label="Back to the map (Escape)">← Back</button>
+        <span class="md-where">Chapter ${p.ch} · Mission ${p.m} of 45</span><span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span></div>
+      <h3 id="stDlgTitle">${esc(missionTitle(mid))}</h3>
+      <p class="md-story">${esc(missionLine(mid))}</p>
+      <div class="md-stars" aria-label="${best ? `${best} of 3 stars earned` : 'Not cleared yet'}">${stars}<span>${best ? `Best: ${best} of 3` : 'Not cleared yet'}</span></div>
+      <section class="md-wave" aria-label="Final wave">
+        <h4>${p2icon('wave')}Final Wave · ${fw.length ? 3 : 0} of 3</h4>
+        <p class="hp-note">The last wave of this mission. Waves 1 and 2 come first; nothing heals between them.</p>
+        <ul class="md-foes">${foes}</ul>
+      </section>
+      <section class="md-rew" aria-label="Rewards">
+        <h4>${R.first ? 'First clear rewards' : 'Rewards per win'}</h4>
+        <p>${p2icon('gold', 'Gold')}<b>${fmt(R.gold)} gold</b>${R.first ? ` <span class="hp-note">(${fmt(R.goldRepeat)} on later wins)</span>` : ''} · ${R.xp} XP per hero · ${gearLine(R.gear, R.possible)}</p>
+      </section>
+      <div class="md-go">
+        <p class="md-en">${p2icon('energy', 'Energy')}Cost <b>⚡${R.cost}</b> · You have <b>${v.amount}/${v.cap}</b>${v.full ? '' : ` <i>+1 in ${mmss(v.nextInMs)}</i>`}</p>
+        <button class="tobattle" id="stFight" ${short ? 'disabled' : ''}>Start Battle <i>⚡${R.cost}</i></button>
+        <p class="hp-note">${short ? `<b class="bad">Not enough Energy: costs ${R.cost}, you have ${v.amount}.</b><br>` : ''}Energy is spent when the fight starts. A loss or retreat keeps it spent and pays nothing.</p>
+      </div>
+      ${lastLine(mid)}
+      <section class="md-sweep" aria-label="Auto Finish"><h4>Auto Finish</h4>${sweep}</section>
+      ${stNote ? `<p class="st-note" role="status">${stNote}</p>` : ''}`;
+    if (keep) { const el = $(keep) || $('stDlgBox').querySelector(`[data-sweep="${keep}"]`); if (el && !el.disabled) el.focus(); }
+  }
+  function doSweep(n, seq) {
+    const mid = stDlg;
+    const pl = SC.sweepPlan(save, mid, n, Date.now(), D);
+    // seq: the save sequence when the confirm was shown. A second click (or a stale tab) no longer matches and is refused.
+    const r = SC.sweep(save, mid, n, Date.now(), Math.random, D, seq);
+    stAsk = null;
+    if (!r.ok) { stNote = esc(storyRefusal({ reason: r.reason, need: pl.costEach, have: pl.have })); return renderMission(); }
+    save = r.save; P.store(store, save);
+    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${r.drops.length ? `, gear: ${r.drops.map(it => esc(itemName(it))).join(', ')}` : ', no gear this time'}.`;
+    renderMission(); energyTick(true);
+    const y = $('stDlgBox').querySelector(`[data-sweep="${n}"]`); if (y && !y.disabled) y.focus(); else $('stDlgClose').focus();
   }
   function renderStoryList() {
     const c = chArt(stCh), l = c.legs[stLeg];
@@ -1422,19 +1583,13 @@
         <span class="st-rs">${st === 'locked' ? '🔒' : best ? starRow(best) : '<em>Next</em>'}</span><span class="st-rc">⚡${SC.costOf(m.id, D)}</span></button>`;
     }).join('');
   }
-  function selectMission(mid, focusList) {
-    stSel = mid; stConfirmMax = null; stNote = '';
+  // Clicking a node selects it; an unlocked one also opens the mission panel, a locked one says what opens it.
+  function selectMission(mid, focusList, open) {
+    stSel = mid; stNote = '';
     const p = SC.parse(mid, D); stLeg = Math.floor((p.m - 1) / 15);
     renderStory(false);
+    if (open && nodeState(mid) !== 'locked') return openMission(mid);
     const again = (focusList ? $('stList') : $('stMap')).querySelector(`[data-mid="${mid}"]`); if (again) again.focus();
-  }
-  function doSweep(n) {
-    const pl = SC.sweepPlan(save, stSel, n, Date.now(), D);
-    const r = SC.sweep(save, stSel, n, Date.now(), Math.random, D, save.story.seq);
-    if (!r.ok) { stNote = esc(storyRefusal({ reason: r.reason, need: pl.costEach, have: pl.have })); stConfirmMax = null; return renderStory(false); }
-    save = r.save; P.store(store, save); stConfirmMax = null;
-    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${r.drops.length ? `, gear: ${r.drops.map(it => esc(itemName(it))).join(', ')}` : ''}.`;
-    renderStory(false);
   }
   $('goStory').addEventListener('click', () => openStory());
   $('stBack').addEventListener('click', () => (qReturn ? backToQuests() : goHub()));
@@ -1444,31 +1599,45 @@
   $('stZoomOut').addEventListener('click', () => { stZoom = Math.max(1, (stZoom || 1) - 0.4); renderStoryMap(); scrollToNode(stSel); });
   $('stLegs').addEventListener('click', e => { const b = e.target.closest('[data-leg]'); if (!b) return; stLeg = +b.dataset.leg;
     const ms = chArt(stCh).legs[stLeg].missions, pick = ms.find(m => nodeState(m.id) === 'current') || ms[0]; selectMission(pick.id, true); scrollToNode(pick.id); });
-  $('stMap').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) selectMission(b.dataset.mid, false); });
-  $('stList').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) { selectMission(b.dataset.mid, true); scrollToNode(b.dataset.mid); } });
-  $('stPanel').addEventListener('click', e => {
-    if (e.target.closest('#stFight')) { storyCtx = { mid: stSel, token: null }; tab = 'heroes'; focusId = null; show('squad'); renderSquad(); return; }
-    if (e.target.closest('#stMaxNo')) { stConfirmMax = null; return renderStoryPanel(); }
-    if (e.target.closest('#stMaxYes')) return doSweep('max');
+  $('stMap').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) selectMission(b.dataset.mid, false, true); });
+  $('stList').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) { scrollToNode(b.dataset.mid); selectMission(b.dataset.mid, true, true); } });
+  $('stPanel').addEventListener('click', e => { if (e.target.closest('#stOpen')) openMission(stSel); });
+  $('stDlg').addEventListener('click', e => {
+    if (e.target === $('stDlg') || e.target.closest('#stDlgClose')) return closeMission();
+    if (e.target.closest('#stFight')) { const mid = stDlg; stDlg = null; $('stDlg').hidden = true; document.body.classList.remove('dlg-open');
+      storyCtx = { mid, token: null }; tab = 'heroes'; focusId = null; show('squad'); renderSquad(); return; }
+    if (e.target.closest('#stSwNo')) { stAsk = null; renderMission(); const b = $('stDlgBox').querySelector('[data-sweep]'); if (b) b.focus(); return; }
+    if (e.target.closest('#stSwYes')) { if (stAsk) doSweep(stAsk.n, stAsk.seq); return; }
     const sw = e.target.closest('[data-sweep]'); if (!sw || sw.disabled) return;
-    const n = sw.dataset.sweep === 'max' ? 'max' : +sw.dataset.sweep;
-    if (n === 'max') { stConfirmMax = stSel; renderStoryPanel(); const y = $('stMaxYes'); if (y) y.focus(); return; }
-    doSweep(n);
+    // every batch size asks first: quantity, total cost and guaranteed gold, then Confirm
+    stAsk = { n: sw.dataset.sweep === 'max' ? 'max' : +sw.dataset.sweep, seq: save.story.seq }; stNote = '';
+    renderMission(); const y = $('stSwYes'); if (y) y.focus();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('story').hidden) goHub(); });
+  $('stDlg').addEventListener('keydown', e => { // keep Tab inside the open panel
+    if (e.key !== 'Tab') return;
+    const f = [...$('stDlgBox').querySelectorAll('button:not([disabled])')]; if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || $('story').hidden) return;
+    if (stDlg) { e.preventDefault(); if (stAsk) { stAsk = null; renderMission(); $('stDlgClose').focus(); } else closeMission(); }
+    else goHub();
+  });
 
   // Team screen in Story context: the Rift tier picker is replaced by the mission
   function renderStorySquad() {
-    const mid = storyCtx.mid, p = SC.parse(mid, D), cost = SC.costOf(mid, D), v = SC.energyView(save, Date.now(), D), enc = SC.encounter(mid, D);
-    $('tierInfo').innerHTML = `<b>Chapter ${p.ch} · Mission ${p.m}: ${esc(missionTitle(mid))}</b> · ${esc(enc.label)}: ${esc(enc.twist)}<br>
-      Costs <b>⚡${cost}</b> Energy (you have ${v.amount}), spent when the fight starts and kept if you lose or give up.`;
-    $('startBtn').textContent = `Fight ⚡${cost}`;
+    const mid = storyCtx.mid, p = SC.parse(mid, D), cost = SC.costOf(mid, D), v = SC.energyView(save, Date.now(), D), fw = SC.finalWave(mid, D);
+    $('tierInfo').innerHTML = `<b>Chapter ${p.ch} · Mission ${p.m}: ${esc(missionTitle(mid))}</b> · 3 waves. Final wave: ${fw.map(f => `${f.boss ? '<b>' : ''}${esc(f.name)}${f.boss ? '</b>' : ''}`).join(', ')}.<br>
+      HP and ult energy carry from wave to wave. Costs <b>⚡${cost}</b> Energy (you have ${v.amount}), spent when the fight starts and kept if you lose or retreat.`;
+    $('startBtn').textContent = `Start Battle ⚡${cost}`;
     if (v.amount < cost) { $('startBtn').disabled = true; msg(`Not enough Energy: costs ${cost}, you have ${v.amount}.${v.full ? '' : ` Next point in ${mmss(v.nextInMs)}.`}`); }
   }
   // Settle a finished Story fight once, then show the result
   function storyEnd(rep) {
     const mid = storyCtx.mid;
-    const res = SC.settleFight(save, storyCtx.token, { win: rep.win, deaths: B.heroDeaths, heroIds: B.heroes.map(h => h.id), palId: B.pal.id }, Math.random, D);
+    // fallen: distinct deployed heroes who went down at any point (revived or not); wave reached for the record
+    const res = SC.settleFight(save, storyCtx.token, { win: rep.win, fallen: B.fallen.slice(), deaths: B.heroDeaths, wave: B.wave, waves: B.waves, heroIds: B.heroes.map(h => h.id), palId: B.pal.id }, Math.random, D);
     storyCtx.token = null;
     if (!res.ok) { toast('That fight was already settled.'); return openStory(mid); }
     save = res.save; P.store(store, save);
@@ -1480,10 +1649,14 @@
     $('rTipLabel').textContent = rep.win ? 'What went right' : 'What would have changed it';
     $('rTip').textContent = rep.tip;
     $('rStory').hidden = false;
+    const fellNames = B.fallen.map(id => B.heroes.find(h => h.id === id)).filter(Boolean).map(h => h.name);
+    const fellTxt = res.fallen ? `${res.fallen} hero${res.fallen === 1 ? '' : 'es'} fell (${esc(fellNames.join(', '))})` : 'Nobody fell';
     $('rStory').innerHTML = `<div class="r-stars">${starRow(res.stars)}</div>
-      <p>${rep.win ? `${B.heroDeaths} hero death${B.heroDeaths === 1 ? '' : 's'}: ${res.stars} star${res.stars === 1 ? '' : 's'}.${res.stars < 3 ? ' Win with nobody going down for 3 stars and Auto Finish.' : ' Auto Finish is unlocked for this mission.'}` : 'No stars. The Energy for this try stays spent.'}
+      <p class="r-wave">${rep.win ? `All ${B.waves} waves cleared` : `Reached wave ${B.wave} of ${B.waves}`} · ${fellTxt}.</p>
+      <p>${rep.win ? `${res.stars} star${res.stars === 1 ? '' : 's'} this time, best ${res.best}.${res.stars < 3 ? ' 3 stars needs a win where nobody falls, even if they get back up.' : ' Auto Finish is open for this mission.'}`
+        : 'No stars and no rewards. The Energy for this try stays spent.'}
       ${res.prevBest > res.stars ? ` Your best here stays ${res.prevBest} star${res.prevBest === 1 ? '' : 's'}.` : ''}</p>
-      ${res.gold > 0 ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold</p>` : ''}`;
+      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero · ${res.drops.length ? `${res.drops.length} gear` : 'no gear this time'}</p>` : ''}`;
     resultDetails(rep, res);
     const nxt = res.unlocked || (rep.win && SC.nextId(mid, D));
     $('rNext').hidden = !(rep.win && nxt && SC.isUnlocked(save, nxt, D));

@@ -212,7 +212,7 @@
     if (s.over) return;
     if (winner === 'heroes' && !living(s).length) { winner = 'boss'; reason = 'mutual-ko'; }
     s.over = true; s.winner = winner; s.endReason = reason;
-    note(s, 'end', winner === 'heroes' ? 'Boss defeated.' : 'Squad defeated.');
+    note(s, 'end', winner === 'heroes' ? (s.multi ? 'Final wave cleared.' : 'Boss defeated.') : 'Squad defeated.');
   }
 
   function gainEnergy(s, h, n) {

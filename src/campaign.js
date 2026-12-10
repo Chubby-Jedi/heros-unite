@@ -271,7 +271,8 @@
     if (!parse(mid, data)) return { ok: false, reason: 'bad-id' };
     if (!canSweep(n, mid)) return { ok: false, reason: 'not-3-star' };
     const cost = costOf(mid, data), e = reconcile(n.story.energy, now, data);
-    const runs = count === 'max' ? Math.floor(e.amount / cost) : (Number.isInteger(count) && count > 0 ? count : 0);
+    const cap = cfgOf(data).sweepMax || 50;
+    const runs = count === 'max' ? Math.min(cap, Math.floor(e.amount / cost)) : (Number.isInteger(count) && count > 0 && count <= cap ? count : 0);
     const R = cfgOf(data).rewards.repeat[kindOf(mid, data)];
     const goldEach = goldFor(mid, 'repeat', data);
     const plan = { mid, runs, costEach: cost, cost: runs * cost, have: e.amount, heroIds: n.story.lineup[mid].slice(), xpEach: R.xp, xp: R.xp * runs, dropsEach: R.drops, goldEach, gold: goldEach * runs };

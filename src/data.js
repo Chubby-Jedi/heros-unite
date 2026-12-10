@@ -190,6 +190,7 @@
       starsByDeaths: [3, 2, 1], // index = distinct heroes who fell in a won run (last entry covers more); a loss is 0
       // Gold per win (also per Auto Finish run): base + perChapter*(chapter-1) + perStep*floor((mission-1)/everyMissions),
       // x bossMult on missions 15/30/45. A first clear pays firstClearMult x that again, once. Losses pay no gold.
+      sweepMax: 50, // Auto Finish: most runs one batch (Max) settles at once
       gold: { base: 25, perChapter: 20, perStep: 2, everyMissions: 5, bossMult: 2, firstClearMult: 1 },
       // Rewards reuse hero XP and the gear drop rules. 'repeat' is paid on every win (and per sweep run);
       // 'first' is paid once, on the first win of that mission, on top of repeat. Never paid by a sweep.

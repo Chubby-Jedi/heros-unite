@@ -29,7 +29,7 @@ const walk = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).
 for (const f of walk(invDir)) { const m = f.match(/\.(png|webp)$/); if (m) invPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
 // Story maps: inlined, keyed by their path in campaign-art.json
 const storyPics = {};
-for (const f of walk(path.join(root, 'assets', 'story'))) if (f.endsWith('.webp')) storyPics[path.relative(root, f).split(path.sep).join('/')] = 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64');
+for (const f of walk(path.join(root, 'assets', 'story'))) { const m = /\.(webp|png)$/.exec(f); if (m) storyPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
 const questPics = {};
 for (const f of walk(path.join(root, 'assets', 'quests'))) { const m = /\.(webp|png)$/.exec(f); if (m) questPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
 html = html.replace(/<script src=/, () => `<script>window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);

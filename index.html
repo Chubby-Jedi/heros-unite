@@ -140,6 +140,7 @@
       <div class="st-list" id="stList" aria-label="Missions in this leg"></div>
     </div>
     <p class="hp-note st-local">Progress is saved in this browser only. It does not sync between devices.</p>
+    <div class="md-veil" id="stDlg" hidden><div class="md-box" id="stDlgBox" role="dialog" aria-modal="true" aria-labelledby="stDlgTitle" tabindex="-1"></div></div>
   </section>
 
   <!-- Quests ("Expedition Board"): lifetime progression tracks. All text, bars, rewards and buttons are live HTML;
@@ -267,10 +268,13 @@
         <path d="M940 392 l12 -40 l12 40Z" fill="#ff4f9a" opacity=".8"/><path d="M915 398 l8 -26 l8 26Z" fill="#c2255c"/></g>
         <g fill="#8fe07a" opacity=".5"><path d="M200 470 q4 -14 8 0Z"/><path d="M450 480 q4 -14 8 0Z"/><path d="M620 466 q4 -14 8 0Z"/><path d="M120 486 q4 -14 8 0Z"/></g>
       </svg>
+      <img class="bg arena-art" id="arenaArt" alt="" hidden>
       <div class="units" id="units"></div>
       <div class="fx" id="fx"></div>
       <div class="bosshud" id="bossHud"></div>
       <div class="callout" id="callout" aria-live="polite"></div>
+      <div class="wavebanner" id="waveBanner" role="status" hidden><b id="wbHead"></b><span id="wbSub"></span><span class="wbt"><i id="wbBar"></i></span>
+        <button class="gbtn" id="waveSkip" title="Skip the pause (Enter)">Next wave ▸</button></div>
       <div class="pausebox" id="pauseBox" hidden><h3>Paused</h3><p>You can still fire ults while paused.</p>
         <button class="gbtn" id="contBtn">▶ Continue</button><button class="gbtn" id="retreatBtn">Retreat</button></div>
     </div>
@@ -326,6 +330,7 @@
 <script src="src/invart.js"></script>
 <script src="src/campaign.js"></script>
 <script src="src/storyart.js"></script>
+<script src="src/storyp2.js"></script>
 <script src="src/questtracks.js"></script>
 <script src="src/quests.js"></script>
 <script src="src/ui.js"></script>

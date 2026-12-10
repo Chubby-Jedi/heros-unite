@@ -193,3 +193,30 @@ test('a worse replay never lowers best stars or re-locks Auto Finish', () => {
   assert.equal(s.story.best['ch01-m01'], 3); assert.equal(C.canSweep(s, 'ch01-m01'), true);
   assert.equal(C.canSweep(s, 'ch01-m02'), false, 'never unlocked by unlock status or a global count');
 });
+
+test('Auto Finish Max is capped by the batch safety limit as well as by Energy', () => {
+  const C = require('../src/campaign.js'), D = require('../src/data.js');
+  const now = 1e12;
+  let s = { gold: 0, story: { v: 1, energy: { amount: 500, at: now }, best: { 'ch01-m01': 3 }, lineup: { 'ch01-m01': ['taunt', 'warden', 'duelist', 'hexer', 'healer'] }, pending: null, seq: 0 } };
+  const cap = D.campaign.sweepMax;
+  const pl = C.sweepPlan(s, 'ch01-m01', 'max', now, D);
+  assert.ok(pl.ok); assert.equal(pl.runs, cap); assert.equal(pl.cost, cap * 5); // 500 Energy would allow 100 runs
+  assert.equal(C.sweepPlan(s, 'ch01-m01', cap + 1, now, D).ok, false);
+  s.story.energy.amount = 12; // short: Max takes what Energy allows, x5 is refused
+  assert.equal(C.sweepPlan(s, 'ch01-m01', 'max', now, D).runs, 2);
+  assert.equal(C.sweepPlan(s, 'ch01-m01', 5, now, D).reason, 'energy');
+});
+
+test('Phase 2 art is wired by id: every arena, enemy and icon resolves to a file, and every fought enemy has art', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..'), A = require('../assets/story/story-phase2-art.json'), GEN = require('../src/storyp2.js');
+  assert.deepEqual(GEN, A, 'src/storyp2.js is stale: run node tools/storyart.js');
+  const exists = f => fs.existsSync(path.join(root, f));
+  for (let ch = 1; ch <= 20; ch++) { const a = A.arenas['ch' + String(ch).padStart(2, '0')]; assert.ok(a && exists(a.path), `arena ch${ch}`); }
+  for (const [id, e] of Object.entries(A.enemies)) { assert.ok(exists(e.sprite), id + ' sprite'); assert.ok(exists(e.portrait), id + ' portrait'); }
+  for (const k of ['star-earned', 'star-empty', 'gold', 'energy', 'wave', 'rift-boss']) assert.ok(A.ui[k] && exists(A.ui[k]), 'ui ' + k);
+  const W = D.campaign.waves;
+  for (const id of Object.keys(W.roster)) assert.ok(A.enemies[id], 'roster enemy without art: ' + id);
+  for (const b of Object.values(W.bosses)) { assert.ok(A.enemies[b.id], 'boss without art: ' + b.id); assert.equal(A.enemies[b.id].name, b.name); }
+  for (const mid of ['ch01-m01', 'ch01-m15', 'ch07-m30', 'ch20-m45']) for (const f of C.finalWave(mid, D)) assert.ok(A.enemies[f.art], mid + ' ' + f.art);
+});
