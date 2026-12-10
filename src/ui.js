@@ -412,11 +412,45 @@
     drum: { ms: 420, hit: 0.3, f: [{ transform: 'none' }, { transform: 'scale(1.03,.94)', offset: 0.3 }, { transform: 'scale(.98,1.04)', offset: 0.5 }, { transform: 'scale(1.03,.94)', offset: 0.75 }, { transform: 'none' }] },
     claw: { ms: 520, hit: 0.6, f: [{ transform: 'none' }, { transform: 'rotate(6deg) translateX(4%)', offset: 0.4 }, { transform: 'rotate(-8deg) translateX(-8%) scale(1.04)', offset: 0.62 }, { transform: 'none' }] },
   };
+  // Motions for the cut-out parts. P() wraps a frame in a perspective so rotateX/Y read as depth.
+  const P3 = t => ({ transform: 'perspective(700px) ' + t });
+  const PART_MOVES = {
+    swing: { hit: 0.55, f: [P3('rotate(0)'), Object.assign(P3('rotate(-38deg) rotateY(-20deg)'), { offset: 0.35 }), Object.assign(P3('rotate(78deg) rotateY(25deg) scale(1.08)'), { offset: 0.55 }), Object.assign(P3('rotate(70deg) rotateY(20deg)'), { offset: 0.7 }), P3('rotate(0)')] },
+    drum: { hit: 0.3, f: [P3('rotate(0)'), Object.assign(P3('rotate(-18deg)'), { offset: 0.15 }), Object.assign(P3('rotate(58deg) rotateX(15deg)'), { offset: 0.3 }), Object.assign(P3('rotate(-10deg)'), { offset: 0.5 }), Object.assign(P3('rotate(58deg) rotateX(15deg)'), { offset: 0.68 }), P3('rotate(0)')] },
+    bash: { hit: 0.5, f: [P3('rotate(0)'), Object.assign(P3('translateX(-5%) rotateY(25deg)'), { offset: 0.3 }), Object.assign(P3('translateX(16%) rotateY(-30deg) scale(1.12)'), { offset: 0.5 }), Object.assign(P3('translateX(12%) rotateY(-20deg) scale(1.08)'), { offset: 0.65 }), P3('rotate(0)')] },
+    shoot: { hit: 0.5, f: [P3('rotate(0)'), Object.assign(P3('rotate(-4deg) translateY(-3%) rotateY(-15deg)'), { offset: 0.4 }), Object.assign(P3('rotate(-12deg) translateX(-7%) rotateY(10deg)'), { offset: 0.52 }), P3('rotate(0)')] },
+    staff: { hit: 0.5, f: [P3('rotate(0)'), Object.assign(P3('rotate(-22deg) translateY(-4%) rotateY(-25deg)'), { offset: 0.35 }), Object.assign(P3('rotate(28deg) rotateY(20deg)'), { offset: 0.55 }), P3('rotate(0)')] },
+    orb: { hit: 0.5, f: [Object.assign(P3('rotate(0) scale(1)'), { filter: 'none' }), Object.assign(P3('rotate(200deg) scale(1.5) rotateX(30deg)'), { filter: 'brightness(1.6)', offset: 0.5 }), Object.assign(P3('rotate(360deg) scale(1)'), { filter: 'none' })] },
+    spin: { hit: 0.5, f: [Object.assign(P3('rotateY(0)'), { filter: 'none' }), Object.assign(P3('translateY(-10%) rotateY(180deg) scale(1.15)'), { filter: 'brightness(1.7) drop-shadow(0 0 10px #6be0cc)', offset: 0.5 }), Object.assign(P3('rotateY(360deg)'), { filter: 'none' })] },
+    raise: { hit: 0.5, f: [Object.assign(P3('rotate(0)'), { filter: 'none' }), Object.assign(P3('translateY(-14%) rotateX(20deg) scale(1.15)'), { filter: 'brightness(1.6) drop-shadow(0 0 10px #c9a8ff)', offset: 0.45 }), Object.assign(P3('translateY(-10%) scale(1.1)'), { offset: 0.65 }), Object.assign(P3('rotate(0)'), { filter: 'none' })] },
+    keys: { hit: 0.6, f: [P3('rotate(0)'), Object.assign(P3('rotate(25deg) rotateY(30deg)'), { offset: 0.35 }), Object.assign(P3('rotate(-30deg) translateX(14%) rotateY(-25deg) scale(1.15)'), { offset: 0.6 }), P3('rotate(0)')] },
+  };
   // Plays the swing and returns ms (already speed-scaled) until the blow lands
   function swingArm(id, big) {
     const u = unitEl(id), rig = S.RIG[id === 'boss' ? 'rift' : id];
     if (!u || !rig || REDUCE) return 0;
     const pic = u.querySelector('.pic');
+    const def = S.PIC[id === 'boss' ? 'rift' : id];
+    if (pic && def && def.parts) {
+      // Rigged art: the weapon / shield / spell hand moves on its own layer (perspective gives the swing depth),
+      // and the body leans into it a little.
+      const ms = big ? 620 : 470;
+      let hitAt = 0.5;
+      def.parts.forEach(q => {
+        const m = PART_MOVES[q.move]; if (!m) return;
+        const el = pic.querySelector('.p-' + q.part);
+        anim(el, m.f, ms, { easing: 'ease-in-out' });
+        hitAt = m.hit;
+      });
+      // body: a softer copy of the old whole-figure pose, plus a turn toward the camera on the wind-up and away on the hit
+      const lean = POSE[rig.kind] || POSE.bash, n = lean.f.length;
+      anim(pic, lean.f.map((k, i) => {
+        const t = k.transform === 'none' ? '' : k.transform.replace(/(-?[\d.]+)(deg|%)/g, (_, v, u) => (v * 0.4).toFixed(2) + u);
+        const turn = i === 0 || i === n - 1 ? 0 : (i === 1 ? 18 : -14);
+        return Object.assign({}, k, { transform: `perspective(900px) rotateY(${turn}deg) ${t}` });
+      }), ms, { easing: 'ease-in-out' });
+      return dur(ms * hitAt);
+    }
     if (pic) {
       const m = POSE[rig.kind] || POSE.bash;
       anim(pic, m.f, big ? m.ms * 1.3 : m.ms, { easing: 'ease-in-out' });
@@ -429,7 +463,9 @@
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
     const el = bodyOf(id); if (!el) return;
-    anim(el, [{ filter: 'brightness(2.2)', transform: 'translateX(-7%) rotate(-3deg)' }, { filter: 'brightness(1)', transform: 'translateX(0)' }], 260);
+    // red hit tint + knock back, like the reference video
+    const dir = id === 'boss' ? 1 : -1;
+    anim(el, [{ filter: 'brightness(1.3) sepia(1) saturate(7) hue-rotate(-45deg)', transform: `translateX(${7 * dir}%) rotate(${3 * dir}deg)` }, { filter: 'brightness(1.15) sepia(.6) saturate(4) hue-rotate(-45deg)', offset: 0.4 }, { filter: 'none', transform: 'translateX(0)' }], 300);
   }
   function shake(power) { if (!REDUCE) anim(refs.arena, [{ transform: 'translate(0,0)' }, { transform: `translate(${power}px,${-power / 2}px)` }, { transform: `translate(${-power}px,${power / 2}px)` }, { transform: 'translate(0,0)' }], 260); }
   function slash(x, y, w, color, delay) {
@@ -537,7 +573,22 @@
     if (me) ring(me.x, me.y, col, me.w * 0.9, 380);
   }
 
+  // Ult moment: the arena dims for a beat and the skill's name drops in at the top.
+  function ultBanner(h) {
+    if (!refs || REDUCE) return;
+    const A = refs.arena;
+    A.querySelectorAll('.ultdim,.ultban').forEach(x => x.remove()); // several ults at once: newest name wins
+    const dim = document.createElement('div'), ban = document.createElement('div');
+    dim.className = 'ultdim'; ban.className = 'ultban'; ban.textContent = h.ult.name || '';
+    A.appendChild(dim); A.appendChild(ban);
+    const u = unitEl(h.id); if (u) u.classList.add('ulting');
+    const a = anim(dim, [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], 900);
+    anim(ban, [{ opacity: 0, transform: 'translate(-50%,-30px) scale(1.4)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1)', offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0, transform: 'translate(-50%,0) scale(1)' }], 1300);
+    setTimeout(() => { dim.remove(); ban.remove(); if (u) u.classList.remove('ulting'); }, dur(1300));
+    if (!a) { dim.remove(); }
+  }
   function ultFx(h) {
+    ultBanner(h);
     swingArm(h.id, true);
     const me = centerOf(h.id), bc = centerOf('boss', 0.5);
     (ULTMOVE[h.ult.key] || ULTMOVE.cast)(h.id);

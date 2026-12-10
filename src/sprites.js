@@ -255,10 +255,16 @@
   // feet at the bottom), <pic>-face.webp the portrait crop. To give a hero a different picture, change pic here.
   // flip mirrors the fighter so it faces the other way in battle. The old SVG drawings above are only a fallback.
   // dist/heros-unite.html inlines the files into window.HU_PICS.
+  // parts: moving layers cut by tools/rig.py (<pic>-base.webp is the picture without them). pivot is in the
+  // picture's 560x760 pixels and matches assets/art/rig.json; move names the motion in ui.js (PART_MOVES).
+  const arm = (pivot, move) => [{ part: 'arm', pivot, move }];
   const PIC = {
-    taunt: { pic: 'stone' }, warden: { pic: 'fishman' }, anvil: { pic: 'hammer' }, duelist: { pic: 'tiefling' },
-    archer: { pic: 'crossbow' }, hexer: { pic: 'oldwoman' }, healer: { pic: 'tree' }, drummer: { pic: 'goblin' },
-    mage: { pic: 'mishi' }, guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true },
+    taunt: { pic: 'stone', parts: arm([330, 400], 'bash') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
+    anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', parts: arm([330, 270], 'spin') },
+    archer: { pic: 'crossbow', parts: arm([250, 350], 'shoot') }, hexer: { pic: 'oldwoman', parts: arm([300, 250], 'raise') },
+    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', parts: arm([120, 265], 'drum') },
+    mage: { pic: 'mishi', parts: [{ part: 'arm', pivot: [130, 330], move: 'staff' }, { part: 'fx', pivot: [440, 100], move: 'orb' }] },
+    guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true, parts: arm([320, 240], 'keys') },
   };
   const picSrc = (id, face) => {
     const k = (PIC[id] ? PIC[id].pic : id) + (face ? '-face' : '');
@@ -267,7 +273,12 @@
 
   function svg(id, cls, face) {
     if (PIC[id]) {
-      return `<span class="${cls || 'art'} pic${face ? ' pf' : ''}${!face && PIC[id].flip ? ' flip' : ''}"><img class="pimg" src="${picSrc(id, face)}" alt="" draggable="false" decoding="async"></span>`;
+      const P = PIC[id], img = (src, c, st) => `<img class="${c}" src="${src}" alt="" draggable="false" decoding="async"${st ? ` style="${st}"` : ''}>`;
+      if (face) return `<span class="${cls || 'art'} pic pf">${img(picSrc(id, true), 'pimg')}</span>`;
+      if (!P.parts) return `<span class="${cls || 'art'} pic${P.flip ? ' flip' : ''}"><span class="rw">${img(picSrc(id), 'pimg')}</span></span>`;
+      const file = k => (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
+      const parts = P.parts.map(q => img(file(P.pic + '-' + q.part), `part p-${q.part}`, `transform-origin:${(q.pivot[0] / 5.6).toFixed(2)}% ${(q.pivot[1] / 7.6).toFixed(2)}%`)).join('');
+      return `<span class="${cls || 'art'} pic rigged${P.flip ? ' flip' : ''}"><span class="rw">${img(file(P.pic + '-base'), 'pimg')}${parts}</span></span>`;
     }
     const a = ART[id];
     let inner = '';

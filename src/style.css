@@ -160,9 +160,9 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 @keyframes twinkle{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:translateY(-4px)}}
 .unit.dead .idle::before,.unit.dead .idle::after{display:none}
 /* projectiles and bursts */
-.p{position:absolute;width:3.2%;aspect-ratio:1;margin:-1.6% 0 0 -1.6%}
+.p{position:absolute;z-index:9;width:3.2%;aspect-ratio:1;margin:-1.6% 0 0 -1.6%}
 .p svg{width:100%;height:100%;overflow:visible}
-.burst{position:absolute;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+.burst{position:absolute;z-index:9;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
 .fl{position:absolute;transform:translateX(-50%);font-weight:800;font-size:clamp(14px,1.7vw,19px);pointer-events:none;text-shadow:0 2px 3px #000;animation:up .9s ease-out forwards;white-space:nowrap;z-index:35}
 .fl.heal{color:var(--hp)}.fl.crit{color:var(--gold);font-size:clamp(17px,2vw,23px)}.fl.big{color:#ffe3f0;font-size:clamp(17px,2vw,23px)}.fl.ward{color:var(--shield)}.fl.abs{color:var(--shield)}.fl.slam{color:var(--pink);font-size:clamp(20px,2.4vw,28px)}.fl.ultn{color:var(--gold);font:400 clamp(14px,1.8vw,20px)/1 "Lilita One",system-ui,sans-serif}.fl.blast{color:#ffb3cf}
 @keyframes up{to{transform:translate(-50%,-44px);opacity:0}}
@@ -346,11 +346,13 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .townhero:has(.pic){width:10%;bottom:15%}
 /* Full-body fighters: they breathe in place instead of bobbing, and flip with the scale property so
    pose and breathing animations (which use transform) don't undo the flip. */
-.pic.flip .pimg{scale:-1 1}
+.pic.flip .rw{scale:-1 1}
 .unit .idle:has(.pic){animation:none}
-.unit .pic .pimg{transform-origin:50% 100%;filter:drop-shadow(0 4px 3px #000a);animation:breathe 2.8s ease-in-out infinite}
-.unit.hero:nth-child(odd) .pic .pimg{animation-duration:3.1s}
-.unit.dead .pic .pimg{animation:none}
+.pic .rw{display:block;position:relative}
+.pic .part{position:absolute;left:0;top:0;width:100%;height:auto;pointer-events:none;user-select:none}
+.unit .pic .rw{transform-origin:50% 100%;filter:drop-shadow(0 4px 3px #000a);animation:breathe 2.8s ease-in-out infinite}
+.unit.hero:nth-child(odd) .pic .rw{animation-duration:3.1s}
+.unit.dead .pic .rw{animation:none}
 @keyframes breathe{50%{transform:scale(1.012,1.022)}}
 .unit.hero{width:13.5%}.unit.hero.far{width:12%}
 .unit .aura.bubble{width:120%;height:96%;aspect-ratio:auto;bottom:0;border-radius:48%}
@@ -363,6 +365,15 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .wave{position:absolute;left:0;top:0;width:40%;z-index:30;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,79,200,.45) 60%,rgba(255,220,250,.8) 85%,transparent);border-radius:0 50% 50% 0}
 .p.whirl svg{animation:spin .5s linear infinite}
 @media(max-width:600px){.unit.hero{width:18%}.unit.hero.far{width:16%}}
-@media(prefers-reduced-motion:reduce){.unit .pic .pimg,.unit.boss.under .idle::after,.arena.tide::before{animation:none}}
+@media(prefers-reduced-motion:reduce){.unit .pic .rw,.unit.boss.under .idle::after,.arena.tide::before{animation:none}}
 .unit.boss .idle{position:relative}
-.paused .unit .pic .pimg{animation-play-state:paused}
+.paused .unit .pic .rw{animation-play-state:paused}
+/* Picked team sits at the top of the squad screen and stays in view while you scroll the roster */
+.sqtop{position:sticky;top:0;z-index:20;background:linear-gradient(var(--bg) 85%,transparent);padding:6px 0 30px;margin-bottom:6px}
+.sqtop .teambar{margin-top:0}
+.sqtop .err{text-align:center}
+
+/* ult moment: dim the arena, keep the caster bright, name banner at the top */
+.ultdim{position:absolute;inset:0;background:#000a;pointer-events:none;z-index:6}
+.unit.ulting{z-index:7!important}
+.ultban{position:absolute;left:50%;top:27%;transform:translateX(-50%);z-index:45;pointer-events:none;white-space:nowrap;font:400 clamp(22px,3.2vw,40px)/1.1 "Lilita One",system-ui,sans-serif;letter-spacing:.02em;color:#fff;padding:6px 26px;background:linear-gradient(90deg,transparent,#2b6fd6 20%,#2b6fd6 80%,transparent);text-shadow:0 2px 0 #0008,0 0 12px #8fd3ff}

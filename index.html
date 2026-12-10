@@ -112,6 +112,19 @@
   <!-- Squad select: "Gather your team" -->
   <section id="squad" class="screen" hidden>
     <button class="btn ghost small back" id="sqBack">← Town</button>
+    <div class="sqtop">
+      <div class="teambar">
+      <button class="palslot" id="palSlot" title="Change pal"></button>
+      <div class="slots" id="slots"></div>
+      <div class="go">
+        <div class="tiers" id="tiers" role="group" aria-label="Boss tier"></div>
+        <div class="power" title="Team power: rough total of your heroes' stats and levels"><span aria-hidden="true">⚔</span> <b id="power">0</b></div>
+        <button class="tobattle" id="startBtn">To battle!</button>
+      </div>
+    </div>
+    <p class="tierinfo" id="tierInfo"></p>
+      <div class="err" id="sqErr" role="status"></div>
+    </div>
     <div class="gather">
       <div class="tabs" role="tablist" aria-label="Pick">
         <button role="tab" id="tabHeroes" data-tab="heroes" aria-selected="true" class="on">Heroes</button>
@@ -124,18 +137,7 @@
         <div class="info" id="info" aria-live="polite"></div>
       </div>
     </div>
-    <div class="teambar">
-      <button class="palslot" id="palSlot" title="Change pal"></button>
-      <div class="slots" id="slots"></div>
-      <div class="go">
-        <div class="tiers" id="tiers" role="group" aria-label="Boss tier"></div>
-        <div class="power" title="Team power: rough total of your heroes' stats and levels"><span aria-hidden="true">⚔</span> <b id="power">0</b></div>
-        <button class="tobattle" id="startBtn">To battle!</button>
-      </div>
-    </div>
-    <p class="tierinfo" id="tierInfo"></p>
     <div class="sq-foot">
-      <div class="err" id="sqErr" role="status"></div>
       <div class="rec" id="lineupRec"></div>
       <span class="sq-meta" id="sqMeta"></span>
       <button class="btn ghost small" id="resetBtn">Reset progress</button>

@@ -168,6 +168,10 @@ tools/cutout.py     cuts a new render off its background into assets/art
 
 **Art:** each hero points at a picture in `PIC` in `src/sprites.js`. `assets/art/<pic>.webp` is the full-body fighter (560x760, feet at the bottom, facing right) and `<pic>-face.webp` is the square portrait. To give a hero a different picture, change its `pic`. New renders on a flat light background can be cut out with `python3 tools/cutout.py <image> <pic>` (needs Pillow and numpy). The boss is mirrored in battle (`flip`).
 
-**Movement:** heroes walk in, melee heroes march up to the boss and fight from there, and ranged heroes step into their shots. Ults each have their own move: leaps, charges, jumps and casts. The boss lunges at whoever it claws and leaps onto the hero it slams. Hits knock heroes back, and the winners celebrate. Limbs don't move, because each picture is one flat image. Real arm and weapon swings need the weapon on its own layer, or pose frames (idle, wind-up, strike).
+**Movement:** heroes walk in, melee heroes march up to the boss and fight from there, and ranged heroes step into their shots. Ults each have their own move: leaps, charges, jumps and casts. The boss lunges at whoever it claws and leaps onto the hero it slams. Hits knock heroes back, and the winners celebrate. Hits flash the target red. Ults dim the arena and drop the skill's name in at the top.
+
+**Weapon layers (2.5D):** `tools/rig.py` cuts the weapon arm, shield or spell hand out of each full-body picture, using the polygons and pivots in `assets/art/rig.json`. It writes two files: `<pic>-arm.webp` (the moving part) and `<pic>-base.webp` (the picture with the hole repainted). In battle the part swings, bashes or lifts around its pivot with a CSS perspective, so the swing has some depth. The body leans and turns with it. `PIC[...].parts` in `src/sprites.js` sets the motion for each hero, and `PART_MOVES` in `src/ui.js` holds the keyframes. The repaint behind a weapon is a guess, so it shows only mid-swing. Elbows and legs don't bend: that needs art drawn as separate pieces, or pose frames.
+
+Run `python3 tools/rig.py [pic...]` after changing rig.json, and run it for a picture again after replacing it.
 
 Saves live in your browser's local storage: levels, last lineup and per-lineup records. "Reset progress" on the squad screen wipes them.
