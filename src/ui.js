@@ -375,7 +375,7 @@
 
   // One unit per living foe of the current wave. Rebuilt when a new wave spawns (anim: drop the newcomers in).
   // Placement: the middle slot is the front one, so a wave-3 boss (always listed second) stands centre-front.
-  const FOE_POS = { 1: [[80, 3]], 2: [[72, 14], [87, 3]], 3: [[69, 20], [81, 3], [93, 20]], 4: [[67, 20], [78, 3], [89, 20], [95, 4]], 5: [[66, 22], [75, 3], [85, 22], [92, 4], [96, 24]] };
+  const FOE_POS = { 1: [[80, 3]], 2: [[72, 14], [87, 3]], 3: [[69, 20], [81, 3], [93, 20]], 4: [[66, 20], [77, 3], [87, 21], [92, 4]], 5: [[63, 22], [75, 3], [84, 25], [91, 5], [92, 30]] }; // centres <= 92% so nothing clips
   function buildFoes(animIn) {
     if (refs.foesWave === B.wave) return;
     refs.foesWave = B.wave;

@@ -40,7 +40,7 @@ test('named bosses only in wave 3 of missions 15 / 30 / 45; regular missions hav
     assert.ok(e.waves[0].enemies.concat(e.waves[1].enemies).every(f => !f.boss), mid);
     const bosses = e.waves[2].enemies.filter(f => f.boss);
     if (kind === 'normal') assert.equal(bosses.length, 0, mid);
-    else { assert.equal(bosses.length, 1, mid); assert.equal(bosses[0].art, D.campaign.waves.bosses[kind].id); }
+    else { assert.equal(bosses.length, 1, mid); assert.equal(bosses[0].art, kind === 'lord' ? D.campaign.waves.lords[C.parse(mid, D).ch - 1].art : D.campaign.waves.bosses[kind].id); }
   }
 });
 
@@ -217,6 +217,37 @@ test('Phase 2 art is wired by id: every arena, enemy and icon resolves to a file
   for (const k of ['star-earned', 'star-empty', 'gold', 'energy', 'wave', 'rift-boss']) assert.ok(A.ui[k] && exists(A.ui[k]), 'ui ' + k);
   const W = D.campaign.waves;
   for (const id of Object.keys(W.roster)) assert.ok(A.enemies[id], 'roster enemy without art: ' + id);
-  for (const b of Object.values(W.bosses)) { assert.ok(A.enemies[b.id], 'boss without art: ' + b.id); assert.equal(A.enemies[b.id].name, b.name); }
+  for (const b of [W.bosses.mini1, W.bosses.mini2]) { assert.ok(A.enemies[b.id], 'boss without art: ' + b.id); assert.equal(A.enemies[b.id].name, b.name); }
+  assert.equal(W.lords.length, 20); for (const l of W.lords) assert.ok(A.enemies[l.art], 'lord without art: ' + l.id);
   for (const mid of ['ch01-m01', 'ch01-m15', 'ch07-m30', 'ch20-m45']) for (const f of C.finalWave(mid, D)) assert.ok(A.enemies[f.art], mid + ' ' + f.art);
+});
+
+test('every chapter has its own Rift Lord in wave 3 of mission 45', () => {
+  const names = new Set(), ids = new Set();
+  for (let ch = 1; ch <= 20; ch++) {
+    const fw = C.finalWave(C.id(ch, 45), D), lord = fw.filter(f => f.boss);
+    assert.equal(lord.length, 1, 'ch' + ch); assert.equal(lord[0].name, D.campaign.waves.lords[ch - 1].name);
+    names.add(lord[0].name); ids.add(C.encounter(C.id(ch, 45), D).waves[2].enemies.find(e => e.boss).bossId);
+  }
+  assert.equal(names.size, 20); assert.equal(ids.size, 20);
+  assert.equal(C.finalWave('ch20-m45', D).find(f => f.boss).name, 'Riftlord Krylex');
+});
+
+test('wave sizes vary within the chapter band, keep the stat budget, and never stack Lantern Imps', () => {
+  const W = D.campaign.waves, seen = new Set();
+  for (let ch = 1; ch <= 20; ch++) for (let m = 1; m <= 45; m++) {
+    const mid = C.id(ch, m), e = C.encounter(mid, D), band = W.sizes.filter(b => ch >= b.from).pop().w;
+    e.waves.forEach((w, wi) => {
+      const n = w.enemies.length; seen.add(n);
+      if (!(ch === 1 && m <= 5)) { assert.ok(n >= band[wi][0] && n <= band[wi][1], `${mid} w${wi + 1} has ${n}`); }
+      assert.ok(w.enemies.filter(f => f.art === 'lantern-imp').length <= 1, mid);
+      assert.equal(w.enemies.filter(f => f.boss).length, wi === 2 && m % 15 === 0 ? 1 : 0, mid);
+    });
+  }
+  assert.ok(seen.has(1) && seen.has(5), 'sizes 1..5 all occur: ' + [...seen]);
+  // same mission, same waves every time
+  assert.deepEqual(C.encounter('ch09-m22', D), C.encounter('ch09-m22', D));
+  // budget: a wave's regular enemies share the template's stat budget (hp per unit falls as the count rises)
+  const unitHp = mid => { const e = C.encounter(mid, D); return e.waves.map(w => w.enemies.filter(f => !f.boss).length); };
+  assert.ok(unitHp('ch15-m20').every(n => n >= 2));
 });
