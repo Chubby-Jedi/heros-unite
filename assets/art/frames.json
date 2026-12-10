@@ -1,0 +1,173 @@
+{
+  "frameWidth": 768,
+  "frameHeight": 512,
+  "originX": 384,
+  "originY": 498,
+  "facing": "right",
+  "heroes": {
+    "mishi": {
+      "atlas": "mishi-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "mishi/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "mishi/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "mishi/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "mishi/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "mishi/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "mishi/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "mishi/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "mishi/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120
+    },
+    "goblin-drummer": {
+      "atlas": "goblin-drummer-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "goblin-drummer/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "goblin-drummer/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "goblin-drummer/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "goblin-drummer/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "strike": {
+          "file": "goblin-drummer/strike.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "goblin-drummer/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "goblin-drummer/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "goblin-drummer/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "strike",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "strike",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "strike",
+      "previewHurtMs": 120
+    }
+  }
+}

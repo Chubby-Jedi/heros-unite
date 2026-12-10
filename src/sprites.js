@@ -258,12 +258,18 @@
   // parts: moving layers cut by tools/rig.py (<pic>-base.webp is the picture without them). pivot is in the
   // picture's 560x760 pixels and matches assets/art/rig.json; move names the motion in ui.js (PART_MOVES).
   const arm = (pivot, move) => [{ part: 'arm', pivot, move }];
+  // Eight-pose pack (assets/art/frames.json, cut by tools/poses.py): the attack plays these frames in order.
+  // ms are the pack's suggested holds, used only as proportions: ui.js stretches the frames before the action
+  // pose over the existing wind-up and the rest over the recovery, so hit timing never changes.
+  const eight = action => ({ action, hurt: ['hurt', 120],
+    attack: [['anticipation', 55], ['windup', 85], ['release', 50], [action, 65], ['followthrough', 75], ['settle', 75]] });
+  const poseNames = P => P.poses ? P.poses.attack.map(f => f[0]).concat(P.poses.hurt ? [P.poses.hurt[0]] : []) : [];
   const PIC = {
     taunt: { pic: 'stone', parts: arm([330, 400], 'bash') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
     anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', parts: arm([330, 270], 'spin') },
     archer: { pic: 'crossbow', parts: arm([250, 350], 'shoot') }, hexer: { pic: 'oldwoman', parts: arm([300, 250], 'raise') },
-    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: ['windup', 'strike', 'hit'] },
-    mage: { pic: 'mishi', poses: ['windup', 'strike', 'hit'] },
+    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: eight('strike') },
+    mage: { pic: 'mishi', poses: eight('cast') },
     guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true, parts: arm([320, 240], 'keys') },
   };
   const picSrc = (id, face) => {
@@ -277,7 +283,7 @@
       if (face) return `<span class="${cls || 'art'} pic pf">${img(picSrc(id, true), 'pimg')}</span>`;
       const file = k => (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
       // pose frames (<pic>-windup.webp, -strike.webp, -hit.webp) sit stacked on top, hidden until ui.js flips to them
-      const poses = (P.poses || []).map(n => img(file(P.pic + '-' + n), `pose pz-${n}`)).join('');
+      const poses = poseNames(P).map(n => img(file(P.pic + '-' + n), `pose pz-${n}`)).join('');
       const wrap = (still, extra) => `<span class="${cls || 'art'} pic${extra || ''}${P.flip ? ' flip' : ''}"><span class="rw"><span class="still">${still}</span>${poses}</span></span>`;
       if (!P.parts) return wrap(img(picSrc(id), 'pimg'));
       const parts = P.parts.map(q => img(file(P.pic + '-' + q.part), `part p-${q.part}`, `transform-origin:${(q.pivot[0] / 5.6).toFixed(2)}% ${(q.pivot[1] / 7.6).toFixed(2)}%`)).join('');

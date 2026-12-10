@@ -272,6 +272,8 @@
     B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), tier: sel.tier, seed });
     show('battle');
     buildArena();
+    // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
+    refs.arena.querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
     running = true; paused = false; acc = 0;
     $('pauseBtn').textContent = 'Pause'; $('battle').classList.remove('paused'); $('pauseBox').hidden = true;
     introUntil = performance.now() + (REDUCE ? 0 : dur(1300));
@@ -431,7 +433,7 @@
     if (!u || !rig || REDUCE) return 0;
     const pic = u.querySelector('.pic');
     const def = S.PIC[id === 'boss' ? 'rift' : id];
-    if (pic && def && def.poses && (def.poses.includes('strike') || def.poses.includes('windup'))) return posePlay(pic, def, rig, big);
+    if (pic && def && def.poses) return posePlay(pic, def, big);
     if (pic && def && def.parts) {
       // Rigged art: the weapon / shield / spell hand moves on its own layer (perspective gives the swing depth),
       // and the body leans into it a little.
@@ -461,31 +463,36 @@
     anim(arm, m.f, big ? m.ms * 1.3 : m.ms, { easing: 'ease-in-out' });
     return dur((big ? m.ms * 1.3 : m.ms) * m.hit);
   }
-  // Pose frames: flip between drawn pictures (wind-up, then strike) instead of moving cut-out parts.
-  // Missing frames fall back: no wind-up -> the still holds until the strike.
-  function poseFrames(pic, name, from, to, ms) {
-    const el = pic.querySelector('.pz-' + name); if (!el) return false;
-    const e = 0.015;
-    anim(el, [{ opacity: 0 }, { opacity: 0, offset: Math.max(0, from - e) }, { opacity: 1, offset: from }, { opacity: 1, offset: to }, { opacity: 0, offset: Math.min(1, to + e) }, { opacity: 0 }], ms, { easing: 'linear' });
-    return true;
+  // Pose frames: flip between drawn pictures. This runs on the Web Animations clock (the browser's render clock),
+  // not the combat tick, so frames change smoothly at any speed setting. The window before the hit lands stays
+  // exactly what it was: frames before the action pose share it, the action pose starts on the hit, and the
+  // rest share the recovery, each in proportion to the pack's suggested hold.
+  const POSE_MS = 560, POSE_BIG = 760, POSE_HIT = 0.42, POSE_END = 0.86;
+  function showFrame(el, from, to, ms) {
+    if (!el || to <= from) return;
+    const e = 0.0005;
+    anim(el, [{ opacity: 0 }, { opacity: 0, offset: Math.max(0, from - e) }, { opacity: 1, offset: from }, { opacity: 1, offset: Math.max(from, to - e) }, { opacity: 0, offset: to }, { opacity: 0 }], ms, { easing: 'linear' });
   }
-  function posePlay(pic, def, rig, big) {
-    const ms = big ? 760 : 560, hit = 0.42, end = 0.86;
-    const hasW = poseFrames(pic, 'windup', 0.02, hit - 0.02, ms);
-    const hasS = poseFrames(pic, 'strike', hit, end, ms);
-    const start = hasW ? 0.02 : hit;
-    anim(pic.querySelector('.still'), [{ opacity: 1 }, { opacity: 1, offset: Math.max(0, start - 0.015) }, { opacity: 0, offset: start }, { opacity: 0, offset: hasS ? end : hit }, { opacity: 1, offset: (hasS ? end : hit) + 0.015 }, { opacity: 1 }], ms, { easing: 'linear' });
-    // the whole figure still leans in a little, so the frames don't just pop in place
-    const lean = POSE[rig.kind] || POSE.bash;
-    anim(pic, lean.f.map(k => Object.assign({}, k, { transform: k.transform === 'none' ? 'none' : k.transform.replace(/(-?[\d.]+)(deg|%)/g, (_, v, u) => (v * 0.5).toFixed(2) + u) })), ms, { easing: 'ease-in-out' });
-    return dur(ms * hit);
+  function posePlay(pic, def, big) {
+    const ms = big ? POSE_BIG : POSE_MS, F = def.poses.attack;
+    const ai = F.findIndex(f => f[0] === def.poses.action);
+    const pre = F.slice(0, ai), post = F.slice(ai);
+    const span = (list, a, b) => { const tot = list.reduce((t, f) => t + f[1], 0); let t = a; return list.map(f => { const s0 = t; t += (b - a) * f[1] / tot; return [f[0], s0, t]; }); };
+    const plan = span(pre, 0, POSE_HIT).concat(span(post, POSE_HIT, POSE_END));
+    plan.forEach(([n, a, b]) => showFrame(pic.querySelector('.pz-' + n), a, b, ms));
+    const st = pic.querySelector('.still');
+    anim(st, [{ opacity: 0 }, { opacity: 0, offset: POSE_END - 0.0005 }, { opacity: 1, offset: POSE_END }, { opacity: 1 }], ms, { easing: 'linear' });
+    return dur(ms * POSE_HIT);
   }
+  // Hurt frame: only on a confirmed hit (flash() is called when damage lands), and never over an attack.
   function hitPose(id) {
     const def = S.PIC[id === 'boss' ? 'rift' : id], u = unitEl(id);
-    if (!def || !def.poses || !def.poses.includes('hit') || !u) return;
-    const pic = u.querySelector('.pic'); if (!pic || pic.querySelector('.still').getAnimations().length) return; // mid-attack: keep the attack
-    poseFrames(pic, 'hit', 0.02, 0.8, 380);
-    anim(pic.querySelector('.still'), [{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1, offset: 0.82 }, { opacity: 1 }], 380, { easing: 'linear' });
+    if (!def || !def.poses || !def.poses.hurt || !u) return;
+    const pic = u.querySelector('.pic'), st = pic && pic.querySelector('.still');
+    if (!st || st.getAnimations().length) return;
+    const ms = def.poses.hurt[1];
+    showFrame(pic.querySelector('.pz-' + def.poses.hurt[0]), 0, 1, ms);
+    anim(st, [{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }], ms, { easing: 'linear' });
   }
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
