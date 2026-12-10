@@ -189,9 +189,11 @@
       // Rewards reuse hero XP and the gear drop rules. 'repeat' is paid on every win (and per sweep run);
       // 'first' is paid once, on the first win of that mission, on top of repeat. Never paid by a sweep.
       rewards: {
-        repeat: { normal: { xp: 6, drops: 0.3 }, mini1: { xp: 15, drops: 1 }, mini2: { xp: 15, drops: 1 }, lord: { xp: 25, drops: 2 } },
-        first: { normal: { xp: 10, drops: 0 }, mini1: { xp: 40, drops: 1 }, mini2: { xp: 40, drops: 1 }, lord: { xp: 80, drops: 3 } },
-        loss: { xp: 4 },
+        // gold is the chapter-1 mission-1 amount; it scales up with chapter and mission (goldCurve below)
+        repeat: { normal: { xp: 6, drops: 0.3, gold: 20 }, mini1: { xp: 15, drops: 1, gold: 60 }, mini2: { xp: 15, drops: 1, gold: 60 }, lord: { xp: 25, drops: 2, gold: 120 } },
+        first: { normal: { xp: 10, drops: 0, gold: 30 }, mini1: { xp: 40, drops: 1, gold: 150 }, mini2: { xp: 40, drops: 1, gold: 150 }, lord: { xp: 80, drops: 3, gold: 400 } },
+        loss: { xp: 4, gold: 0 },
+        goldCurve: { perChapter: 0.25, perMission: 0.01 }, // gold x (1 + perChapter*(chapter-1)) x (1 + perMission*(mission-1))
       },
       // Difficulty: chapter c uses scale = 1 + perChapter*(c-1); inside a chapter each mission adds perMission.
       // hp/dmg multiply the template; def adds to Armor and Magic defense.

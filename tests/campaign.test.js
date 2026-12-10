@@ -278,3 +278,27 @@ test('every mission builds a valid encounter; bosses use their own patterns; Kry
   const st = E.createBattle({ lineup, palId: 'guard', seed: 7, data: D, encounter: C.encounter('1-45', D) });
   assert.equal(st.boss.name, 'Rift Lord'); assert.equal(st.boss.maxHp, C.encounter('1-45', D).hp);
 });
+
+// ---- gold ----
+test('gold: paid on wins, scales with chapter and mission, first clear once, sweeps repeat-only', () => {
+  const R = D.campaign.rewards;
+  assert.equal(C.goldFor('1-1', 'repeat', D), R.repeat.normal.gold);
+  assert.ok(C.goldFor('1-44', 'repeat', D) > C.goldFor('1-2', 'repeat', D), 'later missions pay more');
+  assert.ok(C.goldFor('10-1', 'repeat', D) > C.goldFor('2-1', 'repeat', D), 'later chapters pay more');
+  assert.ok(C.goldFor('1-45', 'repeat', D) > C.goldFor('1-44', 'repeat', D), 'the Rift Lord pays more than a regular fight');
+  const s = clearedTo('1-15'); s.story.energy.amount = 100;
+  const a = play(s, '1-15', T0, { win: true, deaths: 0 });
+  assert.equal(a.gold, C.goldFor('1-15', 'repeat', D) + C.goldFor('1-15', 'first', D)); assert.equal(a.save.gold, a.gold);
+  const b = play(a.save, '1-15', T0, { win: true, deaths: 0 });
+  assert.equal(b.gold, C.goldFor('1-15', 'repeat', D)); assert.equal(b.save.gold, a.gold + b.gold);
+  const l = play(b.save, '1-15', T0, { win: false, deaths: 5 }); assert.equal(l.gold, C.goldFor('1-15', 'loss', D));
+  const p = C.sweepPlan(l.save, '1-15', 5, T0, D); assert.equal(p.gold, 5 * C.goldFor('1-15', 'repeat', D));
+  const sw = C.sweep(l.save, '1-15', 5, T0, rng0, D); assert.equal(sw.save.gold, l.save.gold + p.gold);
+});
+test('gold survives migration and bad values are repaired', () => {
+  assert.equal(C.normalize(P.newSave(), T0, D).gold, 0);
+  const old = P.newSave(); delete old.gold; assert.equal(C.normalize(old, T0, D).gold, 0);
+  assert.equal(C.normalize(Object.assign(P.newSave(), { gold: 'lots' }), T0, D).gold, 0);
+  assert.equal(C.normalize(Object.assign(P.newSave(), { gold: -50 }), T0, D).gold, 0);
+  assert.equal(C.normalize(Object.assign(P.newSave(), { gold: 1234.9 }), T0, D).gold, 1234);
+});

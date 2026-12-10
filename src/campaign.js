@@ -46,6 +46,7 @@
   function normalize(save, now, data) {
     const E = cfgOf(data).energy;
     const next = Object.assign({}, save);
+    next.gold = fin(next.gold) && next.gold > 0 ? Math.floor(next.gold) : 0;
     const s = save && save.story && typeof save.story === 'object' ? save.story : null;
     if (!s) { next.story = freshStory(now, data); return next; }
     const st = { v: 1, best: {}, lineup: {}, pending: null, seq: fin(s.seq) && s.seq >= 0 ? Math.floor(s.seq) : 0 };
@@ -124,6 +125,14 @@
     return B;
   }
 
+  // ---- Gold: earned in missions only, scaled by chapter and mission ------------------------------
+  function goldFor(mid, which, data) { // which: 'repeat' | 'first' | 'loss'
+    const R = cfgOf(data).rewards, p = parse(mid, data); if (!p) return 0;
+    const base = which === 'loss' ? (R.loss.gold || 0) : (R[which][p.kind].gold || 0), g = R.goldCurve || { perChapter: 0, perMission: 0 };
+    return round(base * (1 + g.perChapter * (p.ch - 1)) * (1 + g.perMission * (p.m - 1)));
+  }
+  const addGold = (save, n) => { save.gold = (fin(save.gold) && save.gold > 0 ? Math.floor(save.gold) : 0) + n; };
+
   // ---- Fights: pay once at a valid start, settle once ---------------------------------------------
   const stale = (save, expectSeq) => expectSeq != null && expectSeq !== save.story.seq;
   function clone(save) { return JSON.parse(JSON.stringify(save)); }
@@ -155,17 +164,19 @@
     const nid = nextId(mid, data), unlocked = firstClear && nid ? nid : null;
     if (stars > prevBest) st.best[mid] = stars;
     if (stars === 3) st.lineup[mid] = result.heroIds.slice();
-    let xp = 0, dropN = 0;
+    let xp = 0, dropN = 0, gold = 0;
     if (result.win) {
       const R = C.rewards.repeat[kind], F = C.rewards.first[kind];
       xp = R.xp + (firstClear ? F.xp : 0);
       dropN = rollCount(R.drops, rng) + (firstClear ? rollCount(F.drops, rng) : 0);
-    } else xp = C.rewards.loss.xp;
+      gold = goldFor(mid, 'repeat', data) + (firstClear ? goldFor(mid, 'first', data) : 0);
+    } else { xp = C.rewards.loss.xp; gold = goldFor(mid, 'loss', data); }
+    addGold(next, gold);
     const gains = P.grantXp(next, result.heroIds, xp, data);
     const drops = dropN ? P.rollDrops(next, result.heroIds, dropN, rng, data) : [];
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
-    return { ok: true, save: next, id: mid, stars, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp };
+    return { ok: true, save: next, id: mid, stars, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp, gold };
   }
   // Leaving a paid fight without a result: no refund, no rewards, no stars.
   function abandon(save, token) {
@@ -183,7 +194,8 @@
     const cost = costOf(mid, data), e = reconcile(n.story.energy, now, data);
     const runs = count === 'max' ? Math.floor(e.amount / cost) : (Number.isInteger(count) && count > 0 ? count : 0);
     const R = cfgOf(data).rewards.repeat[kindOf(mid, data)];
-    const plan = { mid, runs, costEach: cost, cost: runs * cost, have: e.amount, heroIds: n.story.lineup[mid].slice(), xpEach: R.xp, xp: R.xp * runs, dropsEach: R.drops };
+    const goldEach = goldFor(mid, 'repeat', data);
+    const plan = { mid, runs, costEach: cost, cost: runs * cost, have: e.amount, heroIds: n.story.lineup[mid].slice(), xpEach: R.xp, xp: R.xp * runs, dropsEach: R.drops, goldEach, gold: goldEach * runs };
     if (runs < 1) return Object.assign(plan, { ok: false, reason: count === 'max' ? 'energy' : 'bad-count' });
     if (plan.cost > e.amount) return Object.assign(plan, { ok: false, reason: 'energy' });
     return Object.assign(plan, { ok: true });
@@ -199,14 +211,15 @@
     st.energy = { amount: e.amount - plan.cost, at: e.at };
     st.seq++;
     const gains = P.grantXp(next, plan.heroIds, plan.xp, data);
+    addGold(next, plan.gold);
     let dropN = 0; for (let i = 0; i < plan.runs; i++) dropN += rollCount(plan.dropsEach, rng);
     const drops = dropN ? P.rollDrops(next, plan.heroIds, dropN, rng, data) : [];
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
-    return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp };
+    return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp, gold: plan.gold };
   }
 
   const api = { id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,
-    canSweep, starsFor, encounter, startFight, settleFight, abandon, sweepPlan, sweep };
+    canSweep, starsFor, goldFor, encounter, startFight, settleFight, abandon, sweepPlan, sweep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HU_CAMPAIGN = api;
 })(typeof window !== 'undefined' ? window : globalThis);

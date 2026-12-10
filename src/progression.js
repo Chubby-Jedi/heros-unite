@@ -7,7 +7,7 @@
 
   function newSave(data) {
     data = data || DEFAULT_DATA;
-    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {} };
+    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {}, gold: 0 };
   }
 
   function heroProgress(save, id) { return save.heroes[id] || { level: 1, xp: 0 }; }
