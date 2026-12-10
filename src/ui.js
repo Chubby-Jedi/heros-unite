@@ -260,7 +260,7 @@
   const peek = e => { const b = e.target.closest('[data-id],[data-pal]'); if (b) { const id = b.dataset.id || b.dataset.pal; if (id !== focusId) { focusId = id; $('info').innerHTML = infoFor(id); } } };
   $('roster').addEventListener('mouseover', peek); $('roster').addEventListener('focusin', peek);
   $('roleBar').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (b && !b.disabled) { roleFilter = b.dataset.role; renderSquad(); } });
-  document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; focusId = null; renderSquad(); } });
+  $('tabPal').closest('.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; focusId = null; renderSquad(); } });
   $('slots').addEventListener('click', e => {
     const c = e.target.closest('[data-cycle]'); if (c) return cycleRow(c.dataset.cycle);
     const r = e.target.closest('[data-remove]'); if (r) toggleHero(r.dataset.remove);
