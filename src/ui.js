@@ -1,6 +1,7 @@
 // Heros Unite interface: squad select, battle board, result screen. All rules live in engine.js.
 {
   const D = window.HU_DATA, E = window.HU_ENGINE, P = window.HU_PROGRESS, S = window.HU_SPRITES;
+  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART;
   const STEP = 0.05;
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,6 +14,12 @@
 
   // ---- State -------------------------------------------------------------------
   let save = P.load(store);
+  // Story Mode: add/repair save.story and save.gold. A fight that was paid for but never settled (tab closed,
+  // page refreshed mid-fight) counts as abandoned: its Energy stays spent and it pays nothing.
+  save = SC.normalize(save, Date.now(), D);
+  if (save.story.pending) save = SC.abandon(save, save.story.pending.token).save;
+  P.store(store, save);
+  let storyCtx = null; // { mid, token } while the team screen / battle / result belong to a Story mission
   let spNextIn = 0;
   function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
   tickSp();
@@ -24,7 +31,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'story', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -94,6 +101,9 @@
   // Records are per lineup per tier (tier I keeps the old key so earlier records carry over)
   const recKey = () => E.lineupKey(sel.lineup, sel.palId, D) + (sel.tier ? '#' + (sel.tier + 1) : '');
   function renderTiers() {
+    $('tiers').hidden = !!storyCtx;
+    if (storyCtx) return renderStorySquad();
+    $('startBtn').textContent = 'To battle!';
     const T = D.boss.tiers, un = save.tierUnlocked | 0;
     $('tiers').innerHTML = T.map((t, i) => `<button class="tierb${i === sel.tier ? ' on' : ''}" data-tier="${i}" ${i > un ? 'disabled' : ''}
       aria-pressed="${i === sel.tier}" title="${i > un ? `Beat Krylex ${T[i - 1].name} to unlock` : esc(t.twist)}">${i > un ? '🔒 ' : ''}${t.name}</button>`).join('');
@@ -225,8 +235,8 @@
     else if (!sel.lineup.length) msg('Tap heroes to add them. F / M / B shows which rows each hero can fight in.');
     sel.tier = Math.min(sel.tier, save.tierUnlocked | 0);
     renderTiers();
-    const rec = v.ok && save.records[recKey()];
-    $('lineupRec').textContent = rec ? `This exact lineup: ${rec.w} won, ${rec.l} lost${rec.best != null ? `, best ${rec.best.toFixed(1)}s` : ''}.` : v.ok ? 'New lineup: no record yet.' : '';
+    const rec = v.ok && !storyCtx && save.records[recKey()];
+    $('lineupRec').textContent = storyCtx ? '' : rec ? `This exact lineup: ${rec.w} won, ${rec.l} lost${rec.best != null ? `, best ${rec.best.toFixed(1)}s` : ''}.` : v.ok ? 'New lineup: no record yet.' : '';
     const tot = Object.values(save.records).reduce((a, r) => [a[0] + r.w, a[1] + r.l], [0, 0]);
     $('sqMeta').textContent = `Record ${tot[0]} won, ${tot[1]} lost`;
   }
@@ -260,7 +270,7 @@
   $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
   $('resetBtn').addEventListener('click', () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Click again to wipe levels and records'; setTimeout(() => { resetArmed = false; $('resetBtn').textContent = 'Reset progress'; }, 3000); return; }
-    resetArmed = false; save = P.newSave(D); tickSp(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
+    resetArmed = false; save = SC.normalize(P.newSave(D), Date.now(), D); tickSp(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
   });
 
   // ---- Battle -------------------------------------------------------------------------
@@ -287,9 +297,15 @@
   function startBattle(seed) {
     const v = E.validateLineup(sel.lineup, sel.palId, D);
     if (!v.ok) { show('squad'); renderSquad(); return msg(v.errors[0]); }
+    let encounter;
+    if (storyCtx) { // pay the mission's Energy once, here, for a valid start; a refused start costs nothing
+      const r = SC.startFight(save, storyCtx.mid, Date.now(), D, save.story.seq);
+      if (!r.ok) { show('squad'); renderSquad(); return msg(storyRefusal(r)); }
+      save = r.save; storyCtx.token = r.token; encounter = SC.encounter(storyCtx.mid, D);
+    }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -938,7 +954,14 @@
   $('pauseBtn').addEventListener('click', togglePause);
   $('contBtn').addEventListener('click', togglePause);
   $('retreatBtn').addEventListener('click', () => $('quitBtn').click());
-  $('quitBtn').addEventListener('click', () => { running = false; show('squad'); renderSquad(); });
+  $('quitBtn').addEventListener('click', () => {
+    running = false;
+    if (storyCtx && storyCtx.token) { // giving up a Story mission: Energy stays spent, no stars, no rewards
+      const r = SC.abandon(save, storyCtx.token); save = r.save; storyCtx.token = null; P.store(store, save);
+      toast('Mission abandoned. The Energy stays spent.');
+    }
+    show('squad'); renderSquad();
+  });
 
   document.addEventListener('keydown', e => {
     if ($('battle').hidden) return;
@@ -951,6 +974,9 @@
     if (!B.over || !$('result').hidden || $('battle').hidden) return;
     running = false;
     const rep = E.analyze(B);
+    if (storyCtx) return storyEnd(rep);
+    $('rStory').hidden = true; $('rNext').hidden = true; $('rMap').hidden = true;
+    $('rSame').textContent = 'Retry same seed'; $('rNew').textContent = 'Retry new seed';
     const key = recKey();
     const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time, tier: B.boss.tier, rng: Math.random }, D);
     save = res.save; P.store(store, save);
@@ -963,6 +989,13 @@
     $('rTipLabel').textContent = rep.win ? 'What went right' : 'What would have changed it';
     $('rTip').textContent = rep.tip;
 
+    resultDetails(rep, res);
+    $('rSeed').textContent = `Seed ${B.seed}. "Retry same seed" replays the same dice rolls. If anyone leveled up, their stats changed, so it won't be an exact replay.`;
+    show('result');
+    $('rSame').focus();
+  }
+  // Timeline, meter and XP: the same for Rift and Story fights
+  function resultDetails(rep, res) {
     const keep = ['ward-broken', 'ward-burst', 'mark-moved', 'slam', 'pal', 'enrage', 'death', 'end'];
     let deaths = 0;
     const tl = B.timeline.filter(e => keep.includes(e.type) && (e.type !== 'death' || deaths++ < 2)).slice(0, 7);
@@ -977,9 +1010,6 @@
     $('rXp').innerHTML = res.gains.map(g => `<div class="xrow"><span>${esc(nm(heroDef(g.id)))}</span>
       <span>+${g.xp} XP ${g.to > g.from ? `<span class="up">Lv ${g.from} → ${g.to}!</span>` : `<span class="meta">Lv ${g.to} · ${g.xpNow}/${g.xpNeed}</span>`}</span></div>`).join('');
     $('rXp').innerHTML += res.drops.length ? `<h3 class="r-loot">Gear found</h3><div class="loot">${res.drops.map(it => gearIcon(it, true)).join('')}</div><p class="meta">Equip it on the hero's page (Heroes, in town).</p>` : '';
-    $('rSeed').textContent = `Seed ${B.seed}. "Retry same seed" replays the same dice rolls. If anyone leveled up, their stats changed, so it won't be an exact replay.`;
-    show('result');
-    $('rSame').focus();
   }
 
   $('rSame').addEventListener('click', () => startBattle(B.seed));
@@ -997,8 +1027,10 @@
     const lv = Math.max(1, ...D.heroes.map(d => P.heroProgress(save, d.id).level));
     $('hubLv').textContent = 'Lv ' + lv;
     $('townQuip').textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
+    $('hubGold').textContent = fmt(save.gold || 0);
+    energyTick(true);
   }
-  function goHub() { running = false; show('hub'); renderHub(); }
+  function goHub() { running = false; storyCtx = null; show('hub'); renderHub(); }
   $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
   // ---------------- Hero pages ----------------
   // Tabs: each is a way to make one hero stronger. Only Skills and Stats exist so far; the others describe the
@@ -1147,6 +1179,225 @@
   }
   function openInv() { invTab = 'all'; show('inventory'); renderInv(); }
   $('navInv').addEventListener('click', openInv);
+
+  // ---- Story Mode ---------------------------------------------------------------------------------
+  // Map art and route share one box (aspect-ratio of the art), so nodes stay on the art at any size or zoom.
+  // Rules (energy, unlocks, stars, sweep) live in campaign.js; this only draws and calls them.
+  const ST_TYPE = { regular: 'Regular', 'mini-boss': 'Checkpoint', 'rift-lord': 'Rift Lord' };
+  const ST_KIND_ICON = { 'mini-boss': '☠', 'rift-lord': '♛' };
+  let stCh = 1, stSel = null, stLeg = 0, stZoom = null, stConfirmMax = null, stNote = '';
+  const chArt = n => ART.chapters[n - 1];
+  const mOf = mid => { const p = SC.parse(mid, D); return p && chArt(p.ch).legs.flatMap(l => l.missions)[p.m - 1]; };
+  const storyPic = src => (window.HU_STORY_PICS && HU_STORY_PICS[src]) || src;
+  const starRow = n => `<span class="st-stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
+  const mmss = ms => { const t = Math.ceil(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  function missionTitle(mid) {
+    const p = SC.parse(mid, D), c = chArt(p.ch), m = mOf(mid);
+    if (p.m === 15) return c.story.mission15;
+    if (p.m === 30) return c.story.mission30;
+    if (p.m === 45) return 'Rift Lord';
+    return `${ST_TYPE[m.type]} fight`;
+  }
+  function chapterUnlocked(n) { return SC.isUnlocked(save, SC.id(n, 1), D); }
+  function storyRefusal(r) {
+    if (r.reason === 'energy') return `Not enough Energy: this costs ${r.need}, you have ${r.have}.`;
+    if (r.reason === 'locked') return 'That mission is locked. Win the one before it first.';
+    if (r.reason === 'stale') return 'That was already done. The screen has been refreshed.';
+    if (r.reason === 'not-3-star') return 'Auto Finish unlocks after a 3-star clear of this mission.';
+    return 'That is not available.';
+  }
+  // Energy text everywhere it shows, recomputed from the save + clock (the timer only repaints)
+  let lastEnergy = null;
+  function energyTick(force) {
+    const v = SC.energyView(save, Date.now(), D);
+    const txt = `<b class="ic en">⚡</b> ${v.amount}/${v.cap} <i>${v.full ? 'Full' : '+1 in ' + mmss(v.nextInMs)}</i>`;
+    ['hubEnergy', 'stEnergy'].forEach(id => { const el = $(id); if (el) el.innerHTML = txt; });
+    if (v.amount !== lastEnergy || force) {
+      lastEnergy = v.amount;
+      if (!$('story').hidden) { renderStoryPanel(); renderStoryList(); }
+      if (!$('squad').hidden && storyCtx) renderStorySquad();
+    }
+    return v;
+  }
+  setInterval(() => { if (!$('hub').hidden || !$('story').hidden || (!$('squad').hidden && storyCtx)) energyTick(false); }, 1000);
+
+  function openStory(mid) {
+    stConfirmMax = null; stNote = '';
+    const target = mid || stSel || SC.frontier(save, D), p = SC.parse(target, D);
+    stCh = p.ch; stSel = target; stLeg = Math.floor((p.m - 1) / 15);
+    show('story'); renderStory(true);
+  }
+  function setChapter(n) {
+    if (n < 1 || n > ART.chapters.length) return;
+    stCh = n; stConfirmMax = null; stNote = '';
+    const fr = SC.frontier(save, D), fp = SC.parse(fr, D);
+    stSel = fp.ch === n ? fr : SC.id(n, chapterUnlocked(n) ? 45 : 1);
+    if (fp.ch > n) stSel = SC.id(n, 1);
+    stLeg = Math.floor((SC.parse(stSel, D).m - 1) / 15);
+    renderStory(true);
+  }
+  function renderStory(scroll) {
+    const c = chArt(stCh);
+    $('stTitle').innerHTML = `<small>Chapter ${stCh}</small> ${esc(c.name)}`;
+    $('stPrev').disabled = stCh <= 1;
+    $('stNext').disabled = stCh >= ART.chapters.length || !chapterUnlocked(stCh + 1);
+    $('stNext').title = $('stNext').disabled && stCh < ART.chapters.length ? 'Win this chapter’s Rift Lord to open the next chapter' : '';
+    const done45 = SC.bestOf(save, SC.id(stCh, 45)) >= 1;
+    $('stStory').innerHTML = done45 ? `<b>Chapter cleared.</b> ${esc(c.story.closingObjective)}` : esc(c.story.opening);
+    $('stGold').textContent = fmt(save.gold || 0);
+    $('stLegs').innerHTML = c.legs.map((l, k) => {
+      const a = l.missions[0].number, b = l.missions[l.missions.length - 1].number;
+      const cleared = l.missions.filter(m => SC.bestOf(save, m.id) >= 1).length;
+      return `<button role="tab" data-leg="${k}" aria-selected="${k === stLeg}" class="${k === stLeg ? 'on' : ''}">Leg ${k + 1} <i>${a}–${b}</i><em>${cleared}/15</em></button>`;
+    }).join('');
+    renderStoryMap(); renderStoryPanel(); renderStoryList(); energyTick(false);
+    if (scroll) scrollToNode(stSel);
+  }
+  function nodeState(mid) {
+    const best = SC.bestOf(save, mid);
+    if (best >= 1) return 'done';
+    return SC.isUnlocked(save, mid, D) ? 'current' : 'locked';
+  }
+  function renderStoryMap() {
+    const c = chArt(stCh), W = c.artWidth, H = c.artHeight;
+    if (stZoom == null) stZoom = innerWidth < 700 ? 2.2 : 1;
+    $('stMap').style.setProperty('--zw', (stZoom * 100) + '%');
+    $('stMap').style.aspectRatio = `${W} / ${H}`;
+    const pts = path => path.map(([x, y]) => `${(x * W).toFixed(1)},${(y * H).toFixed(1)}`).join(' ');
+    const legState = k => { const ms = c.legs[k].missions; return ms.every(m => SC.bestOf(save, m.id) >= 1) ? 'done' : SC.isUnlocked(save, ms[0].id, D) ? 'open' : 'locked'; };
+    const links = c.legs.slice(1).map((l, k) => { const a = c.legs[k].path[c.legs[k].path.length - 1], b = l.path[0];
+      return `<line class="st-link ${legState(k + 1)}" x1="${a[0] * W}" y1="${a[1] * H}" x2="${b[0] * W}" y2="${b[1] * H}"/>`; }).join('');
+    const legs = c.legs.map((l, k) => `<polyline class="st-leg ${legState(k)}${k === stLeg ? ' active' : ''}" points="${pts(l.path)}"/>`).join('');
+    const nodes = c.legs.flatMap(l => l.missions).map(m => {
+      const st = nodeState(m.id), best = SC.bestOf(save, m.id), kind = m.type;
+      const label = `Mission ${m.number}: ${missionTitle(m.id)}. ${st === 'locked' ? 'Locked.' : st === 'done' ? `${best} of 3 stars.` : 'Next to play.'} Costs ${SC.costOf(m.id, D)} Energy.`;
+      return `<button class="st-node ${st} t-${kind}${m.id === stSel ? ' sel' : ''}${Math.floor((m.number - 1) / 15) === stLeg ? ' inleg' : ''}" data-mid="${m.id}"
+        style="left:${(m.x * 100).toFixed(3)}%;top:${(m.y * 100).toFixed(3)}%" aria-label="${esc(label)}" title="${esc(label)}"${m.id === stSel ? ' aria-current="true"' : ''}>
+        <span class="n">${ST_KIND_ICON[kind] || m.number}</span>${kind !== 'regular' ? `<span class="bn">${m.number}</span>` : ''}${best ? starRow(best) : ''}</button>`;
+    }).join('');
+    $('stMap').innerHTML = `<img class="st-art" src="${esc(storyPic(c.art))}" alt="${esc(c.name)} map" draggable="false">
+      <svg class="st-route" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${links}${legs}</svg>${nodes}`;
+  }
+  function scrollToNode(mid) {
+    const b = $('stMap').querySelector(`[data-mid="${mid}"]`), sc = $('stScroll'); if (!b) return;
+    sc.scrollLeft = Math.max(0, b.offsetLeft - sc.clientWidth / 2);
+    sc.scrollTop = Math.max(0, b.offsetTop - sc.clientHeight / 2);
+  }
+  function rewardLine(mid, first) {
+    const R = D.campaign.rewards, k = SC.kindOf(mid, D), r = R.repeat[k], f = R.first[k];
+    const gold = SC.goldFor(mid, 'repeat', D) + (first ? SC.goldFor(mid, 'first', D) : 0);
+    const xp = r.xp + (first ? f.xp : 0), dr = r.drops + (first ? f.drops : 0);
+    return `<b class="ic gold">●</b> ${fmt(gold)} gold · ${xp} XP per hero · ${dr >= 1 ? `${dr} gear piece${dr === 1 ? '' : 's'}` : dr > 0 ? `${Math.round(dr * 100)}% chance of gear` : 'no gear'}`;
+  }
+  function renderStoryPanel() {
+    const mid = stSel, p = SC.parse(mid, D), m = mOf(mid), st = nodeState(mid), best = SC.bestOf(save, mid);
+    const enc = SC.encounter(mid, D), cost = SC.costOf(mid, D), v = SC.energyView(save, Date.now(), D);
+    const short = v.amount < cost;
+    const why = st === 'locked' ? `Locked. Win mission ${p.m === 1 ? `45 of chapter ${p.ch - 1}` : p.m - 1} first.`
+      : short ? `Not enough Energy: costs ${cost}, you have ${v.amount}. ${v.full ? '' : `Next point in ${mmss(v.nextInMs)}.`}` : '';
+    let sweep;
+    if (!SC.canSweep(save, mid)) sweep = `<p class="hp-note">Auto Finish unlocks for this mission after a 3-star clear (no hero deaths).</p>`;
+    else {
+      const opt = (n, label) => { const pl = SC.sweepPlan(save, mid, n, Date.now(), D);
+        return `<button class="st-sw" data-sweep="${n}" ${pl.ok ? '' : 'disabled'} title="${pl.ok ? `${pl.runs} run${pl.runs === 1 ? '' : 's'}: ${pl.cost} Energy` : esc(storyRefusal({ reason: pl.reason, need: cost * (n === 'max' ? 1 : n), have: v.amount }))}">${label}<i>⚡${pl.ok ? pl.cost : cost * (n === 'max' ? 1 : n)}</i></button>`; };
+      const maxPl = SC.sweepPlan(save, mid, 'max', Date.now(), D);
+      sweep = `<div class="st-sweep"><b>Auto Finish</b> <span class="hp-note">instant repeat: repeat rewards only, never first-clear rewards</span>
+        <div class="st-swrow">${opt(1, 'x1')}${opt(5, 'x5')}${opt('max', 'Max')}</div>
+        ${stConfirmMax === mid && maxPl.ok ? `<div class="st-confirm" role="alertdialog" aria-label="Confirm Max">Spend <b>⚡${maxPl.cost}</b> on <b>${maxPl.runs}</b> runs for about <b>${fmt(maxPl.gold)} gold</b> and <b>${maxPl.xp} XP</b> per hero?
+          <button class="st-sw go" id="stMaxYes">Confirm</button><button class="st-sw" id="stMaxNo">Cancel</button></div>` : ''}
+        <p class="hp-note">Per run: ⚡${cost} → ${rewardLine(mid, false)}</p></div>`;
+    }
+    $('stPanel').innerHTML = `<div class="st-ph"><span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span><h3>Mission ${p.m} · ${esc(missionTitle(mid))}</h3>${best ? starRow(best) : ''}</div>
+      <p class="st-enemy"><b>${esc(enc.label)}</b> ${esc(enc.twist)}${p.m === 45 ? `<br><em>${esc(chArt(p.ch).story.closingObjective)}</em>` : ''}</p>
+      <p class="st-rew">${best >= 1 ? 'Rewards' : '<b>First clear</b>'}: ${rewardLine(mid, best < 1)}</p>
+      <div class="st-fight"><button class="tobattle" id="stFight" ${st === 'locked' || short ? 'disabled' : ''}>Fight <i>⚡${cost}</i></button>
+        <p class="hp-note">${why ? `<b class="bad">${esc(why)}</b><br>` : ''}Energy is spent when the fight starts. Losing or giving up keeps it spent.</p></div>
+      ${st === 'locked' ? '' : sweep}${stNote ? `<p class="st-note" role="status">${stNote}</p>` : ''}`;
+  }
+  function renderStoryList() {
+    const c = chArt(stCh), l = c.legs[stLeg];
+    $('stList').innerHTML = `<h3 class="hp-h">Leg ${stLeg + 1} missions</h3>` + l.missions.map(m => {
+      const st = nodeState(m.id), best = SC.bestOf(save, m.id);
+      return `<button class="st-row ${st} t-${m.type}${m.id === stSel ? ' sel' : ''}" data-mid="${m.id}"${m.id === stSel ? ' aria-current="true"' : ''}>
+        <span class="st-num">${m.number}</span><span class="st-rt">${esc(missionTitle(m.id))}${m.type !== 'regular' ? ` <span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span>` : ''}</span>
+        <span class="st-rs">${st === 'locked' ? '🔒' : best ? starRow(best) : '<em>Next</em>'}</span><span class="st-rc">⚡${SC.costOf(m.id, D)}</span></button>`;
+    }).join('');
+  }
+  function selectMission(mid, focusList) {
+    stSel = mid; stConfirmMax = null; stNote = '';
+    const p = SC.parse(mid, D); stLeg = Math.floor((p.m - 1) / 15);
+    renderStory(false);
+    const again = (focusList ? $('stList') : $('stMap')).querySelector(`[data-mid="${mid}"]`); if (again) again.focus();
+  }
+  function doSweep(n) {
+    const pl = SC.sweepPlan(save, stSel, n, Date.now(), D);
+    const r = SC.sweep(save, stSel, n, Date.now(), Math.random, D, save.story.seq);
+    if (!r.ok) { stNote = esc(storyRefusal({ reason: r.reason, need: pl.costEach, have: pl.have })); stConfirmMax = null; return renderStory(false); }
+    save = r.save; P.store(store, save); stConfirmMax = null;
+    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${r.drops.length ? `, gear: ${r.drops.map(it => esc(itemName(it))).join(', ')}` : ''}.`;
+    renderStory(false);
+  }
+  $('goStory').addEventListener('click', () => openStory());
+  $('stBack').addEventListener('click', goHub);
+  $('stPrev').addEventListener('click', () => setChapter(stCh - 1));
+  $('stNext').addEventListener('click', () => setChapter(stCh + 1));
+  $('stZoomIn').addEventListener('click', () => { stZoom = Math.min(3, (stZoom || 1) + 0.4); renderStoryMap(); scrollToNode(stSel); });
+  $('stZoomOut').addEventListener('click', () => { stZoom = Math.max(1, (stZoom || 1) - 0.4); renderStoryMap(); scrollToNode(stSel); });
+  $('stLegs').addEventListener('click', e => { const b = e.target.closest('[data-leg]'); if (!b) return; stLeg = +b.dataset.leg;
+    const ms = chArt(stCh).legs[stLeg].missions, pick = ms.find(m => nodeState(m.id) === 'current') || ms[0]; selectMission(pick.id, true); scrollToNode(pick.id); });
+  $('stMap').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) selectMission(b.dataset.mid, false); });
+  $('stList').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) { selectMission(b.dataset.mid, true); scrollToNode(b.dataset.mid); } });
+  $('stPanel').addEventListener('click', e => {
+    if (e.target.closest('#stFight')) { storyCtx = { mid: stSel, token: null }; tab = 'heroes'; focusId = null; show('squad'); renderSquad(); return; }
+    if (e.target.closest('#stMaxNo')) { stConfirmMax = null; return renderStoryPanel(); }
+    if (e.target.closest('#stMaxYes')) return doSweep('max');
+    const sw = e.target.closest('[data-sweep]'); if (!sw || sw.disabled) return;
+    const n = sw.dataset.sweep === 'max' ? 'max' : +sw.dataset.sweep;
+    if (n === 'max') { stConfirmMax = stSel; renderStoryPanel(); const y = $('stMaxYes'); if (y) y.focus(); return; }
+    doSweep(n);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('story').hidden) goHub(); });
+
+  // Team screen in Story context: the Rift tier picker is replaced by the mission
+  function renderStorySquad() {
+    const mid = storyCtx.mid, p = SC.parse(mid, D), cost = SC.costOf(mid, D), v = SC.energyView(save, Date.now(), D), enc = SC.encounter(mid, D);
+    $('tierInfo').innerHTML = `<b>Chapter ${p.ch} · Mission ${p.m}: ${esc(missionTitle(mid))}</b> · ${esc(enc.label)}: ${esc(enc.twist)}<br>
+      Costs <b>⚡${cost}</b> Energy (you have ${v.amount}), spent when the fight starts and kept if you lose or give up.`;
+    $('startBtn').textContent = `Fight ⚡${cost}`;
+    if (v.amount < cost) { $('startBtn').disabled = true; msg(`Not enough Energy: costs ${cost}, you have ${v.amount}.${v.full ? '' : ` Next point in ${mmss(v.nextInMs)}.`}`); }
+  }
+  // Settle a finished Story fight once, then show the result
+  function storyEnd(rep) {
+    const mid = storyCtx.mid;
+    const res = SC.settleFight(save, storyCtx.token, { win: rep.win, deaths: B.heroDeaths, heroIds: B.heroes.map(h => h.id) }, Math.random, D);
+    storyCtx.token = null;
+    if (!res.ok) { toast('That fight was already settled.'); return openStory(mid); }
+    save = res.save; P.store(store, save);
+    $('rTitle').textContent = rep.win ? 'Victory' : 'Defeat';
+    $('rTitle').parentElement.classList.toggle('loss', !rep.win);
+    $('rHead').textContent = rep.headline;
+    $('rUnlock').hidden = !res.unlocked;
+    if (res.unlocked) { const np = SC.parse(res.unlocked, D); $('rUnlock').textContent = np.m === 1 ? `Chapter ${np.ch}: ${chArt(np.ch).name} unlocked!` : `Mission ${np.m} unlocked.`; }
+    $('rTipLabel').textContent = rep.win ? 'What went right' : 'What would have changed it';
+    $('rTip').textContent = rep.tip;
+    $('rStory').hidden = false;
+    $('rStory').innerHTML = `<div class="r-stars">${starRow(res.stars)}</div>
+      <p>${rep.win ? `${B.heroDeaths} hero death${B.heroDeaths === 1 ? '' : 's'}: ${res.stars} star${res.stars === 1 ? '' : 's'}.${res.stars < 3 ? ' Win with nobody going down for 3 stars and Auto Finish.' : ' Auto Finish is unlocked for this mission.'}` : 'No stars. The Energy for this try stays spent.'}
+      ${res.prevBest > res.stars ? ` Your best here stays ${res.prevBest} star${res.prevBest === 1 ? '' : 's'}.` : ''}</p>
+      ${res.gold > 0 ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold</p>` : ''}`;
+    resultDetails(rep, res);
+    const nxt = res.unlocked || (rep.win && SC.nextId(mid, D));
+    $('rNext').hidden = !(rep.win && nxt && SC.isUnlocked(save, nxt, D));
+    $('rNext').dataset.mid = nxt || '';
+    $('rMap').hidden = false;
+    const cost = SC.costOf(mid, D);
+    $('rSame').textContent = `Retry same seed ⚡${cost}`; $('rNew').textContent = `Retry ⚡${cost}`;
+    $('rSeed').textContent = `Chapter ${SC.parse(mid, D).ch}, mission ${SC.parse(mid, D).m}. Seed ${B.seed}. Each retry spends Energy again.`;
+    show('result');
+    (rep.win && !$('rNext').hidden ? $('rNext') : $('rNew')).focus();
+  }
+  $('rMap').addEventListener('click', () => { const mid = storyCtx ? storyCtx.mid : null; storyCtx = null; openStory(mid); });
+  $('rNext').addEventListener('click', () => { const mid = $('rNext').dataset.mid; storyCtx = null; openStory(mid); });
   $('invClose').addEventListener('click', () => { show('hub'); renderHub(); });
   $('invTabs').addEventListener('click', e => { const t = e.target.closest('[data-itab]'); if (t) { invTab = t.dataset.itab; renderInv(); } });
   $('invGrid').addEventListener('click', e => { const t = e.target.closest('[data-item]'); if (t) { invSel = t.dataset.item; renderInv(true); } });
@@ -1195,7 +1446,7 @@
     if ($('hero').hidden || e.target.closest('input')) return;
     if (e.key === 'ArrowLeft') stepHero(-1); else if (e.key === 'ArrowRight') stepHero(1); else if (e.key === 'Escape') $('heroClose').click();
   });
-  $('sqBack').addEventListener('click', goHub);
+  $('sqBack').addEventListener('click', () => { if (storyCtx) { const mid = storyCtx.mid; storyCtx = null; openStory(mid); } else goHub(); });
   $('rTown').addEventListener('click', goHub);
 
   renderSquad();

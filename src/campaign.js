@@ -3,7 +3,7 @@
 // the DOM or the real clock. Callers pass `now` (ms) so tests can drive time.
 //
 // Save shape (save.story, added without touching anything else in the save):
-//   { v: 1, energy: { amount, at }, best: { '1-1': 3, ... }, lineup: { '1-1': [heroIds] }, pending: null | { token, id, cost, at }, seq }
+//   { v: 1, energy: { amount, at }, best: { 'ch01-m01': 3, ... }, lineup: { 'ch01-m01': [heroIds] }, pending: null | { token, id, cost, at }, seq }
 //   best      highest stars ever earned per mission (0-3). A mission is cleared when best >= 1.
 //   lineup    the heroes of the latest 3-star clear: sweeps pay their XP and gear to this squad.
 //   pending   the fight that has been paid for but not settled. Settling clears it, so a result can only pay once.
@@ -13,9 +13,11 @@
   const round = Math.round;
 
   const cfgOf = data => data.campaign;
-  const id = (c, m) => c + '-' + m;
+  // Mission ids match the art pack (campaign-art.json): 'ch01-m01' ... 'ch20-m45'. They are also the save keys.
+  const pad = n => (n < 10 ? '0' : '') + n;
+  const id = (c, m) => 'ch' + pad(c) + '-m' + pad(m);
   function parse(mid, data) {
-    const C = cfgOf(data), m = /^(\d{1,2})-(\d{1,2})$/.exec(String(mid));
+    const C = cfgOf(data), m = /^ch(\d\d)-m(\d\d)$/.exec(String(mid));
     if (!m) return null;
     const ch = +m[1], mi = +m[2];
     if (ch < 1 || ch > C.chapters || mi < 1 || mi > C.missions) return null;
