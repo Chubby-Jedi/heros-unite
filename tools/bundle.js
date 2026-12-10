@@ -22,7 +22,12 @@ const stages = {};
 if (fs.existsSync(stageDir)) for (const f of fs.readdirSync(stageDir)) if (f.endsWith('.webp')) {
   stages[f.replace(/\.webp$/, '')] = 'data:image/webp;base64,' + fs.readFileSync(path.join(stageDir, f)).toString('base64');
 }
-html = html.replace(/<script src=/, () => `<script>window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};</script>\n<script src=`);
+// Inventory art: inlined, keyed by its path in src/invart.js
+const invPics = {};
+const invDir = path.join(root, 'assets', 'inventory');
+const walk = d => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]) : [];
+for (const f of walk(invDir)) { const m = f.match(/\.(png|webp)$/); if (m) invPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
+html = html.replace(/<script src=/, () => `<script>window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};</script>\n<script src=`);
 html = html.replace(/<script src="([^"]+)"><\/script>/g,
   (_, f) => `<script>\n${fs.readFileSync(path.join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script')}\n</script>`);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });

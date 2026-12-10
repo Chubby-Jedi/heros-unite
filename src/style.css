@@ -499,3 +499,40 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .bagi{display:inline-flex;align-items:center;gap:2px}.bagi b{color:#fff;margin-left:4px}
 .r-loot{margin:12px 0 6px}
 @media(max-width:600px){.gslot{width:58px;height:58px}.gslot .gs-ic{font-size:26px}}
+
+/* ---------------- Inventory ---------------- */
+/* Rarity (border, glow, stars) and stack counts come from here, not from the icon pictures. */
+.invframe{min-height:560px}
+.inv-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;border-radius:14px;pointer-events:none;opacity:.9}
+.inv-wrap{position:relative;z-index:1;display:grid;grid-template-columns:150px minmax(0,1fr) 300px;grid-template-areas:"tabs grid detail";gap:14px;align-items:start}
+.inv-tabs{grid-area:tabs;display:flex;flex-direction:column;gap:8px}
+.inv-tabs button{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid #6a4a22;background:linear-gradient(#3a2414,#24150c);color:#f0e4cc;font:400 18px/1 "Lilita One",system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 0 #1a0e06}
+.inv-tabs button.on{background:linear-gradient(#4ac23a,#2a7a22);border-color:#bff0a0;color:#fff}
+.inv-tabs button i{font:800 12px/1 Nunito,sans-serif;font-style:normal;background:#0008;border-radius:6px;padding:3px 6px}
+.inv-grid,.inv-detail{background:#140c06cc;border:2px solid #8a6024;border-radius:12px;box-shadow:inset 0 0 18px #000a}
+.inv-grid{grid-area:grid;display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:10px;padding:12px;align-content:start;min-height:220px}
+.inv-detail{grid-area:detail;padding:14px;text-align:center}
+.itile{position:relative;aspect-ratio:1;padding:8px 8px 16px;border-radius:12px;border:3px solid var(--gc);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--gc) 45%,#1a1008),#120a05 80%);box-shadow:inset 0 0 14px #000c,0 3px 0 #0008;cursor:pointer;display:grid;place-items:center}
+.itile img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #000a);pointer-events:none}
+.itile .ii-emoji{font-size:34px}
+.itile .stars-row{position:absolute;left:0;right:0;bottom:3px;font-size:10px;line-height:1;color:#ffd84a;text-shadow:0 1px 0 #000}
+.itile .stars-row i{display:none}
+.itile .iq{position:absolute;right:-6px;top:-8px;min-width:24px;padding:2px 6px;border-radius:10px;background:#1a1008;border:2px solid var(--gc);color:#fff;font:800 13px/1.1 Nunito,sans-serif}
+.itile:hover{filter:brightness(1.12)}
+.itile.sel{outline:3px solid #ffe36a;outline-offset:2px;box-shadow:0 0 16px color-mix(in srgb,var(--gc) 70%,transparent),inset 0 0 14px #000c}
+.itile:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.itile.big{width:132px;margin:4px auto 8px;cursor:default}
+.itile.big .stars-row{font-size:13px}
+.inv-name{margin:4px 0 6px;font:400 24px/1.1 "Lilita One",system-ui,sans-serif;text-shadow:0 2px 0 #000}
+.inv-rar{display:flex;gap:8px;justify-content:center;align-items:center;margin:0 0 10px}
+.rtag{font:800 12px/1 Nunito,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:color-mix(in srgb,var(--gc) 55%,#000);border:2px solid var(--gc);border-radius:6px;padding:4px 8px}
+.inv-facts{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 10px;text-align:left}
+.inv-facts dt{color:var(--dim);font-weight:800}
+.inv-facts dd{margin:0;color:#f6e7c4}
+.inv-empty{grid-column:1/-1;color:#f0e4cc;text-align:center;margin:30px 10px}
+@media(max-width:800px){
+  .inv-wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"tabs" "detail" "grid"}
+  .inv-tabs{flex-direction:row}.inv-tabs button{flex:1}
+  .inv-grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
+  .itile.big{width:104px}
+}

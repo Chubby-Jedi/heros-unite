@@ -24,7 +24,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -1109,6 +1109,55 @@
   function openHero(id) { heroId = id; show('hero'); renderHero(); }
   function stepHero(dir) { const o = heroOrder(), i = o.indexOf(heroId); heroId = o[(i + dir + o.length) % o.length]; renderHero(); }
   $('navHeroes').addEventListener('click', () => { show('heroes'); renderHeroes(); });
+
+  // ---- Inventory: browse and inspect owned items (save.inv). Display only: no selling, buying or crafting. ----
+  const INV_TABS = [['all', 'All'], ['equipment', 'Equipment']]; // only categories that exist in the game
+  let invTab = 'all', invSel = null;
+  const invIcon = slot => { const u = window.HU_INV && HU_INV.iconUrl(slot); return u ? `<img src="${esc(u)}" alt="" draggable="false">` : `<span class="ii-emoji">${slotDef(slot).icon}</span>`; };
+  function invItems() {
+    const order = GD.slots.map(x => x.id);
+    return Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && slotDef(parseItem(it).slot))
+      .map(([it, n]) => Object.assign(parseItem(it), { it, n }))
+      .sort((a, b) => b.star - a.star || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
+  }
+  function invBonusText(slot, star) { // the actual bonus this piece gives when equipped
+    const sd = slotDef(slot);
+    if (sd.stat === 'atk') return `Attack +${Math.round(sd.pct * star * 100)}% (Physical or Magic, whichever the hero uses)`;
+    return gearBonusText(null, slot, star);
+  }
+  function invTile(p, big) {
+    return `<button class="itile${big ? ' big' : ''}${!big && p.it === invSel ? ' sel' : ''}" ${big ? 'tabindex="-1" aria-hidden="true"' : `data-item="${esc(p.it)}" aria-pressed="${p.it === invSel}" aria-label="${esc(itemName(p.it))}, ${p.n}"`} style="--gc:${p.r.color}">
+      ${invIcon(p.slot)}${stars(p.star)}${p.n > 1 || big ? `<b class="iq">×${p.n}</b>` : ''}</button>`;
+  }
+  function renderInv(focus) {
+    const bg = window.HU_INV && HU_INV.bgUrl(); if (bg && $('invBg').getAttribute('src') !== bg) $('invBg').src = bg;
+    const items = invItems(); // every item today is equipment, so both tabs list the same things
+    if (!items.some(p => p.it === invSel)) invSel = items.length ? items[0].it : null;
+    $('invTabs').innerHTML = INV_TABS.map(([k, label]) => `<button role="tab" data-itab="${k}" aria-selected="${k === invTab}" class="${k === invTab ? 'on' : ''}">${label}<i>${items.length}</i></button>`).join('');
+    $('invGrid').innerHTML = items.length ? items.map(p => invTile(p)).join('')
+      : '<p class="inv-empty">Your bag is empty. Gear drops from Rift Bosses: 3 pieces a win (more on higher tiers), 1 on a loss.</p>';
+    const p = items.find(x => x.it === invSel);
+    $('invDetail').innerHTML = p ? `${invTile(p, true)}
+      <h3 class="inv-name" style="color:${p.r.color}">${esc(itemName(p.it))}</h3>
+      <p class="inv-rar"><span class="rtag" style="--gc:${p.r.color}">${esc(p.r.name)}</span>${stars(p.star)}</p>
+      <dl class="inv-facts"><dt>Count</dt><dd>${p.n}</dd><dt>Slot</dt><dd>${esc(p.sd.name)}</dd><dt>Bonus</dt><dd>${esc(invBonusText(p.slot, p.star))}</dd></dl>
+      <p class="hp-note">Fits heroes at ${p.star}★ (${esc(p.r.name)} set). Equip it from that hero's page, on the Gear tab.</p>`
+      : '<p class="hp-note">Select an item to see what it does.</p>';
+    if (focus) { const b = $('invGrid').querySelector('.itile.sel'); if (b) b.focus(); }
+  }
+  function openInv() { invTab = 'all'; show('inventory'); renderInv(); }
+  $('navInv').addEventListener('click', openInv);
+  $('invClose').addEventListener('click', () => { show('hub'); renderHub(); });
+  $('invTabs').addEventListener('click', e => { const t = e.target.closest('[data-itab]'); if (t) { invTab = t.dataset.itab; renderInv(); } });
+  $('invGrid').addEventListener('click', e => { const t = e.target.closest('[data-item]'); if (t) { invSel = t.dataset.item; renderInv(true); } });
+  $('invGrid').addEventListener('keydown', e => { // arrow keys move the selection through the grid
+    const tiles = [...$('invGrid').querySelectorAll('[data-item]')], i = tiles.findIndex(t => t === document.activeElement); if (i < 0) return;
+    const cols = Math.max(1, tiles.filter(t => t.offsetTop === tiles[0].offsetTop).length);
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + cols, ArrowUp: i - cols, Home: 0, End: tiles.length - 1 }[e.key];
+    if (j == null) return; e.preventDefault();
+    const k = Math.max(0, Math.min(tiles.length - 1, j)); invSel = tiles[k].dataset.item; renderInv(true);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('inventory').hidden) $('invClose').click(); });
   $('heroesClose').addEventListener('click', () => { show('hub'); renderHub(); });
   $('heroSearch').addEventListener('input', renderHeroes);
   $('heroGrid').addEventListener('click', e => { const b = e.target.closest('[data-hero]'); if (b) openHero(b.dataset.hero); });

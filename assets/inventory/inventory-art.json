@@ -1,0 +1,19 @@
+{
+  "background": "assets/inventory/inventory-room.webp",
+  "gearSlots": {
+    "weapon": "assets/inventory/icons/weapon.png",
+    "helm": "assets/inventory/icons/helm.png",
+    "armor": "assets/inventory/icons/armor.png",
+    "charm": "assets/inventory/icons/charm.png",
+    "gloves": "assets/inventory/icons/gloves.png",
+    "boots": "assets/inventory/icons/boots.png"
+  },
+  "conceptIcons": {
+    "recipe": "assets/inventory/icons/recipe.png",
+    "consumable": "assets/inventory/icons/consumable.png",
+    "coins": "assets/inventory/icons/coins.png",
+    "pattern": "assets/inventory/icons/pattern.png",
+    "fragment": "assets/inventory/icons/fragment.png",
+    "soul-stone": "assets/inventory/icons/soul-stone.png"
+  }
+}

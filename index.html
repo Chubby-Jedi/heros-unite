@@ -108,7 +108,7 @@
 
       <nav class="hubnav">
         <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
-        <button class="navb off" disabled><span class="ni">🎒</span>Inventory<i>soon</i></button>
+        <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
         <button class="navb off" disabled><span class="ni">📜</span>Quests<i>soon</i></button>
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
@@ -117,6 +117,20 @@
   </section>
 
   <!-- Heroes: the roster -->
+  <!-- Inventory: browse what you own and inspect it. No selling, buying or crafting. -->
+  <section id="inventory" class="screen" hidden aria-labelledby="invTitle">
+    <div class="frame hframe invframe">
+      <img class="inv-bg" id="invBg" alt="" aria-hidden="true" decoding="async">
+      <h2 class="ribbon" id="invTitle">Inventory</h2>
+      <button class="xbtn" id="invClose" aria-label="Back to town">✕</button>
+      <div class="inv-wrap">
+        <div class="inv-tabs" id="invTabs" role="tablist" aria-label="Item type"></div>
+        <div class="inv-detail" id="invDetail" aria-live="polite"></div>
+        <div class="inv-grid" id="invGrid" aria-label="Items"></div>
+      </div>
+    </div>
+  </section>
+
   <section id="heroes" class="screen" hidden aria-labelledby="heroesTitle">
     <div class="frame hframe">
       <h2 class="ribbon" id="heroesTitle">Heroes</h2>
@@ -264,6 +278,7 @@
 <script src="src/progression.js"></script>
 <script src="src/sprites.js"></script>
 <script src="src/stages.js"></script>
+<script src="src/invart.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>
