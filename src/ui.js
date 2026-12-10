@@ -1567,7 +1567,7 @@
       </section>
       ${fb ? `<section class="md-rew md-first" aria-label="First clear bonus">
         <h4>First Clear Bonus <span class="hp-note">once, on your first win</span></h4>
-        <p>+<b>${fmt(fb.gold)} gold</b> · +<b>${fb.xp} XP</b> per hero · +${pieces(fb.gear, fb.possible)} from the gear below</p>
+        <p>+<b>${fmt(fb.gold)} gold</b> · +<b>${fb.xp} XP</b> per hero${fb.gear || fb.possible ? ` · +${pieces(fb.gear, fb.possible)} from the gear below` : ''}</p>
       </section>` : ''}
       <section class="md-rew md-gear" aria-label="Gear drops">
         <h4>Gear Drops</h4>
