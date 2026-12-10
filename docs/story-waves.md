@@ -14,6 +14,12 @@ Status: v1 rules. Numbers live in `src/data.js` → `campaign` and are tuning, n
   These are templates, not 2,700 hand-balanced fights.
 - Wave 1 is a steady opener (×0.85), wave 2 is tougher (×1.0), wave 3 is the finale (×1.1).
   On missions 15/30/45 the named boss is only in wave 3.
+- Wave size varies: each wave's enemy count comes from a [min, max] band that grows with the chapter
+  (`campaign.waves.sizes`, 1–2 early up to 3–5 late; the boss counts as one), fixed per mission. Extra enemies
+  come from `waves.fill` (at most one Lantern Imp per wave). A wave keeps its template's stat budget, so five
+  enemies are each weaker than two. Chapter 1 missions 1–5 keep their fixed opening waves.
+- Every chapter has its own Rift Lord (`waves.lords`, one per chapter, provisional names). Until their art
+  exists they all use Krylex's art; chapter 20's lord is Riftlord Krylex himself.
 - The mission panel's "Final Wave · 3 of 3" portraits come from `campaign.finalWave(mid)`, which reads
   wave 3 of the same `encounter(mid)` object the engine fights. The preview can't drift from the fight.
 
@@ -35,8 +41,8 @@ When the last foe of wave 1 or 2 falls:
 
 ## Who the heroes hit
 
-All heroes focus one foe: a foe with a Rift Ward up (break it or it explodes), otherwise the first
-standing non-boss foe (so a Lantern Imp behind the boss can't heal it forever), otherwise the boss.
+All heroes focus one foe: a foe with a Rift Ward up (break it or it explodes), otherwise a healing add
+(Lantern Imp), otherwise the first standing non-boss foe, otherwise the boss.
 Enemies pick hero targets by their own rule (front, back, or bolt targets).
 
 ## Ending

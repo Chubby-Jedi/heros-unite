@@ -168,9 +168,9 @@
     };
     return f;
   }
-  // Heroes all hit one foe: whoever has a Rift Ward up (break it or it explodes), else the first add standing (so a
-  // healer behind the boss can't keep it topped up forever), else the named boss.
-  function focus(s) { const al = s.enemies.filter(e => e.alive); return al.find(e => e.ward) || al.find(e => !e.isBoss) || al[0] || null; }
+  // Heroes all hit one foe: whoever has a Rift Ward up (break it or it explodes), else a healing add (so a Lantern Imp
+  // can't keep the others topped up forever), else the first add standing, else the named boss.
+  function focus(s) { const al = s.enemies.filter(e => e.alive); return al.find(e => e.ward) || al.find(e => !e.isBoss && e.cfg.heal) || al.find(e => !e.isBoss) || al[0] || null; }
   const refocus = s => { s.boss = focus(s) || s.boss; return s.boss; };
   const livingFoes = s => s.enemies.filter(e => e.alive);
   // The foe whose mechanics the smart Auto and the HUD should read: the named boss if one is standing.

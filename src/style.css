@@ -711,7 +711,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 .wavebanner .wbt{width:100%;height:5px;border-radius:3px;background:#0e161e;overflow:hidden}
 .wavebanner .wbt i{display:block;height:100%;width:0;background:#3fc7b5}
 .wavebanner .gbtn{min-height:40px}
-@media(max-width:600px){.unit.foe.m{width:17%}.unit.foe.m.named{width:23%}.unit.foe.m.rig{width:28%}.fname{font-size:9px}.wavebanner b{font-size:20px}}
+@media(max-width:600px){.unit.foe.m{width:17%}.unit.foe.m.named{width:23%}.unit.foe.m.rig{width:28%}.unit.foe.m:not(.named) .fname{display:none}.fname{font-size:9px}.wavebanner b{font-size:20px}}
 
 .st-lock{margin:8px 0;padding:8px 10px;border-radius:8px;background:#2a1a1a;border:1px solid #b8541a;color:#ffd9c4}
 body.dlg-open{overflow:hidden}

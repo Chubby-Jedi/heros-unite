@@ -226,6 +226,40 @@
         bosses: { mini1: { id: 'briar-gatekeeper', name: 'Briar Gatekeeper', bossHp: 0.7 },
           mini2: { id: 'shardblade', name: 'Shardblade', bossHp: 0.7 },
           lord: { id: 'krylex', name: 'Riftlord Krylex', bossHp: 0.65 } },
+        // One Rift Lord per chapter (mission 45), in chapter order. `art` is an enemy id from story-phase2-art.json:
+        // every lord but the last borrows Krylex's art as a placeholder until its own art exists. Names are provisional.
+        lords: [
+          { id: 'thornwail', name: 'Thornwail, the Drowned Bell', art: 'krylex' },
+          { id: 'sallowmere', name: 'Sallowmere the Rootwalker', art: 'krylex' },
+          { id: 'gravax', name: 'Gravax Seam-Splitter', art: 'krylex' },
+          { id: 'sluice-korr', name: 'Korr of the Sluice', art: 'krylex' },
+          { id: 'wickmother', name: 'Wickmother Ossa', art: 'krylex' },
+          { id: 'siltrex', name: 'Siltrex, the Glass Gale', art: 'krylex' },
+          { id: 'brontal', name: 'Brontal Stormstrider', art: 'krylex' },
+          { id: 'tolling-knight', name: 'The Tolling Knight', art: 'krylex' },
+          { id: 'vosk', name: 'Cinderline Vosk', art: 'krylex' },
+          { id: 'rimehollow', name: 'The Rimehollow Queen', art: 'krylex' },
+          { id: 'abbot-brine', name: 'Abbot Brine', art: 'krylex' },
+          { id: 'pallix', name: 'Mycelord Pallix', art: 'krylex' },
+          { id: 'zeth', name: 'Orrery-King Zeth', art: 'krylex' },
+          { id: 'halvos', name: 'Halvos Linkbreaker', art: 'krylex' },
+          { id: 'ember-grafter', name: 'The Ember Grafter', art: 'krylex' },
+          { id: 'saline-twin', name: 'Saline, Twice Reflected', art: 'krylex' },
+          { id: 'ticking-marrow', name: 'Ticking Marrow', art: 'krylex' },
+          { id: 'ilvra', name: 'Ilvra Cometheart', art: 'krylex' },
+          { id: 'castellan-riven', name: 'Castellan Riven', art: 'krylex' },
+          { id: 'krylex', name: 'Riftlord Krylex', art: 'krylex' },
+        ],
+        // How many enemies a wave holds: [min, max] for waves 1, 2, 3, from chapter `from` on (the boss counts as one).
+        // The count is fixed per mission (hash of the mission id). Chapter 1 missions 1-5 keep their fixed opening sets.
+        sizes: [
+          { from: 1, w: [[1, 2], [2, 3], [2, 3]] },
+          { from: 3, w: [[1, 3], [2, 3], [3, 4]] },
+          { from: 7, w: [[2, 3], [2, 4], [3, 5]] },
+          { from: 13, w: [[2, 4], [3, 5], [3, 5]] },
+        ],
+        // Extra enemies when a wave is bigger than its template (at most one Lantern Imp per wave)
+        fill: ['thorn-hound', 'mossguard', 'shardbow', 'rift-scribe', 'thorn-hound', 'chain-wisp', 'lantern-imp'],
         // Wave sets (enemy ids; 'BOSS' = the named boss). Regular missions pick a set from a fixed hash of the mission id,
         // so a mission always has the same waves. 'opening' covers chapter 1 missions 1-5.
         sets: {

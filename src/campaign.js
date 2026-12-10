@@ -142,6 +142,8 @@
     return B;
   }
   const hashOf = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  // FNV's low bits barely change between similar strings ("…/w1", "…/w2"): scramble before taking a small modulo
+  const mix = h => { h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16; return h >>> 0; };
   // Displayed enemy level: chapter, +1 per later third of the chapter, +1 for the named boss. Shown, not a stat input.
   const levelOf = (p, boss) => p.ch + Math.floor((p.m - 1) / 15) + (boss ? 1 : 0);
   function waveSetOf(p, mid, W) {
@@ -149,6 +151,28 @@
     const pool = p.ch === 1 && p.m <= 5 ? W.sets.opening : W.sets.normal;
     return pool[hashOf(mid) % pool.length];
   }
+  // Size each wave of the template: a count from the chapter's [min, max] band (fixed per mission), trimming from the
+  // end (never the boss) or adding from W.fill. The template's own number of regular enemies is that wave's stat
+  // budget, so a bigger wave has weaker members and a smaller one stronger: returns [{ ids, share }] per wave.
+  function sizedWaves(p, mid, W) {
+    const set = waveSetOf(p, mid, W);
+    if (!W.sizes || (p.ch === 1 && p.m <= 5 && p.kind === 'normal')) return set.map(ids => ({ ids: ids.slice(), share: 1 }));
+    const band = W.sizes.filter(b => p.ch >= b.from).pop().w;
+    return set.map((tpl, wi) => {
+      const h = mix(hashOf(`${mid}/w${wi + 1}`)), [lo, hi] = band[wi], n = Math.max(lo, Math.min(hi, lo + h % (hi - lo + 1)));
+      const ids = tpl.slice();
+      for (let k = 0; ids.length < n; k++) {
+        let e = W.fill[mix(hashOf(`${mid}/w${wi + 1}/${k}`)) % W.fill.length];
+        if (e === 'lantern-imp' && ids.includes('lantern-imp')) e = 'thorn-hound';
+        ids.push(e);
+      }
+      while (ids.length > n && ids.some(x => x !== 'BOSS')) ids.splice(ids.lastIndexOf(ids.filter(x => x !== 'BOSS').pop()), 1);
+      const budget = tpl.filter(x => x !== 'BOSS').length, regs = ids.filter(x => x !== 'BOSS').length;
+      return { ids, share: regs ? budget / regs : 1 };
+    });
+  }
+  // The named boss of a 15/30/45 mission: mini-bosses are shared, every chapter has its own Rift Lord
+  const bossOf = (p, W) => (p.kind === 'lord' && W.lords ? Object.assign({ bossHp: W.bosses.lord.bossHp }, W.lords[p.ch - 1]) : W.bosses[p.kind]);
   // The whole mission as the engine fights it: { id, kind, waves: [{ enemies: [foe cfg] } x3], waveSecs, transitionSecs }.
   // The mission panel's "Final Wave" preview reads waves[2] of this same object, so what you see is what you fight.
   function encounter(mid, data) {
@@ -156,19 +180,18 @@
     const W = C.waves, cv = C.curve;
     const sc = k => 1 + cv[k].perChapter * (p.ch - 1) + cv[k].perMission * (p.m - 1);
     const defAdd = round(cv.def.perChapter * (p.ch - 1) + cv.def.perMission * (p.m - 1));
-    const set = waveSetOf(p, mid, W);
-    const waves = set.map((ids, wi) => ({
+    const waves = sizedWaves(p, mid, W).map(({ ids, share }, wi) => ({
       enemies: ids.map((eid, i) => {
         const key = `w${wi + 1}-${i + 1}`;
         if (eid === 'BOSS') {
-          const BS = W.bosses[p.kind], B = bossBlock(mid, data);
+          const BS = bossOf(p, W), B = bossBlock(mid, data);
           B.hp = round(B.hp * BS.bossHp); B.ward.amount = round(B.ward.amount * BS.bossHp);
           if (!B.ward.times.length) B.ward = null;
           if (!B.mark.times.length) B.mark = null;
           if (B.bolt.first >= 1e9) B.bolt = null;
-          return Object.assign(B, { eid: key, name: BS.name, art: BS.id, level: levelOf(p, true), boss: true, dmg: 'phys', targets: 'front' });
+          return Object.assign(B, { eid: key, name: BS.name, art: BS.art || BS.id, bossId: BS.id, level: levelOf(p, true), boss: true, dmg: 'phys', targets: 'front' });
         }
-        const R = W.roster[eid], k = W.waveStep[wi];
+        const R = W.roster[eid], k = W.waveStep[wi] * share;
         return {
           eid: key, name: R.name, art: eid, level: levelOf(p, false), boss: false,
           hp: round(W.unit.hp * R.hp * sc('hp') * k), patk: round(W.unit.atk * R.atk * sc('dmg') * k), matk: round(W.unit.atk * R.atk * sc('dmg') * k),
