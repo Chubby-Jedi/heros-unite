@@ -180,8 +180,8 @@
     const d = heroDef(id);
     if (!d) {
       const p = D.pals.find(x => x.id === id);
-      return `<div class="info-art">${S.svg(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span></h3>
-        <p>${esc(p.passive)} ${esc(p.trigger)}</p></div>`;
+      return `<div class="info-art">${S.svg(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span> <span class="lv">Lv ${P.palLevel(save, p.id, D)}</span></h3>
+        <p>${esc(p.passive)} ${esc(p.trigger)}</p>${palTrain(p)}</div>`;
     }
     const pr = P.heroProgress(save, d.id);
     const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
@@ -192,6 +192,17 @@
       <div class="info-cols">${abilityList(d, pr.level)}${statSheet(d, pr.level)}</div></div>`;
   }
 
+  // Pal Training Marks: each Pal level grows the team passive by pal.growth (engine palAt); triggers stay the same
+  const pctTxt = x => `${Math.round(x * 1000) / 10}%`;
+  const palEffect = q => [q.hpBonus ? `+${pctTxt(q.hpBonus)} max HP` : '', q.energyBonus ? `+${pctTxt(q.energyBonus)} energy gain` : ''].filter(Boolean).join(', ');
+  function palTrain(p) {
+    const lv = P.palLevel(save, p.id, D), max = D.training.pal.max, cost = P.palTrainCost(lv, D), have = P.marksOf(save).pal;
+    const nowE = palEffect(E.palAt(p, lv, D)), nextE = cost == null ? '' : palEffect(E.palAt(p, lv + 1, D));
+    return `<div class="pal-train"><p><b>Pal level ${lv}/${max}</b>: team passive ${esc(nowE)}${nextE ? `, ${esc(nextE)} at level ${lv + 1}` : ' (max)'}. Levels grow the passive only; the trigger stays the same.</p>
+      <p class="mk-row">${markIcon('pal')}<span>${esc(markName('pal'))}: <b>${have}</b></span>${cost == null ? '<em>Max level</em>'
+        : `<button class="trainb" data-trainpal="${esc(p.id)}" ${have < cost ? 'aria-disabled="true"' : ''} aria-label="Train ${esc(nm(p))} to level ${lv + 1} for ${cost} ${esc(markName('pal'))}. You have ${have}.">Train → Lv ${lv + 1} · ${cost}${markIcon('pal')}</button>`}</p>
+      <p class="hp-note">Earn ${esc(markName('pal'))} from the Pal quests on the Quest board.</p></div>`;
+  }
   function renderSquad(note) {
     msg('');
     $('tabHeroes').classList.toggle('on', tab === 'heroes'); $('tabHeroes').setAttribute('aria-selected', tab === 'heroes');
@@ -256,6 +267,14 @@
   });
   setInterval(() => { const before = save.sp; tickSp(); const hs = $('hpSp'); if (hs) hs.innerHTML = spLine(); if (save.sp !== before && !$('hero').hidden) renderHero(); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
+  $('info').addEventListener('click', e => {
+    const b = e.target.closest('[data-trainpal]'); if (!b) return;
+    const id = b.dataset.trainpal, r = P.trainPal(save, id, D), pal = D.pals.find(x => x.id === id);
+    if (!r.ok) return toast(r.reason === 'no-marks' ? `Training costs ${P.palTrainCost(P.palLevel(save, id, D), D)} ${markName('pal')}; you have ${P.marksOf(save).pal}. Pal quests pay them.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train right now.');
+    save = r.save; P.store(store, save); focusId = id; $('info').innerHTML = infoFor(id);
+    toast(`${nm(pal)} trained to level ${r.level} (−${r.cost} ${markName('pal')}).`);
+    const again = $('info').querySelector('[data-trainpal]'); if (again) again.focus();
+  });
   $('startBtn').addEventListener('click', () => startBattle());
   $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
   $('resetBtn').addEventListener('click', () => {
@@ -295,7 +314,7 @@
     }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -1076,7 +1095,7 @@
 
     $('rXp').innerHTML = res.gains.map(g => `<div class="xrow"><span>${esc(nm(heroDef(g.id)))}</span>
       <span>+${g.xp} XP ${g.to > g.from ? `<span class="up">Lv ${g.from} → ${g.to}!</span>` : `<span class="meta">Lv ${g.to} · ${g.xpNow}/${g.xpNeed}</span>`}</span></div>`).join('');
-    $('rXp').innerHTML += res.drops.length ? `<h3 class="r-loot">Gear found</h3><div class="loot">${res.drops.map(it => gearIcon(it, true)).join('')}</div><p class="meta">Equip it on the hero's page (Heroes, in town).</p>` : '';
+    // standalone Rift fights pay XP only: gear comes from Story missions
   }
 
   $('rSame').addEventListener('click', () => startBattle(B.seed));
@@ -1111,25 +1130,40 @@
     ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
   ];
   // ---- Gear UI ----
-  const GD = D.gear, slotDef = id => GD.slots.find(x => x.id === id);
-  const parseItem = it => { const [slot, st] = it.split('-'); return { slot, star: +st, sd: slotDef(slot), r: GD.rarity[+st - 1] }; };
-  const itemName = it => { const p = parseItem(it); return `${p.r.name} ${p.sd.name}`; };
+  // Items are class gear '<class>:<slot>:<tier>' (P.parseItem). Art: one base icon per class/slot from
+  // class-gear-art.json; rarity is shown by the border colour and label, never baked into the picture.
+  const GD = D.gear, slotDef = id => GD.slots.find(x => x.id === id), CGA = window.HU_CLASS_GEAR;
+  const gearPic = src => (src && window.HU_GEAR_PICS && HU_GEAR_PICS[src]) || src;
+  const classDef = c => CGA.classes[c], className = c => classDef(c).role;
+  function parseItem(it) {
+    const q = P.parseItem(it, D); if (!q) return null;
+    const cd = classDef(q.cls), pc = cd.pieces[q.slot];
+    return { cls: q.cls, slot: q.slot, star: q.tier, sd: slotDef(q.slot), r: GD.rarity[q.tier - 1], cd, piece: pc, icon: gearPic(pc.icon) };
+  }
+  const itemName = it => { const q = parseItem(it); return q ? `${q.r.name} ${q.piece.name}` : String(it); };
+  const itemKind = it => { const q = parseItem(it); return q ? `${className(q.cls)} ${q.sd.name}` : ''; }; // e.g. "Bruiser Weapon"
+  const gearImg = q => `<img src="${esc(q.icon)}" alt="" draggable="false">`;
   function gearBonusText(d, slot, star) {
     const sd = slotDef(slot), what = sd.stat === 'atk' ? STATNAME[d ? d.dmg : 'phys'] : (D.statList.find(x => x[0] === sd.stat) || [0, sd.stat])[1];
     return sd.pct ? `${what} +${Math.round(sd.pct * star * 100)}%` : `${what} +${Math.round(sd.add * star * 10) / 10}${sd.stat === 'crit' ? '%' : ''}`;
   }
   function gearIcon(it, withName) {
-    const p = parseItem(it);
-    return `<span class="gico" style="--gc:${p.r.color}" title="${esc(itemName(it))}">${p.sd.icon}</span>${withName ? `<span class="gname" style="color:${p.r.color}">${esc(itemName(it))}</span>` : ''}`;
+    const q = parseItem(it); if (!q) return '';
+    return `<span class="gico gimg" style="--gc:${q.r.color}" title="${esc(itemName(it))} (${esc(itemKind(it))})">${gearImg(q)}</span>${withName ? `<span class="gname" style="color:${q.r.color}">${esc(itemName(it))}</span>` : ''}`;
   }
+  // Training Marks (Quest currency): names and icons from class-gear-art.json, balances from the save
+  const MK = { hero: 'heroTrainingMarks', pal: 'palTrainingMarks' };
+  const markName = k => CGA.currencies[MK[k]].name;
+  const markIcon = k => `<img class="mk-ico" src="${esc(gearPic(CGA.currencies[MK[k]].icon))}" alt="" draggable="false">`;
   const stars = n => `<span class="stars-row" aria-label="${n} star${n === 1 ? '' : 's'}">${'★'.repeat(n)}<i>${'★'.repeat(GD.maxStar - n)}</i></span>`;
   function gearSlots(d) {
     const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
     const slot = sd => {
-      const it = P.itemId(sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
-      const label = `${r.name} ${sd.name}: ${gearBonusText(d, sd.id, g.star)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops from Rift Bosses.'}`;
+      const f = P.fitFor(save, d.id, sd.id, D), it = f.item, on = g.slots[sd.id], have = it ? (save.inv || {})[it] || 0 : 0;
+      const q = parseItem(on && parseItem(on) ? on : it);
+      const label = !it ? `${sd.name}: this hero has no class gear.` : `${itemName(it)} (${itemKind(it)}): ${gearBonusText(d, sd.id, g.star)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops in Story missions.'}`;
       return `<button class="gslot${on ? ' on' : have ? ' can' : ''}" data-slot="${sd.id}" style="--gc:${r.color}" aria-label="${esc(label)}" title="${esc(label)}">
-        <span class="gs-ic">${sd.icon}</span>${on ? '' : have ? '<b class="gs-plus">+</b>' : ''}</button>`;
+        <span class="gs-ic">${q ? gearImg(q) : sd.icon}</span>${on ? '' : have ? '<b class="gs-plus">+</b>' : ''}</button>`;
     };
     return { left: GD.slots.filter(x => x.side === 'left').map(slot).join(''), right: GD.slots.filter(x => x.side === 'right').map(slot).join(''), g };
   }
@@ -1163,17 +1197,24 @@
       </div>`;
     }).join('')}</div>`;
   }
+  const whyText = (d, it) => { const w = P.whyNot(save, d.id, it, D), q = parseItem(it);
+    return w === 'wrong-class' ? `${className(q.cls)} heroes only` : w === 'wrong-tier' ? `needs a ${q.star}★ hero (${nm(d)} is ${P.gearOf(save, d.id).star}★)` : w ? 'can’t be equipped' : ''; };
   function heroGearTab(d) {
-    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
+    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1], cls = P.classOf(d.id, D);
+    if (!cls) return '<p class="hp-note">This hero has no class gear set.</p>';
     const rows = GD.slots.map(sd => {
-      const it = P.itemId(sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
-      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(gearBonusText(d, sd.id, g.star))}</span></span>
-        <span class="grow-s">${on ? '<em class="ok">Equipped</em>' : have ? `<button class="equipb" data-slot="${sd.id}">Equip</button><small>have ${have}</small>` : '<small>Drops from Rift Bosses</small>'}</span></div>`;
+      const it = P.itemId(cls, sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
+      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(itemKind(it))} · ${esc(gearBonusText(d, sd.id, g.star))}</span></span>
+        <span class="grow-s">${on ? '<em class="ok">Equipped</em>' : have ? `<button class="equipb" data-slot="${sd.id}" data-item="${esc(it)}">Equip</button><small>have ${have}</small>` : '<small>Drops in Story missions</small>'}</span></div>`;
     }).join('');
-    const spares = Object.entries(save.inv || {}).filter(([, n]) => n > 0);
+    const own = Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && parseItem(it));
+    const fits = own.filter(([it]) => !P.whyNot(save, d.id, it, D)), other = own.filter(([it]) => P.whyNot(save, d.id, it, D));
     const next = g.star < GD.maxStar ? `Fill all six, then <b>Prestige</b>: ${stars(g.star + 1)} and all stats <b>+${Math.round(GD.starBonus * 100)}%</b>. The slots empty and the next set is <b style="color:${GD.rarity[g.star].color}">${GD.rarity[g.star].name}</b>, with bigger bonuses.` : 'This hero is at maximum rank.';
-    return `<h3 class="hp-h">${esc(r.name)} set ${stars(g.star)}</h3><div class="glist">${rows}</div><p class="hp-note">${next}</p>
-      <h3 class="hp-h">Bag</h3>${spares.length ? `<div class="loot">${spares.map(([it, n]) => `<span class="bagi">${gearIcon(it, true)}<b>×${n}</b></span>`).join('')}</div>` : '<p class="hp-note">Empty. Gear drops from Rift Bosses: 3 pieces a win (more on higher tiers), 1 on a loss, picked from what your fighters still need.</p>'}`;
+    return `<h3 class="hp-h">${esc(classDef(cls).setName)} set · ${esc(r.name)} ${stars(g.star)}</h3>
+      <p class="hp-note">${esc(nm(d))} is a ${esc(className(cls))} and wears ${esc(className(cls))} gear only. Every ${esc(className(cls))} hero shares the same pieces.</p><div class="glist">${rows}</div><p class="hp-note">${next}</p>
+      <h3 class="hp-h">Fits ${esc(nm(d))} now</h3>${fits.length ? `<div class="loot">${fits.map(([it, n]) => `<span class="bagi">${gearIcon(it, true)}<b>×${n}</b></span>`).join('')}</div>`
+        : `<p class="hp-note">Nothing in your bag fits right now. ${esc(className(cls))} pieces drop in Story missions: each mission’s Gear Drops list shows which class it pays, and the mission list can filter by class.</p>`}
+      ${other.length ? `<h3 class="hp-h">In your bag, can’t go on ${esc(nm(d))}</h3><div class="loot">${other.map(([it, n]) => `<span class="bagi no">${gearIcon(it, true)}<b>×${n}</b><small>${esc(whyText(d, it))}</small></span>`).join('')}</div>` : ''}`;
   }
   function heroTabHtml(d, lv) {
     if (heroTab === 'skills') return heroSkills(d, lv);
@@ -1199,53 +1240,76 @@
       <div class="hp-rank">${stars(gs.g.star)}${full ? (gs.g.star < GD.maxStar ? `<button class="prestige" id="hPrestige">Prestige → ${gs.g.star + 1}★</button>` : '<span class="maxrank">Maximum rank</span>') : `<span class="gcount">Gear ${nFilled}/6 · ${esc(GD.rarity[gs.g.star - 1].name)} set</span>`}</div>
       <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
         <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button></div>
-      <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in Rift fights` : 'Max level'}</small></div>
+      <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in fights` : 'Max level'}</small>${heroTrain(d, pr)}</div>
         <div class="hp-pow">⚔<b>${fmt(heroPower(d))}</b><small>Power</small></div></div>`;
     const bg = $('heroShow').querySelector('.hp-bg'); if (bg) bg.addEventListener('error', () => bg.remove());
     $('heroStrip').innerHTML = heroOrder().map(id => `<button class="hs-face${id === heroId ? ' on' : ''}" data-hero="${esc(id)}" aria-label="${esc(nm(heroDef(id)))}"${id === heroId ? ' aria-current="true"' : ''}>${S.svg(id, 'face', true)}<b>${P.heroProgress(save, id).level}</b></button>`).join('');
     $('heroShow').querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
     const cur = $('heroStrip').querySelector('.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
+  // Hero Training Marks: one purchase = one level, through the normal XP path (P.trainHero)
+  function heroTrain(d, pr) {
+    const cost = P.heroTrainCost(pr.level, D), have = P.marksOf(save).hero;
+    return `<span class="hp-train">${markIcon('hero')}<span class="mk-bal" title="${esc(markName('hero'))}: earned from Quests, spent on Hero levels">${esc(markName('hero'))}: <b>${have}</b></span>
+      ${cost == null ? '<em>Max level</em>' : `<button class="trainb" id="hTrain" ${have < cost ? 'aria-disabled="true"' : ''} aria-label="Train ${esc(nm(d))} to level ${pr.level + 1} for ${cost} ${esc(markName('hero'))}. You have ${have}.">Train → Lv ${pr.level + 1} · ${cost}${markIcon('hero')}</button>`}</span>`;
+  }
   function openHero(id) { heroId = id; show('hero'); renderHero(); }
   function stepHero(dir) { const o = heroOrder(), i = o.indexOf(heroId); heroId = o[(i + dir + o.length) % o.length]; renderHero(); }
   $('navHeroes').addEventListener('click', () => { show('heroes'); renderHeroes(); });
 
   // ---- Inventory: browse and inspect owned items (save.inv). Display only: no selling, buying or crafting. ----
+  // Class gear stacks by exact item (class + slot + tier), filterable by class and rarity. Pre-class generic pieces
+  // live in save.legacyInv: listed in their own section, never equippable or spendable (no conversion yet).
   const INV_TABS = [['all', 'All'], ['equipment', 'Equipment']]; // only categories that exist in the game
-  let invTab = 'all', invSel = null;
-  const invIcon = slot => { const u = window.HU_INV && HU_INV.iconUrl(slot); return u ? `<img src="${esc(u)}" alt="" draggable="false">` : `<span class="ii-emoji">${slotDef(slot).icon}</span>`; };
+  let invTab = 'all', invSel = null, invCls = 'all', invRar = 'all';
+  const invIcon = slot => { const u = window.HU_INV && HU_INV.iconUrl(slot); return u ? `<img src="${esc(u)}" alt="" draggable="false">` : `<span class="ii-emoji">${(slotDef(slot) || { icon: '?' }).icon}</span>`; };
   function invItems() {
-    const order = GD.slots.map(x => x.id);
-    return Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && slotDef(parseItem(it).slot))
+    const order = GD.slots.map(x => x.id), cls = P.classIds();
+    return Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && parseItem(it))
       .map(([it, n]) => Object.assign(parseItem(it), { it, n }))
-      .sort((a, b) => b.star - a.star || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
+      .sort((a, b) => b.star - a.star || cls.indexOf(a.cls) - cls.indexOf(b.cls) || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
   }
+  const legacyItems = () => Object.entries(save.legacyInv || {}).filter(([, n]) => n > 0).map(([k, n]) => {
+    const m = /^([a-z]+)-(\d+)$/.exec(k), sd = m && slotDef(m[1]), r = m && GD.rarity[+m[2] - 1];
+    return { k, n, slot: sd ? sd.id : null, label: sd && r ? `${r.name} ${sd.name}` : k, color: r ? r.color : '#888' };
+  });
   function invBonusText(slot, star) { // the actual bonus this piece gives when equipped
     const sd = slotDef(slot);
     if (sd.stat === 'atk') return `Attack +${Math.round(sd.pct * star * 100)}% (Physical or Magic, whichever the hero uses)`;
     return gearBonusText(null, slot, star);
   }
-  function invTile(p, big) {
-    return `<button class="itile${big ? ' big' : ''}${!big && p.it === invSel ? ' sel' : ''}" ${big ? 'tabindex="-1" aria-hidden="true"' : `data-item="${esc(p.it)}" aria-pressed="${p.it === invSel}" aria-label="${esc(itemName(p.it))}, ${p.n}"`} style="--gc:${p.r.color}">
-      ${invIcon(p.slot)}${stars(p.star)}${p.n > 1 || big ? `<b class="iq">×${p.n}</b>` : ''}</button>`;
+  function invTile(q, big) {
+    return `<button class="itile${big ? ' big' : ''}${!big && q.it === invSel ? ' sel' : ''}" ${big ? 'tabindex="-1" aria-hidden="true"' : `data-item="${esc(q.it)}" aria-pressed="${q.it === invSel}" aria-label="${esc(itemName(q.it))}, ${esc(itemKind(q.it))}, ${esc(q.r.name)}, ${q.n}"`} style="--gc:${q.r.color}">
+      ${gearImg(q)}${stars(q.star)}${q.n > 1 || big ? `<b class="iq">×${q.n}</b>` : ''}</button>`;
   }
+  const chip = (attr, val, on, label, n) => `<button class="ichip${on ? ' on' : ''}" ${attr}="${esc(val)}" aria-pressed="${on}">${label}${n != null ? `<i>${n}</i>` : ''}</button>`;
   function renderInv(focus) {
     const bg = window.HU_INV && HU_INV.bgUrl(); if (bg && $('invBg').getAttribute('src') !== bg) $('invBg').src = bg;
-    const items = invItems(); // every item today is equipment, so both tabs list the same things
-    if (!items.some(p => p.it === invSel)) invSel = items.length ? items[0].it : null;
-    $('invTabs').innerHTML = INV_TABS.map(([k, label]) => `<button role="tab" data-itab="${k}" aria-selected="${k === invTab}" class="${k === invTab ? 'on' : ''}">${label}<i>${items.length}</i></button>`).join('');
-    $('invGrid').innerHTML = items.length ? items.map(p => invTile(p)).join('')
-      : '<p class="inv-empty">Your bag is empty. Gear drops from Rift Bosses: 3 pieces a win (more on higher tiers), 1 on a loss.</p>';
-    const p = items.find(x => x.it === invSel);
-    $('invDetail').innerHTML = p ? `${invTile(p, true)}
-      <h3 class="inv-name" style="color:${p.r.color}">${esc(itemName(p.it))}</h3>
-      <p class="inv-rar"><span class="rtag" style="--gc:${p.r.color}">${esc(p.r.name)}</span>${stars(p.star)}</p>
-      <dl class="inv-facts"><dt>Count</dt><dd>${p.n}</dd><dt>Slot</dt><dd>${esc(p.sd.name)}</dd><dt>Bonus</dt><dd>${esc(invBonusText(p.slot, p.star))}</dd></dl>
-      <p class="hp-note">Fits heroes at ${p.star}★ (${esc(p.r.name)} set). Equip it from that hero's page, on the Gear tab.</p>`
+    const all = invItems(), legacy = legacyItems();
+    const items = all.filter(q => (invCls === 'all' || q.cls === invCls) && (invRar === 'all' || q.star === +invRar));
+    if (!items.some(q => q.it === invSel)) invSel = items.length ? items[0].it : null;
+    $('invTabs').innerHTML = INV_TABS.map(([k, label]) => `<button role="tab" data-itab="${k}" aria-selected="${k === invTab}" class="${k === invTab ? 'on' : ''}">${label}<i>${all.length}</i></button>`).join('');
+    const sum = f => all.filter(f).reduce((a, q) => a + q.n, 0);
+    const filters = `<div class="inv-filters" role="group" aria-label="Filter by class">${chip('data-icls', 'all', invCls === 'all', 'All classes')}${P.classIds().map(c => chip('data-icls', c, invCls === c, esc(className(c)), sum(q => q.cls === c))).join('')}</div>
+      <div class="inv-filters" role="group" aria-label="Filter by rarity">${chip('data-irar', 'all', invRar === 'all', 'All rarities')}${GD.rarity.map((r, i) => chip('data-irar', i + 1, invRar === String(i + 1), `<span style="color:${r.color}">${esc(r.name)}</span>`, sum(q => q.star === i + 1))).join('')}</div>`;
+    const legacyHtml = legacy.length ? `<section class="inv-legacy" aria-label="Legacy gear"><h3 class="hp-h">Legacy gear <small>from before class gear</small></h3>
+      <p class="hp-note">These generic pieces have no class, so they can’t be equipped or traded in. They’re kept exactly as they were until a conversion plan is approved.</p>
+      <div class="loot">${legacy.map(x => `<span class="bagi legacy" title="${esc(x.label)} (legacy, not equippable)"><span class="gico" style="--gc:${x.color}">${x.slot ? invIcon(x.slot) : '?'}</span><span class="gname" style="color:${x.color}">${esc(x.label)}</span><b>×${x.n}</b></span>`).join('')}</div>
+      ${backupRaw() ? '<button class="trainb" id="invBackup">Download save backup (before class gear)</button>' : ''}</section>` : '';
+    $('invGrid').innerHTML = filters + (items.length ? items.map(q => invTile(q)).join('')
+      : `<p class="inv-empty">${all.length ? 'Nothing matches these filters.' : 'Your bag is empty. Gear drops in Story missions: each mission’s Gear Drops list shows what it pays.'}</p>`) + legacyHtml;
+    const q = items.find(x => x.it === invSel);
+    const wearers = q ? D.heroes.filter(h => P.classOf(h.id, D) === q.cls) : [];
+    $('invDetail').innerHTML = q ? `${invTile(q, true)}
+      <h3 class="inv-name" style="color:${q.r.color}">${esc(itemName(q.it))}</h3>
+      <p class="inv-rar"><span class="rtag" style="--gc:${q.r.color}">${esc(q.r.name)}</span>${stars(q.star)}</p>
+      <dl class="inv-facts"><dt>Class</dt><dd>${esc(className(q.cls))} (${esc(q.cd.setName)} set)</dd><dt>Slot</dt><dd>${esc(q.sd.name)}</dd><dt>Count</dt><dd>${q.n}</dd><dt>Bonus</dt><dd>${esc(invBonusText(q.slot, q.star))}</dd></dl>
+      <p class="hp-note">${esc(className(q.cls))} heroes only, at ${q.star}★: ${wearers.map(h => `${esc(nm(h))} (${P.gearOf(save, h.id).star}★)`).join(', ')}. Equip it from that hero's page, on the Gear tab.</p>`
       : '<p class="hp-note">Select an item to see what it does.</p>';
     if (focus) { const b = $('invGrid').querySelector('.itile.sel'); if (b) b.focus(); }
   }
-  function openInv() { invTab = 'all'; show('inventory'); renderInv(); }
+  const backupRaw = () => { try { return store && store.getItem(P.BACKUP_KEY); } catch (e) { return null; } };
+  function openInv() { invTab = 'all'; invCls = 'all'; invRar = 'all'; show('inventory'); renderInv(); }
   $('navInv').addEventListener('click', openInv);
 
   // ---- Quests (Expedition Board) -------------------------------------------------------------------
@@ -1265,9 +1329,8 @@
   const QGLYPH = { rift: '◈', forge: '⚒', training: '✦', roles: '◎', pals: '❖', map: '⚑' };
   function questReward(r) {
     if (!r) return '';
-    if (r.kind === 'gear') { const rar = GD.rarity[r.star - 1];
-      return `<span class="q-rew" title="${esc(r.label)}"><span class="q-rico" style="--gc:${rar.color}">${invIcon(r.slot)}</span><span><b>${r.qty}</b> ${esc(rar.name)} ${esc(slotDef(r.slot).name)}</span></span>`; }
-    if (r.kind === 'skillPoints') return `<span class="q-rew"><span class="q-rico sp" aria-hidden="true">✦</span><span><b>${r.qty}</b> skill point${r.qty > 1 ? 's' : ''}</span></span>`;
+    if (r.kind === 'heroMarks' || r.kind === 'palMarks') { const k = r.wallet;
+      return `<span class="q-rew" title="${esc(r.label)}: spent on ${k === 'hero' ? 'Hero' : 'Pal'} levels"><span class="q-rico mk" aria-hidden="true">${markIcon(k)}</span><span><b>${r.qty}</b> ${esc(markName(k))}</span></span>`; }
     return `<span class="q-rew">${esc(r.label)}</span>`;
   }
   function renderQuests() {
@@ -1469,20 +1532,13 @@
   const pct = x => `${Math.round(x * 100)}%`;
   // Enemy art by id: Phase 2 pack first, then the regional variety pack
   const foeArt = id => (P2 && P2.enemies[id]) || (VAR && VAR.enemies[id]) || null;
-  // Gear look by chapter (a visual skin for the existing slot; the item is still '<slot>-<star>')
-  function lootArt(slot, ch) {
-    const T = (D.campaign.loot || {}).art, V = VAR && VAR.loot && VAR.loot.gearVisuals; if (!T || !V) return '';
-    const from = Object.keys(T.themeFrom).map(Number).filter(c => c <= ch).pop(), theme = V[T.themeFrom[from]];
-    return theme && theme[slot] ? storyPic(theme[slot].icon) : '';
-  }
   let stLoot = null; // the gear tile being inspected (hover, focus or tap)
   function lootInfo(item, LT) {
     if (!item) return 'Hover, focus or tap a piece to inspect it.';
-    const x = LT.picks.find(y => y.item === item), sd = slotDef(x.slot), r = GD.rarity[LT.star - 1];
-    const fits = sel.lineup.filter(h => P.gearOf(save, h.id).star === LT.star).length;
-    const bonus = sd.stat === 'atk' ? `Attack +${Math.round(sd.pct * LT.star * 100)}%` : gearBonusText(null, x.slot, LT.star);
-    return `<b style="color:${r.color}">${esc(itemName(item))}</b> (${esc(r.name)}, ${LT.star}★ gear): ${esc(bonus)}. ${pct(x.chance)} of each piece this mission drops.
-      Fits heroes whose gear tier is ${LT.star}★${sel.lineup.length ? ` (${fits} of your current squad)` : ''}.`;
+    const x = LT.picks.find(y => y.item === item), q = parseItem(item);
+    const who = D.heroes.filter(h => P.classOf(h.id, D) === q.cls), ready = who.filter(h => P.gearOf(save, h.id).star === LT.star);
+    return `<b style="color:${q.r.color}">${esc(itemName(item))}</b>: ${esc(itemKind(item))}, ${esc(q.r.name)} (${LT.star}★ gear). ${esc(invBonusText(x.slot, LT.star))}. ${pct(x.chance)} of each piece this mission drops.
+      Required class: <b>${esc(className(q.cls))}</b> (${who.map(h => esc(nm(h))).join(', ')}); ${ready.length ? `${ready.length} of them ${ready.length === 1 ? 'is' : 'are'} at ${LT.star}★ now` : `none at ${LT.star}★ yet`}. You don’t need them in your squad to earn it.`;
   }
   // Story map side panel: a short summary of the selected node. The full mission panel is the dialog below.
   function renderStoryPanel() {
@@ -1536,9 +1592,9 @@
         <b>${esc(f.name)}</b><i>Lv ${f.level}</i>${f.ability ? `<small class="md-ab">${esc(f.ability)}</small>` : ''}</li>`; }).join('');
     const LT = R.loot, rep = R.repeat, fb = R.firstBonus;
     const pieces = (n, x, each) => [n ? `${n} gear piece${n === 1 ? '' : 's'}${each || ''}` : '', x ? `<span class="st-poss">Possible loot: ${pct(x)} chance of ${n ? 'one more' : 'a gear piece'}</span>` : ''].filter(Boolean).join(' + ') || 'no gear';
-    const tiles = LT.picks.map(x => `<button class="md-loot" data-loot="${x.item}" style="--gc:${GD.rarity[LT.star - 1].color}" aria-describedby="mdLootInfo">
-        ${lootArt(x.slot, p.ch) ? `<img src="${esc(lootArt(x.slot, p.ch))}" alt="">` : `<span class="gico" style="--gc:${GD.rarity[LT.star - 1].color}">${slotDef(x.slot).icon}</span>`}
-        <b>${esc(itemName(x.item))}</b><span class="md-rar">${esc(GD.rarity[LT.star - 1].name)} · ${esc(slotDef(x.slot).name)}</span><i>${pct(x.chance)}</i></button>`).join('');
+    const tiles = LT.picks.map(x => { const q = parseItem(x.item);
+      return `<button class="md-loot" data-loot="${x.item}" style="--gc:${q.r.color}" aria-describedby="mdLootInfo" aria-label="${esc(itemName(x.item))}, ${esc(itemKind(x.item))}, ${esc(q.r.name)}, ${pct(x.chance)}">
+        ${gearImg(q)}<b>${esc(itemName(x.item))}</b><span class="md-cls">${esc(itemKind(x.item))}</span><span class="md-rar">${esc(q.r.name)} ${LT.star}★</span><i>${pct(x.chance)}</i></button>`; }).join('');
     let sweep;
     if (!SC.canSweep(save, mid)) sweep = `<p class="hp-note">Auto Finish unlocks here after you win this mission with 3 stars in a fight you play (no hero falls).</p>`;
     else {
@@ -1570,8 +1626,13 @@
         <p>+<b>${fmt(fb.gold)} gold</b> · +<b>${fb.xp} XP</b> per hero${fb.gear || fb.possible ? ` · +${pieces(fb.gear, fb.possible)} from the gear below` : ''}</p>
       </section>` : ''}
       <section class="md-rew md-gear" aria-label="Gear drops">
-        <h4>Gear Drops</h4>
-        <p class="hp-note">Each win: ${pieces(rep.gear, rep.possible)}. Every piece is rolled separately and is one of these ${LT.picks.length}:</p>
+        <h4>Gear Drops${LT.cls ? ` <small>${esc(className(LT.cls))} · ${esc(classDef(LT.cls).setName)} set</small>` : ''}</h4>
+        <ul class="md-gearlines">
+          <li><b>Guaranteed</b>${rep.gear ? `${rep.gear} piece${rep.gear === 1 ? '' : 's'} every win` : 'none'}</li>
+          <li><b>Possible</b>${rep.possible ? `<span class="st-poss">${pct(rep.possible)} chance of ${rep.gear ? 'one more' : 'a piece'} each win</span>` : 'none'}</li>
+          ${fb ? `<li><b>First Clear</b>${fb.gear || fb.possible ? [fb.gear ? `+${fb.gear} piece${fb.gear === 1 ? '' : 's'}` : '', fb.possible ? `${pct(fb.possible)} chance of one more` : ''].filter(Boolean).join(' + ') + ', once' : 'no extra gear'}</li>` : ''}
+        </ul>
+        <p class="hp-note">Every piece is rolled separately and is one of these ${LT.picks.length}. What drops is set by the mission, not by your squad.</p>
         <div class="md-loots">${tiles}</div>
         <p class="md-lootinfo" id="mdLootInfo" role="status">${lootInfo(stLoot && LT.picks.some(x => x.item === stLoot) ? stLoot : null, LT)}</p>
       </section>
@@ -1598,12 +1659,15 @@
     renderMission(); energyTick(true);
     const y = $('stDlgBox').querySelector(`[data-sweep="${n}"]`); if (y && !y.disabled) y.focus(); else $('stDlgClose').focus();
   }
+  let stCls = 'all'; // mission list: highlight missions that pay this class's gear
   function renderStoryList() {
     const c = chArt(stCh), l = c.legs[stLeg];
-    $('stList').innerHTML = `<h3 class="hp-h">Leg ${stLeg + 1} missions</h3>` + l.missions.map(m => {
-      const st = nodeState(m.id), best = SC.bestOf(save, m.id);
-      return `<button class="st-row ${st} t-${m.type}${m.id === stSel ? ' sel' : ''}" data-mid="${m.id}"${m.id === stSel ? ' aria-current="true"' : ''}>
-        <span class="st-num">${m.number}</span><span class="st-rt">${esc(missionTitle(m.id))}${m.type !== 'regular' ? ` <span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span>` : ''}</span>
+    // farming route: every mission pays one class's gear; the filter highlights the missions for one class
+    const filt = `<label class="st-cf">Gear for <select id="stClass">${['all', ...P.classIds()].map(c => `<option value="${c}"${c === stCls ? ' selected' : ''}>${c === 'all' ? 'All classes' : esc(className(c))}</option>`).join('')}</select></label>`;
+    $('stList').innerHTML = `<h3 class="hp-h">Leg ${stLeg + 1} missions</h3>${filt}` + l.missions.map(m => {
+      const st = nodeState(m.id), best = SC.bestOf(save, m.id), lc = SC.lootOf(m.id, D).cls, off = stCls !== 'all' && lc !== stCls;
+      return `<button class="st-row ${st} t-${m.type}${m.id === stSel ? ' sel' : ''}${off ? ' off' : ''}" data-mid="${m.id}"${m.id === stSel ? ' aria-current="true"' : ''}>
+        <span class="st-num">${m.number}</span><span class="st-rt">${esc(missionTitle(m.id))}${m.type !== 'regular' ? ` <span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span>` : ''}${lc ? ` <span class="st-gc">${esc(className(lc))} gear</span>` : ''}</span>
         <span class="st-rs">${st === 'locked' ? '🔒' : best ? starRow(best) : '<em>Next</em>'}</span><span class="st-rc">⚡${SC.costOf(m.id, D)}</span></button>`;
     }).join('');
   }
@@ -1624,6 +1688,7 @@
   $('stLegs').addEventListener('click', e => { const b = e.target.closest('[data-leg]'); if (!b) return; stLeg = +b.dataset.leg;
     const ms = chArt(stCh).legs[stLeg].missions, pick = ms.find(m => nodeState(m.id) === 'current') || ms[0]; selectMission(pick.id, true); scrollToNode(pick.id); });
   $('stMap').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) selectMission(b.dataset.mid, false, true); });
+  $('stList').addEventListener('change', e => { if (e.target.id !== 'stClass') return; stCls = e.target.value; renderStoryList(); const sel2 = $('stClass'); if (sel2) sel2.focus(); });
   $('stList').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) { scrollToNode(b.dataset.mid); selectMission(b.dataset.mid, true, true); } });
   $('stPanel').addEventListener('click', e => { if (e.target.closest('#stOpen')) openMission(stSel); });
   $('stDlg').addEventListener('click', e => {
@@ -1685,7 +1750,7 @@
       <p>${rep.win ? `${res.stars} star${res.stars === 1 ? '' : 's'} this time, best ${res.best}.${res.stars < 3 ? ' 3 stars needs a win where nobody falls, even if they get back up.' : ' Auto Finish is open for this mission.'}`
         : 'No stars and no rewards. The Energy for this try stays spent.'}
       ${res.prevBest > res.stars ? ` Your best here stays ${res.prevBest} star${res.prevBest === 1 ? '' : 's'}.` : ''}</p>
-      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero · ${res.drops.length ? `${res.drops.length} gear` : 'no gear this time'}</p>` : ''}`;
+      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero · ${res.drops.length ? `gear: ${res.drops.map(it => esc(itemName(it))).join(', ')}` : 'no gear this time'}</p>` : ''}`;
     resultDetails(rep, res);
     const nxt = res.unlocked || (rep.win && SC.nextId(mid, D));
     $('rNext').hidden = !(rep.win && nxt && SC.isUnlocked(save, nxt, D));
@@ -1701,7 +1766,17 @@
   $('rNext').addEventListener('click', () => { const mid = $('rNext').dataset.mid; storyCtx = null; openStory(mid); });
   $('invClose').addEventListener('click', () => { show('hub'); renderHub(); });
   $('invTabs').addEventListener('click', e => { const t = e.target.closest('[data-itab]'); if (t) { invTab = t.dataset.itab; renderInv(); } });
-  $('invGrid').addEventListener('click', e => { const t = e.target.closest('[data-item]'); if (t) { invSel = t.dataset.item; renderInv(true); } });
+  $('invGrid').addEventListener('click', e => {
+    const t = e.target.closest('[data-item]'); if (t) { invSel = t.dataset.item; renderInv(true); return; }
+    const c = e.target.closest('[data-icls]'), r = e.target.closest('[data-irar]');
+    if (c || r) { if (c) invCls = c.dataset.icls; else invRar = r.dataset.irar; renderInv();
+      const again = $('invGrid').querySelector(c ? `[data-icls="${c.dataset.icls}"]` : `[data-irar="${r.dataset.irar}"]`); if (again) again.focus(); return; }
+    if (e.target.closest('#invBackup')) { // the untouched pre-migration save, as a file the player keeps
+      const raw = backupRaw(); if (!raw) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+      a.download = 'heros-unite-save-before-class-gear.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+  });
   $('invGrid').addEventListener('keydown', e => { // arrow keys move the selection through the grid
     const tiles = [...$('invGrid').querySelectorAll('[data-item]')], i = tiles.findIndex(t => t === document.activeElement); if (i < 0) return;
     const cols = Math.max(1, tiles.filter(t => t.offsetTop === tiles[0].offsetTop).length);
@@ -1718,14 +1793,21 @@
   $('hNext').addEventListener('click', () => stepHero(1));
   $('heroClose').addEventListener('click', () => { show('heroes'); renderHeroes(); });
   $('heroTabs').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; heroTab = b.dataset.htab; renderHero(); const n = $('heroTabs').querySelector(`[data-htab="${heroTab}"]`); if (n) n.focus(); });
-  function tryEquip(slot) {
-    const r = P.equip(save, heroId, slot, D);
-    if (r.ok) { save = r.save; P.store(store, save); toast(`Equipped ${itemName(P.itemId(slot, P.gearOf(save, heroId).star))}.`); renderHero(); return; }
-    const g = P.gearOf(save, heroId);
-    toast(r.reason === 'filled' ? `${itemName(P.itemId(slot, g.star))} is equipped.` : `No ${itemName(P.itemId(slot, g.star))} yet. It drops from Rift Bosses.`);
+  function tryEquip(slot, item) {
+    const r = P.equip(save, heroId, slot, D, item);
+    if (r.ok) { save = r.save; P.store(store, save); toast(`Equipped ${itemName(r.item)}.`); renderHero(); return; }
+    const f = P.fitFor(save, heroId, slot, D), want = f.item ? itemName(f.item) : 'gear';
+    toast(r.reason === 'filled' ? `${want} is equipped.` : r.reason === 'wrong-class' ? `${itemName(item)} is ${itemKind(item)} gear. ${nm(heroDef(heroId))} can’t wear it.`
+      : r.reason === 'wrong-tier' ? `${itemName(item)} needs a ${parseItem(item).star}★ hero.` : r.reason === 'missing' ? `No ${want} yet. It drops in Story missions.` : 'That can’t be equipped.');
   }
   $('heroShow').addEventListener('click', e => {
     const sl = e.target.closest('[data-slot]'); if (sl) return tryEquip(sl.dataset.slot);
+    if (e.target.closest('#hTrain')) {
+      const r = P.trainHero(save, heroId, D), cost = P.heroTrainCost(P.heroProgress(save, heroId).level, D);
+      if (!r.ok) return toast(r.reason === 'no-marks' ? `Training costs ${cost} ${markName('hero')}; you have ${P.marksOf(save).hero}. Claim Quest rewards to earn more.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train right now.');
+      save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} trained to level ${r.level} (−${r.cost} ${markName('hero')}).`);
+      const b = $('hTrain'); if (b) b.focus(); return;
+    }
     if (e.target.closest('#hPrestige')) {
       const r = P.prestige(save, heroId, D); if (!r.ok) return;
       save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} is now ${r.star}★! All stats up.`);
@@ -1734,7 +1816,7 @@
   });
   $('heroShow').addEventListener('click', e => { if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); } });
   $('heroTab').addEventListener('click', e => {
-    const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot);
+    const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot, eq.dataset.item);
     const b = e.target.closest('[data-up]'); if (!b) return;
     tickSp();
     const r = P.upgradeSkill(save, b.dataset.up, b.dataset.tier, D);

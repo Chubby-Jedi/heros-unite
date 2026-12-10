@@ -239,21 +239,27 @@
     return which === 'first' ? round(repeat * G.firstClearMult) : repeat;
   }
   // ---- Loot: which items a Story win can drop ---------------------------------------------------------
-  // One immutable table per mission: { id, star, total, picks: [{ slot, item, weight, chance }] }. Every gear piece a
-  // win (or Auto Finish run) rolls is one weighted pick from it; the panel shows the same picks and chances.
-  // Only Story uses this. Rift drops still go through progression.rollDrops.
+  // One immutable table per mission: { id, star, cls, total, picks: [{ cls, slot, item, weight, chance }] }. Every gear
+  // piece a win (or Auto Finish run) rolls is one weighted pick from it; the panel shows the same picks and chances.
+  // Items are class gear ('<class>:<slot>:<tier>'). Each regular table is one class and one slot group; any 14 missions
+  // in a row of a chapter cover all 7 classes x 6 slots at that chapter's tier, so every class/slot is farmable from
+  // chapter 1 mission 14 onward, whoever is in your lineup. Story is the only source of new gear in the game.
   function lootOf(mid, data) {
     const L = cfgOf(data).loot, p = parse(mid, data); if (!p || !L) return null;
     const o = (L.overrides || {})[mid] || null;
     const star = (o && o.star) || L.bands.find(b => p.ch <= b.lastChapter).star;
+    const classes = P.classIds(), groups = L.groups, nT = classes.length * groups.length;
     let picks;
-    if (o && o.picks) picks = o.picks.map(([slot, weight]) => ({ slot, weight }));
+    if (o && o.picks) picks = o.picks.map(([cls, slot, weight]) => ({ cls, slot, weight }));
     else {
-      const n = L.slots.length, s0 = (p.ch - 1 + Math.floor((p.m - 1) / 3) + Math.floor((p.m - 1) / 15)) % n;
-      picks = L.weights.map((weight, i) => ({ slot: L.slots[(s0 + 2 * i) % n], weight }));
+      const i = p.m - 1, t = (i + L.chapterShift * (p.ch - 1)) % nT, cls = classes[Math.floor(t / groups.length)];
+      const g = groups[t % groups.length], r = (Math.floor(i / nT) + p.ch - 1) % g.length; // who gets the big weight rotates
+      picks = L.weights.map((weight, k) => ({ cls, slot: L.slots[g[(k + r) % g.length]], weight }));
     }
+    picks = picks.filter(x => P.parseItem(P.itemId(x.cls, x.slot, star), data)); // a bad override entry drops nothing
     const total = picks.reduce((a, x) => a + x.weight, 0);
-    return Object.freeze({ id: mid, star, total, picks: Object.freeze(picks.map(x => Object.freeze({ slot: x.slot, item: x.slot + '-' + star, weight: x.weight, chance: x.weight / total }))) });
+    const one = new Set(picks.map(x => x.cls)).size === 1 ? picks[0].cls : null;
+    return Object.freeze({ id: mid, star, cls: one, total, picks: Object.freeze(picks.map(x => Object.freeze({ cls: x.cls, slot: x.slot, item: P.itemId(x.cls, x.slot, star), weight: x.weight, chance: x.weight / total }))) });
   }
   function rollLoot(table, n, rng) {
     const out = [];
@@ -322,7 +328,7 @@
     } else { xp = C.rewards.loss.xp; gold = 0; }
     addGold(next, gold);
     const gains = P.grantXp(next, result.heroIds, xp, data);
-    const drops = dropN ? rollLoot(lootOf(mid, data), dropN, rng) : [];
+    const drops = dropN ? rollLoot(lootOf(mid, data), dropN, rng) : []; // played wins only (dropN is 0 on a loss)
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
     if (result.win) P.noteWin(next, { palId: result.palId }, data); // quest credit: played wins only (never sweeps)

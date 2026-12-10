@@ -138,35 +138,20 @@
   }
 
   // ---- Rewards ---------------------------------------------------------------------------------
-  const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
+  // Quest claims pay Training Marks only: heroMarks (spent on Hero levels, P.trainHero) or palMarks (Pal levels,
+  // P.trainPal). Any other kind in the config (gear, Energy, skill points, ...) is 'invalid' and can't be claimed, so a
+  // quest can never put an item in the bag. Names/icons: class-gear-art.json currencies.
+  const MARKS = { heroMarks: 'hero', palMarks: 'pal' };
   // The exact reward for tier k of a track (what the card shows is what claim grants).
   function rewardFor(track, k, data, cfg) {
     const R = cfg.starterRewards || {}, r = R[track.base.reward || 'default'] || R.default || {};
-    const qty = cnt(r.quantity) || 1;
-    if (r.kind === 'gear') {
-      const rot = (r.slotRotation || []).filter(id => data.gear.slots.some(s => s.id === id));
-      const star = cnt(r.star) || 1;
-      if (!rot.length || star > data.gear.maxStar) return { kind: 'invalid' };
-      const slot = rot[(hash(track.id) + k) % rot.length], sd = data.gear.slots.find(s => s.id === slot), rar = data.gear.rarity[star - 1];
-      return { kind: 'gear', qty, slot, star, item: P.itemId(slot, star), label: `${qty} ${rar.name} ${sd.name}${qty > 1 ? 's' : ''}` };
-    }
-    if (r.kind === 'skillPoints') return { kind: 'skillPoints', qty, blockWhenFull: r.blockWhenFull !== false, label: `${qty} skill point${qty > 1 ? 's' : ''}` };
-    if (r.kind === 'energy') return R.campaignEnergyEnabled ? { kind: 'energy', qty, label: `${qty} Energy` } : { kind: 'invalid' };
-    return { kind: 'invalid' };
+    const qty = cnt(r.quantity);
+    if (!MARKS[r.kind] || !qty) return { kind: 'invalid' };
+    return { kind: r.kind, wallet: MARKS[r.kind], qty, label: `${qty} ${r.kind === 'heroMarks' ? 'Hero' : 'Pal'} Training Mark${qty > 1 ? 's' : ''}` };
   }
-  // Why a reward can't be paid right now (null = it can). Full banks hold the claim instead of wasting it.
-  function rewardBlock(save, rw, now, data, env) {
+  // Why a reward can't be paid right now (null = it can).
+  function rewardBlock(save, rw) {
     if (rw.kind === 'invalid') return { reason: 'bad-reward', text: 'This reward is not available in this build.' };
-    if (rw.kind === 'skillPoints') {
-      const sp = P.tickSkillPoints(save, now, data).save.sp, capN = data.skills.cap;
-      if (sp + rw.qty > capN) return { reason: 'bank-full', text: `Your skill point bank is full (${sp}/${capN}). Spend a point on a hero, then claim. The reward waits here.` };
-    }
-    if (rw.kind === 'energy') {
-      const SC = env && env.campaign;
-      if (!SC || !save.story) return { reason: 'bad-reward', text: 'Energy rewards need Story Mode.' };
-      const e = SC.reconcile(save.story.energy, now, data);
-      if (e.amount + rw.qty > data.campaign.energy.cap) return { reason: 'bank-full', text: `Energy is full (${e.amount}/${data.campaign.energy.cap}). Spend some, then claim. The reward waits here.` };
-    }
     return null;
   }
 
@@ -194,7 +179,7 @@
       const cur = t.metric.value(s, tg, t.ctx), nd = need(t.metric, tg);
       const reward = complete ? null : rewardFor(t, k, data, cfg);
       const ready = !complete && cur >= nd;
-      const block = ready ? rewardBlock(s, reward, now, data, env) : null;
+      const block = ready ? rewardBlock(s, reward) : null;
       return { id: t.id, order, title: t.base.title, icon: t.base.icon, iconUrl: (cfg.icons || {})[t.base.icon] || null,
         objective: fill(t.base.objective, t, tg), cta: fill(t.base.cta, t, tg), destination: t.base.destination, role: t.role,
         tier: k, tiers: t.targets.length, complete, cur, need: nd, shown: Math.min(cur, nd), ready, claimable: ready && !block, block, reward };
@@ -216,12 +201,10 @@
     if (k >= t.targets.length) return { ok: false, reason: 'complete', save };
     const tg = t.targets[k];
     if (t.metric.value(s, tg, t.ctx) < need(t.metric, tg)) return { ok: false, reason: 'not-earned', save };
-    const rw = rewardFor(t, k, data, cfg), block = rewardBlock(s, rw, now, data, env);
+    const rw = rewardFor(t, k, data, cfg), block = rewardBlock(s, rw);
     if (block) return { ok: false, reason: block.reason, text: block.text, save };
-    let next = clone(s);
-    if (rw.kind === 'gear') { next.inv = next.inv || {}; next.inv[rw.item] = (next.inv[rw.item] || 0) + rw.qty; }
-    if (rw.kind === 'skillPoints') { next = P.tickSkillPoints(next, now, data).save; next.sp += rw.qty; if (next.sp >= data.skills.cap) next.spAt = now; }
-    if (rw.kind === 'energy') { const e = env.campaign.reconcile(next.story.energy, now, data); next.story.energy = { amount: e.amount + rw.qty, at: e.at }; }
+    const next = clone(s);
+    P.grantMarks(next, rw.wallet, rw.qty); // the only payout path; tier bookkeeping in the same new save
     next.quests.claimed[t.id] = k + 1;
     return { ok: true, save: next, reward: rw, tier: k, complete: k + 1 >= t.targets.length };
   }

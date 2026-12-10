@@ -125,27 +125,32 @@ test('lowest-HP targeting and marks on regular foes do what their text says', ()
   if (cj) { assert.ok(cj.mark && cj.mark.slamDmg > 0); assert.ok(Math.abs(cj.mark.slamDmg - cj.patk * W.roster['clinker-jack'].mark.hit) <= 1.5); }
 });
 
-test('every slot and every star can be farmed somewhere, and both ends of the rarity curve cover all six slots', () => {
-  const where = {};
+test('every class x slot x tier can be farmed; chapter 1 and 20 cover all 42 class/slot pairs at their tiers', () => {
+  const where = {}, classes = P.classIds();
   for (const mid of all()) for (const x of C.lootOf(mid, D).picks) (where[x.item] = where[x.item] || []).push(mid);
-  for (let star = 1; star <= D.gear.maxStar; star++) for (const sl of D.gear.slots) assert.ok(where[`${sl.id}-${star}`], `${sl.id}-${star} drops nowhere`);
+  for (let star = 1; star <= D.gear.maxStar; star++) for (const c of classes) for (const sl of D.gear.slots) assert.ok(where[P.itemId(c, sl.id, star)], `${c}:${sl.id}:${star} drops nowhere`);
+  // early: the first 14 missions of chapter 1 already reach every class/slot (Common)
+  const early = new Set(); for (let m = 1; m <= 14; m++) for (const x of C.lootOf(C.id(1, m), D).picks) early.add(x.item);
+  assert.equal(early.size, 42);
   const inCh = (item, a, b) => where[item].some(mid => { const ch = C.parse(mid, D).ch; return ch >= a && ch <= b; });
-  for (const sl of D.gear.slots) { assert.ok(inCh(`${sl.id}-1`, 1, 1), 'chapter 1 ' + sl.id); assert.ok(inCh(`${sl.id}-6`, 20, 20), 'chapter 20 ' + sl.id); }
-  // bands follow data, picks are 3 distinct slots weighted 50/30/20
+  for (const c of classes) for (const sl of D.gear.slots) { assert.ok(inCh(P.itemId(c, sl.id, 1), 1, 1)); assert.ok(inCh(P.itemId(c, sl.id, 6), 20, 20)); }
+  // bands follow data; a regular table is one class, three distinct slots, weighted 50/30/20; every item parses
   for (const mid of ['ch01-m01', 'ch04-m45', 'ch05-m01', 'ch12-m30', 'ch13-m02', 'ch19-m44', 'ch20-m45']) {
     const t = C.lootOf(mid, D), ch = C.parse(mid, D).ch;
     assert.equal(t.star, L.bands.find(b => ch <= b.lastChapter).star, mid);
     assert.equal(new Set(t.picks.map(x => x.slot)).size, 3); assert.deepEqual(t.picks.map(x => x.weight), [50, 30, 20]);
+    assert.equal(new Set(t.picks.map(x => x.cls)).size, 1); assert.equal(t.cls, t.picks[0].cls);
+    for (const x of t.picks) assert.deepEqual(P.parseItem(x.item), { cls: x.cls, slot: x.slot, tier: t.star });
     assert.ok(Object.isFrozen(t) && Object.isFrozen(t.picks[0]), 'immutable');
   }
 });
 
-test('an override replaces a mission table and is what wins award', () => {
+test('an override replaces a mission table and is what wins award; a bad override entry drops nothing', () => {
   const D2 = JSON.parse(JSON.stringify(D)); D2.gear = D.gear; D2.heroes = D.heroes; D2.pals = D.pals; D2.levels = D.levels; D2.rules = D.rules; D2.statRules = D.statRules;
-  D2.campaign.loot.overrides = { 'ch01-m01': { star: 2, picks: [['boots', 1]] } };
+  D2.campaign.loot.overrides = { 'ch01-m01': { star: 2, picks: [['healer', 'boots', 1], ['wizard', 'boots', 5], ['healer', 'cape', 5]] } };
   const t = C.lootOf('ch01-m01', D2);
-  assert.deepEqual(t.picks.map(x => x.item), ['boots-2']);
-  assert.deepEqual(C.rollLoot(t, 4, rng(1)), ['boots-2', 'boots-2', 'boots-2', 'boots-2']);
+  assert.deepEqual(t.picks.map(x => x.item), ['healer:boots:2']);
+  assert.deepEqual(C.rollLoot(t, 4, rng(1)), ['healer:boots:2', 'healer:boots:2', 'healer:boots:2', 'healer:boots:2']);
 });
 
 test('played wins and Auto Finish award only items from the displayed table, at the displayed odds', () => {

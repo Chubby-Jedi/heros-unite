@@ -108,10 +108,11 @@
     ],
 
     pals: [
-      { id: 'guard', name: 'Henry', label: 'Guard Pal', hpBonus: 0.08, energyBonus: 0,
+      // growth: added to the passive per Pal level above 1 (Pal Training Marks, see training.pal). Triggers don't grow.
+      { id: 'guard', name: 'Henry', label: 'Guard Pal', hpBonus: 0.08, energyBonus: 0, growth: { hpBonus: 0.005 },
         passive: '+8% max HP for the whole team.',
         trigger: 'The first time any ally drops under 30% HP, it shields them for 25% of their max HP.' },
-      { id: 'spark', name: 'Sparks', label: 'Spark Pal', hpBonus: 0, energyBonus: 0.10,
+      { id: 'spark', name: 'Sparks', label: 'Spark Pal', hpBonus: 0, energyBonus: 0.10, growth: { energyBonus: 0.005 },
         passive: '+10% energy gain for the whole team.',
         trigger: 'When Rift Ward goes up, every hero gets +20 energy.' },
     ],
@@ -156,7 +157,8 @@
       caps: { weaken: 0.9, shred: 0.6, hexVuln: 1, underVuln: 0.5, slow: 0.4, tideWeaker: 0.3, tideLonger: 0.75 } },
 
     // Gear: six slots around each hero. Fill all six to Prestige: +1 star, the slots empty, and the next set is a
-    // rarer tier with bigger bonuses. Pieces drop from Rift Bosses only (never sold).
+    // rarer tier with bigger bonuses. Every piece is class gear (class-gear-art.json) and only drops in Story missions
+    // (never sold, crafted or paid by quests; standalone Rift fights pay XP only).
     gear: {
       maxStar: 6,
       starBonus: 0.1, // every star above 1: all stats +10% (more than a full set adds, so Prestige is always a step up)
@@ -173,7 +175,13 @@
         { id: 'gloves', name: 'Gloves', icon: '🧤', side: 'right', stat: 'crit', add: 1.5 },
         { id: 'boots', name: 'Boots', icon: '🥾', side: 'right', stat: 'dodge', add: 30 },
       ],
-      drops: { win: 3, loss: 1 }, // pieces per Rift fight; +1 per boss tier above I on a win
+    },
+    // Training Marks (Quest rewards; names and icons in class-gear-art.json). Provisional numbers, edit freely.
+    // costs[L] = marks to go from level L to L+1 (index 0 unused). Hero levels use the normal XP path and stop at
+    // levels.max; Pal levels stop at pal.max. Nothing else spends marks and nothing but Quest claims grants them.
+    training: {
+      hero: { costs: [0, 1, 1, 2, 2, 3, 3, 4, 4, 5] },
+      pal: { max: 10, costs: [0, 1, 1, 1, 2, 2, 2, 3, 3, 3] },
     },
     levels: {
       max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level
@@ -190,17 +198,20 @@
       starsByDeaths: [3, 2, 1], // index = distinct heroes who fell in a won run (last entry covers more); a loss is 0
       // Gold per win (also per Auto Finish run): base + perChapter*(chapter-1) + perStep*floor((mission-1)/everyMissions),
       // x bossMult on missions 15/30/45. A first clear pays firstClearMult x that again, once. Losses pay no gold.
-      // Mission loot: which existing items ('<slot>-<star>') a Story win can drop. Each gear piece the win rolls (the
+      // Mission loot: which class items ('<class>:<slot>:<tier>') a Story win can drop. Each gear piece the win rolls (the
       // existing whole + fractional counts in rewards) is one pick from three weighted slots; the star comes from the
       // chapter band. One resolver (campaign.lootOf) feeds the panel, played wins and Auto Finish. Tunable.
       loot: {
         bands: [{ lastChapter: 4, star: 1 }, { lastChapter: 8, star: 2 }, { lastChapter: 12, star: 3 },
           { lastChapter: 16, star: 4 }, { lastChapter: 19, star: 5 }, { lastChapter: 20, star: 6 }],
         slots: ['weapon', 'helm', 'armor', 'charm', 'gloves', 'boots'],
-        // s = (chapter - 1 + floor((mission - 1) / 3) + floor((mission - 1) / 15)) % 6; candidates slots[s], [s+2], [s+4]
+        // Class gear: table t = (mission - 1 + chapterShift x (chapter - 1)) mod 14 is class floor(t / 2) (class-gear-art.json
+        // order) and slot group t mod 2; within a group the 50/30/20 weights rotate every 14 missions and every chapter.
+        groups: [[0, 2, 4], [1, 3, 5]], // weapon/armor/gloves, helm/charm/boots
+        chapterShift: 3,
         weights: [50, 30, 20],
-        overrides: {}, // 'chNN-mNN': { star, picks: [[slot, weight], ...] } for missions that need a hand-set table
-        art: { themeFrom: { 1: 'expedition', 11: 'riftforged' } }, // gear look by chapter (campaign-variety.json loot)
+        overrides: {}, // 'chNN-mNN': { star, picks: [[classId, slot, weight], ...] } for missions that need a hand-set table
+        // (the variety pack's expedition/riftforged slot pictures are superseded by class gear art and no longer shown)
       },
       sweepMax: 50, // Auto Finish: most runs one batch (Max) settles at once
       gold: { base: 25, perChapter: 20, perStep: 2, everyMissions: 5, bossMult: 2, firstClearMult: 1 },

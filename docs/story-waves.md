@@ -132,15 +132,60 @@ ally behind (Bramble Bulwark, Brine Bastion), slows on heroes (Drift Lantern, Un
 channels (Kelp Caller), magic-defence debuffs (Prism Leech), row-wide debuffs (Threshold Weaver), shielding right
 before a big hit (Cloudhorn: shipped as a timed guard instead).
 
-## Mission loot
+## Mission loot (class gear)
 
-`campaign.lootOf(mid)` returns one frozen table per mission: a star (from the chapter band: 1-4 Common, 5-8 Uncommon,
-9-12 Rare, 13-16 Epic, 17-19 Legendary, 20 Mythic) and three distinct slots weighted 50/30/20, rotating by chapter,
-mission and leg (`loot` in data.js; `loot.overrides` replaces a mission's table). The existing counts decide how many
-pieces a win gives (whole pieces plus a chance of one more; a first clear adds its own count once). Each piece is one
-weighted pick from the table. The panel, played wins and every Auto Finish run use the same table. Items are the
-existing `<slot>-<star>` ids; the expedition (chapters 1-10) and riftforged (11-20) pictures are only how they look
-in the panel. Rift drops still use progression.rollDrops.
+Story missions are the only source of new gear. Quests pay Training Marks, and standalone Rift fights pay XP only.
 
-Because the star follows the chapter, a hero who prestiges to a higher gear tier has to farm the chapters of that band
-for their next set (Auto Finish on a 3-star mission makes this quick). Every slot of every star drops somewhere.
+`campaign.lootOf(mid)` returns one frozen table per mission. Its tier comes from the chapter band: 1-4 Common, 5-8
+Uncommon, 9-12 Rare, 13-16 Epic, 17-19 Legendary, 20 Mythic. Items are class gear, `'<class>:<slot>:<tier>'`
+(e.g. `bruiser:weapon:1`), using the seven classes in `assets/class-gear/class-gear-art.json`. A hero's class is the
+class whose `role` matches the hero's live `data.js` role.
+
+**Regular tables.** Each one is a single class and one slot group: weapon/armor/gloves or helm/charm/boots. The weights
+are 50/30/20.
+
+- Table index: `t = (mission - 1 + 3 x (chapter - 1)) mod 14`.
+- Class: number `floor(t / 2)`. Slot group: `t mod 2`.
+- Which slot gets the 50% weight rotates every 14 missions and every chapter.
+
+So any 14 missions in a row cover all 42 class/slot pairs at that chapter's tier. In chapter 1 that's missions 1-14.
+
+**Overrides.** `loot.overrides['chNN-mNN'] = { star, picks: [[classId, slot, weight], ...] }` replaces a table. An entry
+with an unknown class or slot drops nothing.
+
+**Rolling.** The existing counts decide how many pieces a win gives: whole pieces, plus a chance of one more, plus the
+first clear's own count once. Each piece is one weighted pick from the table. The panel, played wins and every Auto
+Finish run use the same table. Drops never depend on who is in the squad.
+
+**Filtering.** The mission list's "Gear for" filter highlights the missions that pay a chosen class.
+
+**Equipping.** `progression.equip` enforces class, slot and tier, and the UI only offers matching pieces.
+
+**Farming.** The tier follows the chapter, so a hero who prestiges has to farm the chapters of that band for their
+next set. Auto Finish on a 3-star mission makes this quick.
+
+## Training Marks (Quest rewards)
+
+Quest claims pay **Hero Training Marks** (combat, gear, ability-training and Story tracks) or **Pal Training Marks**
+(the two Pal tracks). Nothing else is paid: no gear, Energy, Gold or skill points. Names and icons come from
+class-gear-art.json; amounts are in `quest-tracks.json`. All numbers are provisional.
+
+- **Hero marks.** `trainHero` buys one level through the normal XP path. Costs are `data.training.hero.costs[level]`
+  (1,1,2,2,3,3,4,4,5), and it stops at level 10.
+- **Pal marks.** `trainPal` buys one Pal level, up to `training.pal.max` (10). Costs are 1,1,1,2,2,2,3,3,3. Each level
+  adds `pal.growth` to the passive: Henry +0.5% team HP, Sparks +0.5% energy gain. Triggers don't change.
+
+Balances can't go negative, and a test checks that one tier's payout can't buy the next Squad Drills tier.
+
+## Save migration (class gear)
+
+`progression.load` handles saves from before class gear (`gearV < 2`):
+
+1. It copies the raw save once to `heros-unite-save-v1-backup-before-class-gear` and never overwrites that copy.
+2. `migrateGear` binds each equipped generic piece to the wearer's class, at the same slot and tier, so stats are
+   unchanged.
+3. It moves loose generic stock to `save.legacyInv`. That stock is shown as a labeled legacy section in Inventory and
+   can't be equipped or spent.
+
+Everything else is untouched. The save key is unchanged, and running the migration again does nothing. Inventory
+offers the backup as a download.

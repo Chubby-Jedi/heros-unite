@@ -98,13 +98,24 @@
   }
 
   // ---- Battle setup ------------------------------------------------------------
+  // A Pal at a trained level: its passive grows by pal.growth per level above 1, capped by training.pal.max.
+  // Level 1 (or no level) returns the data object itself, so untrained fights are exactly as before.
+  function palAt(pal, level, data) {
+    data = data || DEFAULT_DATA;
+    const max = (data.training && data.training.pal && data.training.pal.max) || 1;
+    const lv = Math.min(Math.max(1, level | 0), max);
+    if (lv <= 1 || !pal || !pal.growth) return pal;
+    const out = Object.assign({}, pal, { level: lv });
+    for (const k in pal.growth) out[k] = Math.round(((pal[k] || 0) + pal.growth[k] * (lv - 1)) * 10000) / 10000;
+    return out;
+  }
   function createBattle(opts) {
     const data = opts.data || DEFAULT_DATA;
     const v = validateLineup(opts.lineup, opts.palId, data);
     if (!v.ok) throw new Error('Invalid lineup: ' + v.errors.join(' '));
     const seed = opts.seed != null ? opts.seed >>> 0 : (Math.random() * 2 ** 31) >>> 0;
     const rng = mulberry32(seed);
-    const pal = data.pals.find(p => p.id === opts.palId);
+    const pal = palAt(data.pals.find(p => p.id === opts.palId), (opts.palLevels || {})[opts.palId], data);
     const levels = opts.levels || {};
     const L = data.levels;
 
@@ -799,7 +810,7 @@
       wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { mulberry32, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
+  const api = { mulberry32, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

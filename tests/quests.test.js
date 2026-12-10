@@ -134,7 +134,7 @@ test('live wins count once each; losses, sweeps and duplicate settlements never 
 
 test('equips: monotonic count that survives Prestige emptying the slots', () => {
   let s = fresh(); s.inv = {};
-  for (const sl of D.gear.slots) s.inv[P.itemId(sl.id, 1)] = 1;
+  for (const sl of D.gear.slots) s.inv[P.itemId('tank', sl.id, 1)] = 1;
   for (const sl of D.gear.slots) { const r = P.equip(s, 'taunt', sl.id, D); assert.ok(r.ok); s = r.save; }
   assert.equal(s.quests.stats.equips, 6);
   assert.equal(P.equip(s, 'taunt', 'helm', D).ok, false);
@@ -147,12 +147,13 @@ test('claim: grants once, rolls into the next tier, carries progress forward', (
   let s = fresh(); s.quests.stats.riftWins = 4;
   let b = board(s), r = row(b, 'rift-hunt');
   assert.equal(b.rows[0].id, 'rift-hunt', 'ready rewards sort first');
-  assert.ok(r.claimable); assert.equal(r.reward.kind, 'gear'); assert.equal(r.reward.qty, 1); assert.equal(r.reward.star, 1);
-  const inv0 = JSON.stringify(s.inv);
+  assert.ok(r.claimable); assert.equal(r.reward.kind, 'heroMarks'); assert.ok(r.reward.qty >= 1);
+  const inv0 = JSON.stringify(s.inv), m0 = JSON.stringify(P.marksOf(s));
   const c = Q.claim(s, 'rift-hunt', 0, T0, D, ENV);
   assert.ok(c.ok);
-  assert.equal(c.save.inv[r.reward.item], 1, 'exactly the shown item');
-  assert.equal(JSON.stringify(s.inv), inv0, 'input save untouched');
+  assert.equal(P.marksOf(c.save).hero, r.reward.qty, 'exactly the shown amount');
+  assert.equal(JSON.stringify(c.save.inv), inv0, 'no item from a quest');
+  assert.equal(JSON.stringify(P.marksOf(s)), m0, 'input save untouched');
   // double click / stale screen: same expected tier again pays nothing
   const again = Q.claim(c.save, 'rift-hunt', 0, T0, D, ENV);
   assert.equal(again.ok, false); assert.equal(again.reason, 'stale');
@@ -175,18 +176,16 @@ test('bar caps at the target; the metric does not', () => {
   assert.equal(row(board(done), 'pal-patrol').need, 45);
 });
 
-test('skill point reward: held (not wasted, not split) while the bank is full', () => {
-  let s = fresh(); s.heroes.archer = { level: 1, xp: 0, skills: { gray: 2, green: 1, blue: 1, ult: 1 } };
-  s.sp = D.skills.cap; s.spAt = T0;
-  let r = row(board(s), 'training');
-  assert.ok(r.ready); assert.equal(r.claimable, false); assert.equal(r.block.reason, 'bank-full'); assert.match(r.block.text, /full/);
-  assert.equal(board(s).readyCount, 0);
-  const no = Q.claim(s, 'training', 0, T0, D, ENV);
-  assert.equal(no.ok, false); assert.equal(no.reason, 'bank-full'); assert.equal(no.save.quests.claimed.training, undefined);
-  s.sp = D.skills.cap - 1;
+test('quests pay Training Marks only: Hero marks for combat, gear and training, Pal marks for Pal tracks', () => {
+  const b = board(fresh());
+  for (const r of b.rows) {
+    assert.ok(['heroMarks', 'palMarks'].includes(r.reward.kind), r.id + ' pays ' + r.reward.kind);
+    assert.equal(r.reward.kind, r.id.startsWith('pal-') ? 'palMarks' : 'heroMarks', r.id);
+  }
+  const s = fresh(); s.heroes.archer = { level: 1, xp: 0, skills: { gray: 2, green: 1, blue: 1, ult: 1 } }; s.sp = 3;
   const c = Q.claim(s, 'training', 0, T0, D, ENV);
-  assert.ok(c.ok); assert.equal(c.save.sp, D.skills.cap); assert.equal(c.save.quests.claimed.training, 1);
-  r = row(board(c.save), 'training'); assert.equal(r.tier, 1);
+  assert.ok(c.ok); assert.equal(c.save.sp, 3, 'skill points untouched'); assert.equal(P.marksOf(c.save).hero, row(board(s), 'training').reward.qty);
+  assert.deepEqual(c.save.inv, s.inv);
 });
 
 test('unique counts: heroes, Pals and Story missions are counted once each', () => {
@@ -221,8 +220,8 @@ test('a player past many thresholds claims each tier once, in order', () => {
   for (const h of D.heroes) s.heroes[h.id] = { level: 10, xp: 0 };
   const [done, n] = claimAll(s, 'squad-drills');
   assert.equal(n, 6);
-  const gear = Object.values(done.inv).reduce((a, b) => a + b, 0);
-  assert.equal(gear, 6, 'one piece per tier, no more');
+  assert.equal(P.marksOf(done).hero, 6 * row(board(s), 'squad-drills').reward.qty, 'one payout per tier, no more');
+  assert.deepEqual(done.inv, s.inv, 'no gear');
 });
 
 test('explicit id migration carries claims to the renamed track', () => {
@@ -231,12 +230,11 @@ test('explicit id migration carries claims to the renamed track', () => {
   assert.deepEqual(Q.normalize(s, D, cfg).quests.claimed, { 'rift-hunt': 2 });
 });
 
-test('reward config: invalid gear or disabled Energy is refused, never half-paid', () => {
-  const cfg = JSON.parse(JSON.stringify(CFG));
-  cfg.starterRewards.default.slotRotation = ['nope'];
+test('reward config: gear, Energy, skill points or an empty amount are refused, never half-paid', () => {
   const s = fresh(); s.quests.stats.riftWins = 1;
-  const r = Q.claim(s, 'rift-hunt', 0, T0, D, ENV, cfg);
-  assert.equal(r.ok, false); assert.equal(r.reason, 'bad-reward');
-  cfg.starterRewards.default = { kind: 'energy', quantity: 5 };
-  assert.equal(Q.claim(s, 'rift-hunt', 0, T0, D, ENV, cfg).reason, 'bad-reward', 'campaignEnergyEnabled is false');
+  for (const bad of [{ kind: 'gear', quantity: 1, star: 1, slotRotation: ['weapon'] }, { kind: 'energy', quantity: 5 }, { kind: 'skillPoints', quantity: 1 }, { kind: 'heroMarks', quantity: 0 }, { kind: 'gold', quantity: 50 }]) {
+    const cfg = JSON.parse(JSON.stringify(CFG)); cfg.starterRewards.default = bad;
+    const r = Q.claim(s, 'rift-hunt', 0, T0, D, ENV, cfg);
+    assert.equal(r.ok, false, bad.kind); assert.equal(r.reason, 'bad-reward'); assert.equal(r.save, s);
+  }
 });
