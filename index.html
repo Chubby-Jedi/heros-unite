@@ -109,6 +109,38 @@
     <p class="hubnote">No shop. Gems and gold will only come from playing.</p>
   </section>
 
+  <!-- Heroes: the roster -->
+  <section id="heroes" class="screen" hidden aria-labelledby="heroesTitle">
+    <div class="frame hframe">
+      <h2 class="ribbon" id="heroesTitle">Heroes</h2>
+      <button class="xbtn" id="heroesClose" aria-label="Back to town">✕</button>
+      <div class="hr-top">
+        <span class="totp">Total hero power <b id="totPower">0</b></span>
+        <input id="heroSearch" type="search" placeholder="Find a hero..." aria-label="Find a hero" autocomplete="off">
+      </div>
+      <div class="hgrid" id="heroGrid"></div>
+    </div>
+  </section>
+
+  <!-- Hero: one hero's page. The tabs are the ways to make that hero stronger. -->
+  <section id="hero" class="screen" hidden aria-labelledby="hName">
+    <div class="hp-wrap">
+      <div class="tabs htabs" id="heroTabs" role="tablist" aria-label="Hero upgrades"></div>
+      <div class="frame hpanel">
+        <button class="xbtn" id="heroClose" aria-label="Back to heroes">✕</button>
+        <div class="hp-body">
+          <div class="hp-tab" id="heroTab" role="tabpanel"></div>
+          <div class="hp-show" id="heroShow"></div>
+        </div>
+      </div>
+    </div>
+    <div class="hstrip">
+      <button class="hnav" id="hPrev" aria-label="Previous hero">‹</button>
+      <div class="hstrip-in" id="heroStrip"></div>
+      <button class="hnav" id="hNext" aria-label="Next hero">›</button>
+    </div>
+  </section>
+
   <!-- Squad select: "Gather your team" -->
   <section id="squad" class="screen" hidden>
     <button class="btn ghost small back" id="sqBack">← Town</button>

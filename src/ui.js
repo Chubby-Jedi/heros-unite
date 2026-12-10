@@ -24,7 +24,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
   }
 
@@ -234,7 +234,7 @@
     $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
     const again = $('info').querySelector(`[data-up][data-tier="${keep}"]`); if (again && !again.disabled) again.focus();
   });
-  setInterval(() => { const before = save.sp; tickSp(); const el = $('spLine'); if (el) el.innerHTML = spLine(); if (save.sp !== before && !$('squad').hidden && focusId) $('info').innerHTML = infoFor(focusId); }, 30000);
+  setInterval(() => { const before = save.sp; tickSp(); const el = $('spLine'); if (el) el.innerHTML = spLine(); if (save.sp !== before && !$('squad').hidden && focusId) $('info').innerHTML = infoFor(focusId); const hs = $('hpSp'); if (hs) hs.innerHTML = spLine(); if (save.sp !== before && !$('hero').hidden) renderHero(); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
   $('startBtn').addEventListener('click', () => startBattle());
   $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
@@ -429,8 +429,13 @@
   };
   // Plays the swing and returns ms (already speed-scaled) until the blow lands
   function swingArm(id, big) {
-    const u = unitEl(id), rig = S.RIG[id === 'boss' ? 'rift' : id];
-    if (!u || !rig || REDUCE) return 0;
+    const u = unitEl(id);
+    if (!u || REDUCE) return 0;
+    return playAttack(u, id, big);
+  }
+  // Plays one attack on any element holding a hero's art (battle unit or the hero page). Returns ms to the hit.
+  function playAttack(u, id, big) {
+    const rig = S.RIG[id === 'boss' ? 'rift' : id]; if (!rig) return 0;
     const pic = u.querySelector('.pic');
     const def = S.PIC[id === 'boss' ? 'rift' : id];
     if (pic && def && def.poses) return posePlay(pic, def, big, id);
@@ -974,7 +979,93 @@
   }
   function goHub() { running = false; show('hub'); renderHub(); }
   $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
-  $('navHeroes').addEventListener('click', () => { show('squad'); renderSquad(); });
+  // ---------------- Hero pages ----------------
+  // Tabs: each is a way to make one hero stronger. Only Skills and Stats exist so far; the others describe the
+  // planned system (earned only, nothing sold) so it can be agreed before it's built.
+  const HTABS = [
+    ['skills', 'Skills'], ['stats', 'Stats'],
+    ['gear', 'Gear', 'Six gear slots, filled from Rift Boss drops and crafted from parts. Fill all six to <b>Promote</b>: a new rank color and a big stat jump. This is the main day-to-day way a hero gets stronger.'],
+    ['stars', 'Stars', 'Hero shards drop from bosses. Collect enough to add a star: every star raises how much the hero gains per level, so it pays off over the whole climb.'],
+    ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
+    ['relic', 'Relic', 'Each hero’s signature item (Andy’s hammer, Mishi’s trident). Relic levels change how one ability works, not just its numbers: an extra hit, a longer stun, a bigger shield.'],
+    ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
+  ];
+  let heroId = null, heroTab = 'skills';
+  const heroOrder = () => D.heroes.map(h => h.id);
+  function renderHeroes() {
+    const q = ($('heroSearch').value || '').trim().toLowerCase();
+    const list = D.heroes.filter(d => !q || nm(d).toLowerCase().includes(q) || d.role.toLowerCase().includes(q));
+    $('totPower').textContent = fmt(D.heroes.reduce((a, d) => a + heroPower(d), 0));
+    $('heroGrid').innerHTML = list.map(d => {
+      const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
+      const sk = P.TIERS.map(t => P.skillLevel(save, d.id, t));
+      return `<button class="hcard" data-hero="${esc(d.id)}" style="--rc:${rc.color}" aria-label="${esc(nm(d))}, ${esc(d.role)}, level ${pr.level}">
+        <span class="hc-face">${S.svg(d.id, 'face', true)}<b class="hc-lv">${pr.level}</b></span>
+        <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
+          <span class="hc-pow">⚔ ${fmt(heroPower(d))}</span>
+          <span class="hc-sk">${P.TIERS.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
+          <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></span>
+      </button>`;
+    }).join('') || '<p class="hr-none">No hero by that name.</p>';
+  }
+  function heroSkills(d, lv) {
+    const st = E.deriveStats(d, lv, D), K = D.skills;
+    return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${TIERS.map(([tier, label]) => {
+      const k = d[tier], sl = P.skillLevel(save, d.id, tier), maxed = sl >= K.max, num = abilityNumber(d, tier, st, sl);
+      const cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy, you fire it' : 'Every attack';
+      return `<div class="hsk-row t-${tier}">${abilityIcon(d, tier)}
+        <span class="hsk-txt"><b>${esc(k.name)}</b><span class="hsk-lv">Level ${sl}<i>/${K.max}</i></span><span class="hsk-meta">${label} · ${cd}</span>
+          <span class="hsk-d">${esc(k.text)}${num ? `<br>${num}` : ''}</span></span>
+        <button class="upb" data-up="${esc(d.id)}" data-tier="${tier}" ${maxed || save.sp < K.costPerLevel ? 'disabled' : ''} aria-label="Level up ${esc(k.name)} (${K.costPerLevel} skill point)" title="${maxed ? 'Max level' : `Level up: ${K.costPerLevel} skill point`}">${maxed ? 'MAX' : '+'}</button>
+      </div>`;
+    }).join('')}</div>`;
+  }
+  function heroTabHtml(d, lv) {
+    if (heroTab === 'skills') return heroSkills(d, lv);
+    if (heroTab === 'stats') return `<h3 class="hp-h">Stats at level ${lv}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(heroPower(d))}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>`;
+    const t = HTABS.find(x => x[0] === heroTab);
+    return `<div class="hp-plan"><span class="soon">Planned</span><h3 class="hp-h">${t[1]}</h3><p>${t[2]}</p><p class="hp-note">Nothing here is for sale. Every upgrade comes from playing.</p></div>`;
+  }
+  function renderHero() {
+    const d = heroDef(heroId); if (!d) return;
+    const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
+    $('heroTabs').innerHTML = HTABS.map(([k, label, plan]) => `<button role="tab" data-htab="${k}" aria-selected="${k === heroTab}" class="${k === heroTab ? 'on' : ''}${plan ? ' plan' : ''}">${label}${plan ? '<i>soon</i>' : ''}</button>`).join('');
+    $('heroTab').innerHTML = heroTabHtml(d, pr.level);
+    $('heroShow').innerHTML = `<h2 class="ribbon hp-name" id="hName">${esc(nm(d))}</h2>
+      <div class="hp-stage" style="--rc:${rc.color}">${S.svg(d.id)}<span class="hp-shadow"></span></div>
+      <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
+        <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button></div>
+      <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in Rift fights` : 'Max level'}</small></div>
+        <div class="hp-pow">⚔<b>${fmt(heroPower(d))}</b><small>Power</small></div></div>`;
+    $('heroStrip').innerHTML = heroOrder().map(id => `<button class="hs-face${id === heroId ? ' on' : ''}" data-hero="${esc(id)}" aria-label="${esc(nm(heroDef(id)))}"${id === heroId ? ' aria-current="true"' : ''}>${S.svg(id, 'face', true)}<b>${P.heroProgress(save, id).level}</b></button>`).join('');
+    $('heroShow').querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
+    const cur = $('heroStrip').querySelector('.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  function openHero(id) { heroId = id; show('hero'); renderHero(); }
+  function stepHero(dir) { const o = heroOrder(), i = o.indexOf(heroId); heroId = o[(i + dir + o.length) % o.length]; renderHero(); }
+  $('navHeroes').addEventListener('click', () => { show('heroes'); renderHeroes(); });
+  $('heroesClose').addEventListener('click', () => { show('hub'); renderHub(); });
+  $('heroSearch').addEventListener('input', renderHeroes);
+  $('heroGrid').addEventListener('click', e => { const b = e.target.closest('[data-hero]'); if (b) openHero(b.dataset.hero); });
+  $('heroStrip').addEventListener('click', e => { const b = e.target.closest('[data-hero]'); if (b) { heroId = b.dataset.hero; renderHero(); } });
+  $('hPrev').addEventListener('click', () => stepHero(-1));
+  $('hNext').addEventListener('click', () => stepHero(1));
+  $('heroClose').addEventListener('click', () => { show('heroes'); renderHeroes(); });
+  $('heroTabs').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; heroTab = b.dataset.htab; renderHero(); const n = $('heroTabs').querySelector(`[data-htab="${heroTab}"]`); if (n) n.focus(); });
+  $('heroShow').addEventListener('click', e => { if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); } });
+  $('heroTab').addEventListener('click', e => {
+    const b = e.target.closest('[data-up]'); if (!b) return;
+    tickSp();
+    const r = P.upgradeSkill(save, b.dataset.up, b.dataset.tier, D);
+    if (!r.ok) { toast(r.reason === 'no-points' ? 'Out of skill points. You get ' + D.skills.perDay + ' a day.' : 'That ability is maxed.'); return; }
+    save = r.save; tickSp();
+    const keep = b.dataset.tier; renderHero();
+    const again = $('heroTab').querySelector(`[data-up][data-tier="${keep}"]`); if (again && !again.disabled) again.focus();
+  });
+  document.addEventListener('keydown', e => {
+    if ($('hero').hidden || e.target.closest('input')) return;
+    if (e.key === 'ArrowLeft') stepHero(-1); else if (e.key === 'ArrowRight') stepHero(1); else if (e.key === 'Escape') $('heroClose').click();
+  });
   $('sqBack').addEventListener('click', goHub);
   $('rTown').addEventListener('click', goHub);
 

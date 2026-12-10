@@ -43,7 +43,7 @@
         base: { hp: 400, patk: 30, matk: 0, armor: 184, mdef: 82, apen: 0, mpen: 0, dodge: 100, crit: 10 },
         gray: { name: 'Hammer Time', text: 'Two-handed hammer swing. 1x physical.' },
         green: { key: 'ringing', name: 'Ringing Blow', cd: 6, text: '1.3x physical.', mult: 1.3 },
-        blue: { key: 'temper', name: 'Temper', cd: 15, text: 'Heals himself for 10% max HP and gets +20% Physical attack for 6s.', pct: 0.1, up: 0.2, secs: 6 },
+        blue: { key: 'temper', name: 'Temper', cd: 15, text: 'Heals herself for 10% max HP and gets +20% Physical attack for 6s.', pct: 0.1, up: 0.2, secs: 6 },
         ult: { key: 'smash', name: 'Drop the Anvil', text: 'One 4x hit on the boss. +50% against Rift Ward.' } },
       { id: 'duelist', name: 'Zora', label: 'Duelist', role: 'Bruiser', special: 'Duelist', tone: 'colorful', rows: ['middle'],
         main: 'agi', dmg: 'phys', aspd: 1.0,
