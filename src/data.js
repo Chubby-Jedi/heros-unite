@@ -179,6 +179,40 @@
       max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level
       xpToNext(level) { return 60 + 40 * level; },
     },
+
+    // ---- Story Mode (src/campaign.js). Every number here is a provisional v1 value: edit freely. ----
+    campaign: {
+      chapters: 20, missions: 45,
+      bossAt: { 15: 'mini1', 30: 'mini2', 45: 'lord' }, // every other mission is a regular fight
+      energy: { start: 50, cap: 500, regenMs: 180000, cost: { normal: 5, mini1: 8, mini2: 8, lord: 10 } },
+      starsByDeaths: [3, 2, 1], // index = hero deaths in a won mission (last entry covers anything higher); a loss is 0
+      // Rewards reuse hero XP and the gear drop rules. 'repeat' is paid on every win (and per sweep run);
+      // 'first' is paid once, on the first win of that mission, on top of repeat. Never paid by a sweep.
+      rewards: {
+        repeat: { normal: { xp: 6, drops: 0.3 }, mini1: { xp: 15, drops: 1 }, mini2: { xp: 15, drops: 1 }, lord: { xp: 25, drops: 2 } },
+        first: { normal: { xp: 10, drops: 0 }, mini1: { xp: 40, drops: 1 }, mini2: { xp: 40, drops: 1 }, lord: { xp: 80, drops: 3 } },
+        loss: { xp: 4 },
+      },
+      // Difficulty: chapter c uses scale = 1 + perChapter*(c-1); inside a chapter each mission adds perMission.
+      // hp/dmg multiply the template; def adds to Armor and Magic defense.
+      curve: { hp: { perChapter: 0.058, perMission: 0.012 }, dmg: { perChapter: 0.045, perMission: 0.008 }, def: { perChapter: 14, perMission: 0.6 } },
+      // Encounter templates: multipliers on the Krylex stat block plus which of the existing mechanics run.
+      // A mechanic with no times / first: never is switched off. Names are placeholders, not story characters.
+      templates: {
+        normal: { label: 'Rift skirmish', hp: 0.4, dmg: 0.62, aspd: 1.2, ward: { times: [] }, mark: { times: [] },
+          bolt: { first: 9, every: 11, mult: 0.8, targets: 1 }, enrage: { at: 50, atkPerSec: 0.08 },
+          twist: 'A straight fight: claws and the odd Rift Bolt.' },
+        mini1: { label: 'Ward Keeper', hp: 0.8, dmg: 0.9, aspd: 1.2, ward: { times: [8, 22], amountMult: 1.25, duration: 4 }, mark: { times: [] },
+          bolt: { first: 7, every: 9, mult: 0.9, targets: 1 }, enrage: { at: 45, atkPerSec: 0.1 },
+          twist: 'Checkpoint: raises a Rift Ward twice. Save damage ults to break it.' },
+        mini2: { label: 'Slam Brute', hp: 0.8, dmg: 0.95, aspd: 1.3, ward: { times: [] }, mark: { times: [9, 19, 29], windup: 2, slamMult: 0.85 },
+          bolt: { first: 6, every: 8, mult: 0.9, targets: 1 }, enrage: { at: 45, atkPerSec: 0.1 },
+          twist: 'Checkpoint: three Crushing Slams. Shield or taunt before each lands.' },
+        lord: { label: 'Rift Lord', hp: 0.72, dmg: 0.82, aspd: 1.2, ward: { times: [10, 28], amountMult: 0.7 }, mark: { times: [18, 36] },
+          bolt: { first: 6, every: 8, mult: 1, targets: 1 }, enrage: { at: 45, atkPerSec: 0.1 },
+          twist: 'Chapter finale: Rift Wards, Crushing Slams and Rift Bolts together.' },
+      },
+    },
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = DATA;

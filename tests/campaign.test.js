@@ -1,0 +1,280 @@
+// Story Mode rules (src/campaign.js). Time is always passed in, so every test is deterministic.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const D = require('../src/data.js');
+const C = require('../src/campaign.js');
+const P = require('../src/progression.js');
+const E = require('../src/engine.js');
+
+const T0 = 1_700_000_000_000, MIN = 60_000, REGEN = D.campaign.energy.regenMs;
+const rng0 = () => 0.99; // never rolls the fractional drop
+const squad = ['taunt', 'warden', 'duelist', 'hexer', 'healer'];
+const fresh = (now = T0) => C.normalize(P.newSave(), now, D);
+function withStory(patch, now = T0) { const s = fresh(now); Object.assign(s.story, patch); return s; }
+// clear every mission up to (not including) mid with the given stars
+function clearedTo(mid, stars = 1) {
+  const s = fresh(); for (const x of C.allIds(D)) { if (x === mid) break; s.story.best[x] = stars; } return s;
+}
+function play(save, mid, now, result) {
+  const st = C.startFight(save, mid, now, D);
+  assert.ok(st.ok, `start ${mid}: ${st.reason}`);
+  return C.settleFight(st.save, st.token, Object.assign({ heroIds: squad }, result), rng0, D);
+}
+
+// ---- structure ----
+test('20 chapters x 45 missions = 900 ids, bosses at 15/30/45, no chapter 21', () => {
+  const ids = C.allIds(D);
+  assert.equal(ids.length, 900); assert.equal(new Set(ids).size, 900);
+  assert.equal(ids[0], '1-1'); assert.equal(ids[899], '20-45');
+  for (let c = 1; c <= 20; c++) for (let m = 1; m <= 45; m++) {
+    const k = C.kindOf(`${c}-${m}`, D);
+    assert.equal(k, m === 15 ? 'mini1' : m === 30 ? 'mini2' : m === 45 ? 'lord' : 'normal', `${c}-${m}`);
+  }
+  assert.equal(ids.filter(x => C.kindOf(x, D) === 'normal').length, 20 * 42);
+  for (const bad of ['21-1', '0-1', '1-0', '1-46', 'x', '1-1-1', '']) assert.equal(C.parse(bad, D), null, bad);
+  assert.equal(C.nextId('20-45', D), null);
+});
+
+test('order: 14->15->16, 29->30->31, 44->45->next chapter', () => {
+  assert.equal(C.nextId('3-14', D), '3-15'); assert.equal(C.nextId('3-15', D), '3-16');
+  assert.equal(C.nextId('3-29', D), '3-30'); assert.equal(C.nextId('3-30', D), '3-31');
+  assert.equal(C.nextId('3-44', D), '3-45'); assert.equal(C.nextId('3-45', D), '4-1');
+  assert.equal(C.prevId('4-1', D), '3-45'); assert.equal(C.prevId('1-1', D), null);
+});
+
+test('only 1-1 is open at the start; a win opens the next, through boss and chapter boundaries', () => {
+  const s = fresh();
+  assert.ok(C.isUnlocked(s, '1-1', D)); assert.ok(!C.isUnlocked(s, '1-2', D)); assert.ok(!C.isUnlocked(s, '2-1', D));
+  for (const [mid, nxt] of [['1-14', '1-15'], ['1-15', '1-16'], ['1-29', '1-30'], ['1-30', '1-31'], ['1-44', '1-45'], ['1-45', '2-1']]) {
+    const before = clearedTo(mid); before.story.energy.amount = 100;
+    assert.ok(!C.isUnlocked(before, nxt, D), `${nxt} locked before ${mid}`);
+    const r = play(before, mid, T0, { win: true, deaths: 2 });
+    assert.equal(r.unlocked, nxt); assert.ok(C.isUnlocked(r.save, nxt, D), `${nxt} open after ${mid}`);
+  }
+  const last = clearedTo('20-45'); last.story.energy.amount = 100;
+  const r = play(last, '20-45', T0, { win: true, deaths: 0 });
+  assert.equal(r.unlocked, null); assert.equal(C.frontier(r.save, D), '20-45');
+});
+
+test('a 1-star win advances: 3 stars is never required', () => {
+  const r = play(fresh(), '1-1', T0, { win: true, deaths: 4 });
+  assert.equal(r.stars, 1); assert.ok(C.isUnlocked(r.save, '1-2', D));
+});
+
+test('locked missions cannot start and cost nothing', () => {
+  const s = fresh(), r = C.startFight(s, '1-3', T0, D);
+  assert.equal(r.reason, 'locked'); assert.equal(r.save.story.energy.amount, 50);
+  assert.equal(C.startFight(s, '21-1', T0, D).reason, 'bad-id');
+});
+
+// ---- stars ----
+test('stars: 0 deaths = 3, 1 = 2, 2+ = 1, loss = 0', () => {
+  assert.deepEqual([0, 1, 2, 5].map(d => C.starsFor(true, d, D)), [3, 2, 1, 1]);
+  assert.equal(C.starsFor(false, 0, D), 0);
+});
+
+test('a hero who dies and is healed back still counts (engine death counter never decreases)', () => {
+  const B = E.createBattle({ lineup: [{ id: 'taunt', row: 'front' }, { id: 'warden', row: 'front' }, { id: 'duelist', row: 'middle' }, { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' }], palId: 'guard', seed: 1, data: D });
+  assert.equal(B.heroDeaths, 0);
+  while (!B.over && B.heroDeaths === 0) E.step(B, 0.05);
+  if (B.heroDeaths) {
+    const h = B.heroes.find(x => !x.alive); h.alive = true; h.hp = h.maxHp; // simulate a revive
+    assert.equal(B.heroDeaths, 1, 'the revive does not undo the death');
+  }
+});
+
+test('best stars are kept: a worse replay never overwrites', () => {
+  let s = clearedTo('1-1'); s.story.energy.amount = 200;
+  let r = play(s, '1-1', T0, { win: true, deaths: 0 }); assert.equal(r.best, 3);
+  r = play(r.save, '1-1', T0, { win: true, deaths: 3 }); assert.equal(r.stars, 1); assert.equal(r.save.story.best['1-1'], 3);
+  r = play(r.save, '1-1', T0, { win: false, deaths: 5 }); assert.equal(r.save.story.best['1-1'], 3);
+});
+
+test('defeat: charge kept, no stars, no unlock, replay allowed', () => {
+  const r = play(fresh(), '1-1', T0, { win: false, deaths: 5 });
+  assert.equal(r.stars, 0); assert.equal(r.save.story.best['1-1'], undefined);
+  assert.equal(r.save.story.energy.amount, 45); assert.ok(!C.isUnlocked(r.save, '1-2', D));
+  assert.equal(r.drops.length, 0); assert.equal(r.xp, D.campaign.rewards.loss.xp);
+  assert.ok(C.startFight(r.save, '1-1', T0, D).ok, 'can replay');
+});
+
+test('abandoning keeps the charge and pays nothing; an unsettled fight cannot pay later', () => {
+  const st = C.startFight(fresh(), '1-1', T0, D);
+  const a = C.abandon(st.save, st.token);
+  assert.ok(a.ok); assert.equal(a.save.story.energy.amount, 45); assert.equal(a.save.story.best['1-1'], undefined);
+  assert.equal(C.settleFight(a.save, st.token, { win: true, deaths: 0, heroIds: squad }, rng0, D).reason, 'settled');
+  // refresh mid-fight: starting another fight replaces the stale pending one, and the old token is dead
+  const st2 = C.startFight(st.save, '1-1', T0, D);
+  assert.equal(st2.save.story.energy.amount, 40);
+  assert.equal(C.settleFight(st2.save, st.token, { win: true, deaths: 0, heroIds: squad }, rng0, D).reason, 'settled');
+});
+
+test('a result settles once: the same token cannot pay twice', () => {
+  const st = C.startFight(fresh(), '1-1', T0, D);
+  const r1 = C.settleFight(st.save, st.token, { win: true, deaths: 0, heroIds: squad }, rng0, D);
+  const r2 = C.settleFight(r1.save, st.token, { win: true, deaths: 0, heroIds: squad }, rng0, D);
+  assert.ok(r1.ok); assert.equal(r2.ok, false); assert.equal(r2.reason, 'settled');
+  assert.deepEqual(r2.save, r1.save);
+});
+
+test('first clear pays once, on top of repeat; replays pay repeat only', () => {
+  const R = D.campaign.rewards;
+  const s = clearedTo('1-15'); s.story.energy.amount = 100;
+  const a = play(s, '1-15', T0, { win: true, deaths: 0 });
+  assert.ok(a.firstClear); assert.equal(a.xp, R.repeat.mini1.xp + R.first.mini1.xp);
+  assert.equal(a.drops.length, R.repeat.mini1.drops + R.first.mini1.drops);
+  const b = play(a.save, '1-15', T0, { win: true, deaths: 0 });
+  assert.ok(!b.firstClear); assert.equal(b.xp, R.repeat.mini1.xp); assert.equal(b.drops.length, R.repeat.mini1.drops);
+});
+
+test('a double click on Fight is refused (stale seq) and only charges once', () => {
+  const s = fresh(), seq = s.story.seq;
+  const a = C.startFight(s, '1-1', T0, D, seq);
+  const b = C.startFight(a.save, '1-1', T0, D, seq);
+  assert.ok(a.ok); assert.equal(b.reason, 'stale'); assert.equal(b.save.story.energy.amount, 45);
+});
+
+// ---- energy ----
+test('costs: normal 5, mini-bosses 8, Rift Lord 10; charged once at a valid start', () => {
+  assert.deepEqual(['1-1', '1-15', '1-30', '1-45'].map(x => C.costOf(x, D)), [5, 8, 8, 10]);
+  const s = clearedTo('1-45'); s.story.energy.amount = 30;
+  const r = C.startFight(s, '1-45', T0, D); assert.equal(r.save.story.energy.amount, 20);
+});
+
+test('not enough energy: refused, nothing spent', () => {
+  const s = withStory({ energy: { amount: 4, at: T0 } });
+  const r = C.startFight(s, '1-1', T0, D);
+  assert.equal(r.reason, 'energy'); assert.equal(r.need, 5); assert.equal(r.have, 4); assert.equal(r.save, s);
+});
+
+test('+1 every 3 minutes, not before; partial progress is kept', () => {
+  const s = withStory({ energy: { amount: 10, at: T0 } });
+  assert.equal(C.energyView(s, T0 + REGEN - 1, D).amount, 10);
+  assert.equal(C.energyView(s, T0 + REGEN, D).amount, 11);
+  const v = C.energyView(s, T0 + REGEN + MIN, D); assert.equal(v.amount, 11); assert.equal(v.nextInMs, 2 * MIN);
+  // spending below the cap keeps the timer running
+  const st = C.startFight(s, '1-1', T0 + REGEN + MIN, D);
+  assert.equal(st.save.story.energy.amount, 6); assert.equal(C.energyView(st.save, T0 + 2 * REGEN, D).amount, 7);
+});
+
+test('offline regen counts while away; caps at 500 with no overflow or banking', () => {
+  const s = withStory({ energy: { amount: 490, at: T0 } });
+  assert.equal(C.energyView(s, T0 + 5 * REGEN + 1000, D).amount, 495);
+  const v = C.energyView(s, T0 + 1000 * REGEN, D); assert.equal(v.amount, 500); assert.ok(v.full); assert.equal(v.nextInMs, 0);
+  // at the cap for a long time, then spend: a fresh 3-minute timer, nothing banked
+  const full = withStory({ energy: { amount: 500, at: T0 } }), later = T0 + 50 * REGEN;
+  const st = C.startFight(full, '1-1', later, D);
+  assert.equal(st.save.story.energy.amount, 495);
+  assert.equal(C.energyView(st.save, later + REGEN - 1, D).amount, 495);
+  assert.equal(C.energyView(st.save, later + REGEN, D).amount, 496);
+});
+
+test('clock going backwards pays nothing extra, then resumes normally', () => {
+  const s = withStory({ energy: { amount: 10, at: T0 } });
+  const back = C.reconcile(s.story.energy, T0 - 60 * MIN, D);
+  assert.equal(back.amount, 10); assert.equal(back.at, T0, 'timer not moved back');
+  assert.equal(C.reconcile(back, T0 - 60 * MIN + REGEN, D).amount, 10, 'paused while the clock is behind');
+  assert.equal(C.reconcile(back, T0 + REGEN, D).amount, 11, 'resumes once real time catches up');
+  // flipping the clock back and forth pays only the real elapsed time (here: one regen period)
+  let e = { amount: 10, at: T0 };
+  for (const t of [T0 + REGEN, T0, T0 + REGEN, T0, T0 + REGEN]) e = C.reconcile(e, t, D);
+  assert.equal(e.amount, 11);
+  // same at the cap: a backwards clock cannot pre-date the fresh timer
+  let f = C.reconcile({ amount: 500, at: T0 }, T0 - 60 * MIN, D); assert.equal(f.at, T0);
+});
+
+// ---- sweep ----
+function threeStar(mid, amount = 500) {
+  const s = clearedTo(mid); s.story.energy.amount = amount;
+  return play(s, mid, T0, { win: true, deaths: 0 }).save;
+}
+test('sweep unlocks only for that mission after a 3-star clear', () => {
+  let s = clearedTo('1-2'); s.story.energy.amount = 100;
+  const two = play(s, '1-2', T0, { win: true, deaths: 1 }).save;
+  assert.equal(C.sweepPlan(two, '1-2', 1, T0, D).reason, 'not-3-star');
+  const three = play(two, '1-2', T0, { win: true, deaths: 0 }).save;
+  assert.ok(C.sweepPlan(three, '1-2', 1, T0, D).ok);
+  assert.equal(C.sweepPlan(three, '1-1', 1, T0, D).reason, 'not-3-star', 'a 1-star neighbour stays locked');
+});
+
+test('sweep x1 / x5 / max: exact cost, repeat rewards only, one save update', () => {
+  const s = threeStar('1-15', 100), R = D.campaign.rewards.repeat.mini1;
+  const e0 = s.story.energy.amount; // 100 - 8
+  const p5 = C.sweepPlan(s, '1-15', 5, T0, D);
+  assert.equal(p5.cost, 40); assert.equal(p5.xp, 5 * R.xp);
+  const r5 = C.sweep(s, '1-15', 5, T0, rng0, D);
+  assert.equal(r5.save.story.energy.amount, e0 - 40); assert.equal(r5.drops.length, 5 * R.drops); assert.equal(r5.xp, 5 * R.xp);
+  const pm = C.sweepPlan(r5.save, '1-15', 'max', T0, D);
+  assert.equal(pm.runs, Math.floor((e0 - 40) / 8));
+  const rm = C.sweep(r5.save, '1-15', 'max', T0, rng0, D);
+  assert.equal(rm.save.story.energy.amount, (e0 - 40) % 8);
+  assert.equal(rm.save.story.best['1-15'], 3, 'sweeps do not change stars');
+});
+
+test('sweep never pays first-clear rewards or unlocks', () => {
+  const s = threeStar('1-45', 200), R = D.campaign.rewards;
+  const r = C.sweep(s, '1-45', 1, T0, rng0, D);
+  assert.equal(r.xp, R.repeat.lord.xp); assert.equal(r.drops.length, R.repeat.lord.drops);
+  assert.equal(r.unlocked, undefined);
+  const before = Object.keys(s.story.best).length; assert.equal(Object.keys(r.save.story.best).length, before);
+});
+
+test('sweep refuses invalid requests without charging: unaffordable, zero, bad count, negative balance', () => {
+  const s = threeStar('1-1', 12); // 7 left after the clear
+  for (const [n, why] of [[2, 'energy'], [0, 'bad-count'], [-1, 'bad-count'], [1.5, 'bad-count']]) {
+    const r = C.sweep(s, '1-1', n, T0, rng0, D); assert.equal(r.reason, why, String(n)); assert.equal(r.save, s);
+  }
+  const low = threeStar('1-1', 9); // 4 left
+  assert.equal(C.sweep(low, '1-1', 'max', T0, rng0, D).reason, 'energy');
+  const ok = C.sweep(s, '1-1', 'max', T0, rng0, D); assert.equal(ok.runs, 1); assert.ok(ok.save.story.energy.amount >= 0);
+});
+
+test('a double click on Sweep pays once (stale seq)', () => {
+  const s = threeStar('1-1', 100), seq = s.story.seq;
+  const a = C.sweep(s, '1-1', 5, T0, rng0, D, seq);
+  const b = C.sweep(a.save, '1-1', 5, T0, rng0, D, seq);
+  assert.ok(a.ok); assert.equal(b.reason, 'stale'); assert.equal(b.save, a.save);
+});
+
+// ---- saves ----
+test('old saves gain a story block without losing anything; storage key unchanged', () => {
+  const old = Object.assign(P.newSave(), { heroes: { mage: { level: 4, xp: 20 } }, inv: { 'helm-1': 2 }, tierUnlocked: 2 });
+  delete old.story;
+  const n = C.normalize(old, T0, D);
+  assert.equal(n.heroes.mage.level, 4); assert.equal(n.inv['helm-1'], 2); assert.equal(n.tierUnlocked, 2);
+  assert.equal(n.story.energy.amount, 50); assert.deepEqual(n.story.best, {});
+  assert.equal(P.KEY, 'heros-unite-save-v1');
+});
+
+test('corrupt story fields are repaired, not trusted', () => {
+  const bad = Object.assign(P.newSave(), { story: { energy: { amount: 'lots', at: null }, best: { '1-1': 3, '99-1': 3, '1-2': 'x', '1-3': 9 }, lineup: { '1-1': 'nope' }, pending: { id: '1-1' }, seq: -4 } });
+  const n = C.normalize(bad, T0, D);
+  assert.equal(n.story.energy.amount, 50); assert.equal(n.story.energy.at, T0);
+  assert.deepEqual(n.story.best, { '1-1': 3, '1-3': 3 });
+  assert.deepEqual(n.story.lineup, {}); assert.equal(n.story.pending, null); assert.equal(n.story.seq, 0);
+  const over = C.normalize(Object.assign(P.newSave(), { story: { energy: { amount: 9999, at: T0 } } }), T0, D);
+  assert.equal(over.story.energy.amount, 500);
+});
+
+test('survives a JSON round trip (reload) with progress intact', () => {
+  const s = threeStar('1-3', 100);
+  const reloaded = C.normalize(JSON.parse(JSON.stringify(s)), T0, D);
+  assert.deepEqual(reloaded.story, s.story);
+});
+
+// ---- encounters ----
+test('every mission builds a valid encounter; bosses use their own patterns; Krylex mode is untouched', () => {
+  for (const mid of C.allIds(D)) { const B = C.encounter(mid, D); assert.ok(B.hp > 0 && B.patk > 0, mid); }
+  const n = C.encounter('1-1', D), m1 = C.encounter('1-15', D), m2 = C.encounter('1-30', D), l = C.encounter('1-45', D);
+  assert.equal(n.ward.times.length, 0); assert.equal(n.mark.times.length, 0);
+  assert.equal(m1.ward.times.length, 2); assert.equal(m1.mark.times.length, 0);
+  assert.equal(m2.ward.times.length, 0); assert.equal(m2.mark.times.length, 3);
+  assert.ok(l.ward.times.length && l.mark.times.length);
+  assert.ok(C.encounter('20-1', D).hp > C.encounter('1-1', D).hp);
+  // same seed, no encounter -> the Rift fight plays exactly as before
+  const lineup = squad.map((id, i) => ({ id, row: ['front', 'front', 'middle', 'back', 'back'][i] }));
+  const run = o => { const b = E.createBattle(Object.assign({ lineup, palId: 'guard', seed: 7, data: D }, o)); while (!b.over) { E.autoUlts(b, 'smart'); E.step(b, 0.05); } return [b.winner, b.time.toFixed(2), b.boss.hp]; };
+  assert.deepEqual(run({ tier: 0 }), run({ tier: 0, encounter: undefined }));
+  const st = E.createBattle({ lineup, palId: 'guard', seed: 7, data: D, encounter: C.encounter('1-45', D) });
+  assert.equal(st.boss.name, 'Rift Lord'); assert.equal(st.boss.maxHp, C.encounter('1-45', D).hp);
+});

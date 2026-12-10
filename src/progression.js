@@ -122,6 +122,20 @@
     return out;
   }
 
+  // Give xp to each hero (mutates next). Shared by Rift fights and Story Mode so levelling works one way.
+  function grantXp(next, heroIds, xp, data) {
+    const L = data.levels;
+    return heroIds.map(id => {
+      const p = Object.assign({}, heroProgress(next, id));
+      const from = p.level;
+      p.xp += xp;
+      while (p.level < L.max && p.xp >= L.xpToNext(p.level)) { p.xp -= L.xpToNext(p.level); p.level++; }
+      if (p.level >= L.max) p.xp = 0;
+      next.heroes[id] = p;
+      return { id, xp, from, to: p.level, xpNow: p.xp, xpNeed: p.level >= L.max ? 0 : L.xpToNext(p.level) };
+    });
+  }
+
   // Award XP to every hero who fought. Returns a new save plus what changed, for the result screen.
   function applyResult(save, opts, data) {
     data = data || DEFAULT_DATA;
@@ -132,15 +146,7 @@
     // beating your highest unlocked tier opens the next one
     let unlocked = null;
     if (opts.win && tier >= (next.tierUnlocked | 0) && tier + 1 < tiers.length) { next.tierUnlocked = tier + 1; unlocked = tier + 1; }
-    const gains = opts.heroIds.map(id => {
-      const p = Object.assign({}, heroProgress(next, id));
-      const from = p.level;
-      p.xp += xp;
-      while (p.level < L.max && p.xp >= L.xpToNext(p.level)) { p.xp -= L.xpToNext(p.level); p.level++; }
-      if (p.level >= L.max) p.xp = 0;
-      next.heroes[id] = p;
-      return { id, xp, from, to: p.level, xpNow: p.xp, xpNeed: p.level >= L.max ? 0 : L.xpToNext(p.level) };
-    });
+    const gains = grantXp(next, opts.heroIds, xp, data);
     // gear drops (opts.rng: () => [0,1); without one there are no drops, which keeps old callers unchanged)
     let drops = [];
     if (opts.rng && data.gear) {
@@ -168,7 +174,7 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill, itemId, gearOf, gearAll, equip, prestige, rollDrops };
+  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill, itemId, gearOf, gearAll, equip, prestige, rollDrops, grantXp };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

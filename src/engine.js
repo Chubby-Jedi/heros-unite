@@ -129,7 +129,8 @@
 
     const K = data.skills;
     heroes.forEach(h => { for (const t in h.sl) { h.sl[t] = Math.max(1, Math.min(K.max, h.sl[t] | 0)); h.pw[t] = 1 + K.powerPerLevel * (h.sl[t] - 1); h.bf[t] = 1 + K.buffPerLevel * (h.sl[t] - 1); } });
-    const B = bossFor(data, opts.tier);
+    // Story Mode passes a ready-made encounter (src/campaign.js); everything else fights the Rift boss at a tier.
+    const B = opts.encounter ? JSON.parse(JSON.stringify(opts.encounter)) : bossFor(data, opts.tier);
     const boss = {
       id: 'boss', name: nameOf(B) + (B.tier > 0 ? ' ' + B.tierName : ''), tier: B.tier, maxHp: B.hp, hp: B.hp, patk: B.patk, matk: B.matk, armor: B.armor, mdef: B.mdef, aspd: B.aspd,
       atkTimer: 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
@@ -142,7 +143,7 @@
 
     return {
       data, B, seed, rng, pal, palUsed: false, time: 0, heroes, boss, stats,
-      nextWard: 0, nextMark: 0, later: [], events: [], timeline: [], over: false, winner: null, endReason: null,
+      nextWard: 0, nextMark: 0, heroDeaths: 0, later: [], events: [], timeline: [], over: false, winner: null, endReason: null,
     };
   }
 
@@ -244,6 +245,7 @@
 
   function killHero(s, h, cause) {
     h.alive = false; h.hp = 0; h.energy = 0; h.shield = 0; h.burnT = 0; h.tauntT = 0; h.coral = 0;
+    s.heroDeaths++; // whole-fight count for Story Mode stars; never decreases, so a revive still counts
     emit(s, { type: 'death', target: h.id });
     if (cause !== 'slam') note(s, 'death', `${h.name} went down.`, { hero: h.id, cause });
     if (s.boss.mark && s.boss.mark.target === h.id) s.boss.mark = null;
