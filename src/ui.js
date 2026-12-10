@@ -431,6 +431,7 @@
     if (!u || !rig || REDUCE) return 0;
     const pic = u.querySelector('.pic');
     const def = S.PIC[id === 'boss' ? 'rift' : id];
+    if (pic && def && def.poses && (def.poses.includes('strike') || def.poses.includes('windup'))) return posePlay(pic, def, rig, big);
     if (pic && def && def.parts) {
       // Rigged art: the weapon / shield / spell hand moves on its own layer (perspective gives the swing depth),
       // and the body leans into it a little.
@@ -460,9 +461,36 @@
     anim(arm, m.f, big ? m.ms * 1.3 : m.ms, { easing: 'ease-in-out' });
     return dur((big ? m.ms * 1.3 : m.ms) * m.hit);
   }
+  // Pose frames: flip between drawn pictures (wind-up, then strike) instead of moving cut-out parts.
+  // Missing frames fall back: no wind-up -> the still holds until the strike.
+  function poseFrames(pic, name, from, to, ms) {
+    const el = pic.querySelector('.pz-' + name); if (!el) return false;
+    const e = 0.015;
+    anim(el, [{ opacity: 0 }, { opacity: 0, offset: Math.max(0, from - e) }, { opacity: 1, offset: from }, { opacity: 1, offset: to }, { opacity: 0, offset: Math.min(1, to + e) }, { opacity: 0 }], ms, { easing: 'linear' });
+    return true;
+  }
+  function posePlay(pic, def, rig, big) {
+    const ms = big ? 760 : 560, hit = 0.42, end = 0.86;
+    const hasW = poseFrames(pic, 'windup', 0.02, hit - 0.02, ms);
+    const hasS = poseFrames(pic, 'strike', hit, end, ms);
+    const start = hasW ? 0.02 : hit;
+    anim(pic.querySelector('.still'), [{ opacity: 1 }, { opacity: 1, offset: Math.max(0, start - 0.015) }, { opacity: 0, offset: start }, { opacity: 0, offset: hasS ? end : hit }, { opacity: 1, offset: (hasS ? end : hit) + 0.015 }, { opacity: 1 }], ms, { easing: 'linear' });
+    // the whole figure still leans in a little, so the frames don't just pop in place
+    const lean = POSE[rig.kind] || POSE.bash;
+    anim(pic, lean.f.map(k => Object.assign({}, k, { transform: k.transform === 'none' ? 'none' : k.transform.replace(/(-?[\d.]+)(deg|%)/g, (_, v, u) => (v * 0.5).toFixed(2) + u) })), ms, { easing: 'ease-in-out' });
+    return dur(ms * hit);
+  }
+  function hitPose(id) {
+    const def = S.PIC[id === 'boss' ? 'rift' : id], u = unitEl(id);
+    if (!def || !def.poses || !def.poses.includes('hit') || !u) return;
+    const pic = u.querySelector('.pic'); if (!pic || pic.querySelector('.still').getAnimations().length) return; // mid-attack: keep the attack
+    poseFrames(pic, 'hit', 0.02, 0.8, 380);
+    anim(pic.querySelector('.still'), [{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1, offset: 0.82 }, { opacity: 1 }], 380, { easing: 'linear' });
+  }
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
     const el = bodyOf(id); if (!el) return;
+    hitPose(id);
     // red hit tint + knock back, like the reference video
     const dir = id === 'boss' ? 1 : -1;
     anim(el, [{ filter: 'brightness(1.3) sepia(1) saturate(7) hue-rotate(-45deg)', transform: `translateX(${7 * dir}%) rotate(${3 * dir}deg)` }, { filter: 'brightness(1.15) sepia(.6) saturate(4) hue-rotate(-45deg)', offset: 0.4 }, { filter: 'none', transform: 'translateX(0)' }], 300);

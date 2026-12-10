@@ -1,6 +1,9 @@
 # Cut a character render off its flat light background and save it as a game sprite.
 #   python3 tools/cutout.py <image> <slug> [full|bust]
 # full: full-body fighter, placed feet-down on a shared 560x760 canvas -> assets/art/<slug>.webp
+# pose: python3 tools/cutout.py <pose image> <slug> pose <name> <idle source image>
+#       -> assets/art/<slug>-<name>.webp, sized with the idle picture's scale and feet lined up with it,
+#          so the frames swap in place (works when the pose was drawn at the same zoom as the idle picture)
 # bust: head-and-shoulders render, bottom faded out                  -> assets/art/<slug>-bust.webp (for face crops)
 # Needs Pillow and numpy. The background is found by flood-filling from the image edges, so light colours
 # inside the character are kept.
@@ -46,11 +49,44 @@ def cut(path, tol=30):
     al = np.asarray(m).astype(np.float32) / 255
     return a.astype(np.uint8), al
 
+CW, CH, PAD = 560, 760, 10
+
+def fit(al):
+    ys, xs = np.where(al > 0.5)
+    y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    return y0, y1, x0, x1, min((CH - PAD) / (y1 - y0 + 1), (CW - 2 * PAD) / (x1 - x0 + 1))
+
+def feet_x(al, y1):
+    band = al[max(0, y1 - int(al.shape[0] * 0.04)):y1 + 1] > 0.5   # the bottom few rows: boots
+    xs = np.where(band.any(0))[0]
+    return (xs.min() + xs.max()) / 2
+
+def pose(path, slug, name, ref, out):
+    _, ral = cut(ref)
+    ry0, ry1, rx0, rx1, s = fit(ral)
+    # where the idle picture's feet ended up on the canvas
+    rw = round((rx1 - rx0 + 1) * s); cx = (CW - rw) // 2 + (feet_x(ral, ry1) - rx0) * s
+    rgb, al = cut(path)
+    ys, xs = np.where(al > 0.5)
+    y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    fx = feet_x(al, y1)
+    img = Image.fromarray(np.dstack([rgb, (al * 255).astype(np.uint8)]), 'RGBA').crop((x0, y0, x1 + 1, y1 + 1))
+    img = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS)
+    canvas = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))
+    left = round(cx - (fx - x0) * s)
+    layer = Image.new('RGBA', (CW + 2 * img.width, CH + img.height), (0, 0, 0, 0))
+    layer.alpha_composite(img, (left + img.width, CH - img.height + img.height))
+    canvas = layer.crop((img.width, img.height, img.width + CW, img.height + CH))
+    canvas.save(os.path.join(out, f'{slug}-{name}.webp'), quality=84, method=6)
+    print(slug, name, 'scale', round(s, 3), 'left', left, 'clipped' if left < 0 or left + img.width > CW or img.height > CH else '')
+
 def main():
     path, slug = sys.argv[1], sys.argv[2]
     mode = sys.argv[3] if len(sys.argv) > 3 else 'full'
     out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'art')
     os.makedirs(out, exist_ok=True)
+    if mode == 'pose':
+        return pose(path, slug, sys.argv[4], sys.argv[5], out)
     rgb, al = cut(path)
     H = al.shape[0]
     ys, xs = np.where(al > 0.5)
@@ -64,7 +100,6 @@ def main():
         img = img.resize((420, round(img.height * 420 / img.width)), Image.LANCZOS)
         img.save(os.path.join(out, slug + '-bust.webp'), quality=84, method=6)
     else:
-        CW, CH, PAD = 560, 760, 10
         s = min((CH - PAD) / img.height, (CW - 2 * PAD) / img.width)
         img = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
         canvas = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))

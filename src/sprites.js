@@ -275,10 +275,13 @@
     if (PIC[id]) {
       const P = PIC[id], img = (src, c, st) => `<img class="${c}" src="${src}" alt="" draggable="false" decoding="async"${st ? ` style="${st}"` : ''}>`;
       if (face) return `<span class="${cls || 'art'} pic pf">${img(picSrc(id, true), 'pimg')}</span>`;
-      if (!P.parts) return `<span class="${cls || 'art'} pic${P.flip ? ' flip' : ''}"><span class="rw">${img(picSrc(id), 'pimg')}</span></span>`;
       const file = k => (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
+      // pose frames (<pic>-windup.webp, -strike.webp, -hit.webp) sit stacked on top, hidden until ui.js flips to them
+      const poses = (P.poses || []).map(n => img(file(P.pic + '-' + n), `pose pz-${n}`)).join('');
+      const wrap = (still, extra) => `<span class="${cls || 'art'} pic${extra || ''}${P.flip ? ' flip' : ''}"><span class="rw"><span class="still">${still}</span>${poses}</span></span>`;
+      if (!P.parts) return wrap(img(picSrc(id), 'pimg'));
       const parts = P.parts.map(q => img(file(P.pic + '-' + q.part), `part p-${q.part}`, `transform-origin:${(q.pivot[0] / 5.6).toFixed(2)}% ${(q.pivot[1] / 7.6).toFixed(2)}%`)).join('');
-      return `<span class="${cls || 'art'} pic rigged${P.flip ? ' flip' : ''}"><span class="rw">${img(file(P.pic + '-base'), 'pimg')}${parts}</span></span>`;
+      return wrap(img(file(P.pic + '-base'), 'pimg') + parts, ' rigged');
     }
     const a = ART[id];
     let inner = '';

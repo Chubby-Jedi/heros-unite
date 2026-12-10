@@ -172,6 +172,8 @@ tools/cutout.py     cuts a new render off its background into assets/art
 
 **Weapon layers (2.5D):** `tools/rig.py` cuts the weapon arm, shield or spell hand out of each full-body picture, using the polygons and pivots in `assets/art/rig.json`. It writes two files: `<pic>-arm.webp` (the moving part) and `<pic>-base.webp` (the picture with the hole repainted). In battle the part swings, bashes or lifts around its pivot with a CSS perspective, so the swing has some depth. The body leans and turns with it. `PIC[...].parts` in `src/sprites.js` sets the motion for each hero, and `PART_MOVES` in `src/ui.js` holds the keyframes. The repaint behind a weapon is a guess, so it shows only mid-swing. Elbows and legs don't bend: that needs art drawn as separate pieces, or pose frames.
 
+**Pose frames:** a hero can instead have drawn frames: `<pic>-windup.webp`, `<pic>-strike.webp` and `<pic>-hit.webp`. Any of them is optional. To turn them on, list them in `PIC[...].poses` in `src/sprites.js`. Attacks then flip from the still picture to the wind-up, then the strike, then back. A hit flips to the hit frame unless the hero is mid-attack. Cut each frame with `python3 tools/cutout.py <pose image> <slug> pose <name> <idle source image>`. It uses the idle picture's scale and lines up the feet, so the frames swap in place. That only works if the pose was drawn at the same zoom as the idle picture.
+
 Run `python3 tools/rig.py [pic...]` after changing rig.json, and run it for a picture again after replacing it.
 
 Saves live in your browser's local storage: levels, last lineup and per-lineup records. "Reset progress" on the squad screen wipes them.
