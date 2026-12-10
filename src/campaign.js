@@ -37,7 +37,12 @@
     for (let c = 1; c <= C.chapters; c++) for (let m = 1; m <= C.missions; m++) out.push(id(c, m));
     return out;
   }
-  const costOf = (mid, data) => { const k = kindOf(mid, data); return k ? cfgOf(data).energy.cost[k] : null; };
+  // Energy to try a mission: scales by chapter; bosses (15, 30, 45) cost bossMult x a regular fight in that chapter.
+  function costOf(mid, data) {
+    const p = parse(mid, data); if (!p) return null;
+    const K = cfgOf(data).energy.cost, normal = K.base + K.perChapter * (p.ch - 1);
+    return Math.round(p.kind === 'normal' ? normal : normal * K.bossMult);
+  }
 
   // ---- Save migration / repair --------------------------------------------------------------
   const fin = x => typeof x === 'number' && isFinite(x);

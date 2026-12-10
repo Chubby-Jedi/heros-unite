@@ -184,7 +184,8 @@
     campaign: {
       chapters: 20, missions: 45,
       bossAt: { 15: 'mini1', 30: 'mini2', 45: 'lord' }, // every other mission is a regular fight
-      energy: { start: 50, cap: 500, regenMs: 180000, cost: { normal: 5, mini1: 8, mini2: 8, lord: 10 } },
+      // cost to try: a regular fight costs base + perChapter*(chapter-1); mini-bosses and the Rift Lord cost bossMult x that
+      energy: { start: 50, cap: 500, regenMs: 180000, cost: { base: 5, perChapter: 1, bossMult: 2 } },
       starsByDeaths: [3, 2, 1], // index = hero deaths in a won mission (last entry covers anything higher); a loss is 0
       // Rewards reuse hero XP and the gear drop rules. 'repeat' is paid on every win (and per sweep run);
       // 'first' is paid once, on the first win of that mission, on top of repeat. Never paid by a sweep.

@@ -135,8 +135,12 @@ test('a double click on Fight is refused (stale seq) and only charges once', () 
 });
 
 // ---- energy ----
-test('costs: normal 5, mini-bosses 8, Rift Lord 10; charged once at a valid start', () => {
-  assert.deepEqual(['1-1', '1-15', '1-30', '1-45'].map(x => C.costOf(x, D)), [5, 8, 8, 10]);
+test('costs: chapter 1 regular 5, bosses double; scales by chapter; charged once at a valid start', () => {
+  assert.deepEqual(['1-1', '1-14', '1-15', '1-30', '1-45'].map(x => C.costOf(x, D)), [5, 5, 10, 10, 10]);
+  assert.deepEqual(['2-1', '2-15', '2-45'].map(x => C.costOf(x, D)), [6, 12, 12]);
+  assert.deepEqual(['20-1', '20-30', '20-45'].map(x => C.costOf(x, D)), [24, 48, 48]);
+  for (const id of C.allIds(D)) { const p = C.parse(id, D); if (p.kind !== 'normal') assert.equal(C.costOf(id, D), 2 * C.costOf(`${p.ch}-1`, D), id); }
+  assert.equal(C.costOf('21-1', D), null);
   const s = clearedTo('1-45'); s.story.energy.amount = 30;
   const r = C.startFight(s, '1-45', T0, D); assert.equal(r.save.story.energy.amount, 20);
 });
@@ -199,15 +203,16 @@ test('sweep unlocks only for that mission after a 3-star clear', () => {
 
 test('sweep x1 / x5 / max: exact cost, repeat rewards only, one save update', () => {
   const s = threeStar('1-15', 100), R = D.campaign.rewards.repeat.mini1;
-  const e0 = s.story.energy.amount; // 100 - 8
+  const k = C.costOf('1-15', D), e0 = s.story.energy.amount; // 100 - k
+  assert.equal(e0, 100 - k);
   const p5 = C.sweepPlan(s, '1-15', 5, T0, D);
-  assert.equal(p5.cost, 40); assert.equal(p5.xp, 5 * R.xp);
+  assert.equal(p5.cost, 5 * k); assert.equal(p5.xp, 5 * R.xp);
   const r5 = C.sweep(s, '1-15', 5, T0, rng0, D);
-  assert.equal(r5.save.story.energy.amount, e0 - 40); assert.equal(r5.drops.length, 5 * R.drops); assert.equal(r5.xp, 5 * R.xp);
+  assert.equal(r5.save.story.energy.amount, e0 - 5 * k); assert.equal(r5.drops.length, 5 * R.drops); assert.equal(r5.xp, 5 * R.xp);
   const pm = C.sweepPlan(r5.save, '1-15', 'max', T0, D);
-  assert.equal(pm.runs, Math.floor((e0 - 40) / 8));
+  assert.equal(pm.runs, Math.floor((e0 - 5 * k) / k));
   const rm = C.sweep(r5.save, '1-15', 'max', T0, rng0, D);
-  assert.equal(rm.save.story.energy.amount, (e0 - 40) % 8);
+  assert.equal(rm.save.story.energy.amount, (e0 - 5 * k) % k);
   assert.equal(rm.save.story.best['1-15'], 3, 'sweeps do not change stars');
 });
 
