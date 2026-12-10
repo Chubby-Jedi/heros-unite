@@ -445,13 +445,12 @@
         anim(el, m.f, ms, { easing: 'ease-in-out' });
         hitAt = m.hit;
       });
-      // body: a softer copy of the old whole-figure pose, plus a turn toward the camera on the wind-up and away on the hit
-      const lean = POSE[rig.kind] || POSE.bash, n = lean.f.length;
-      anim(pic, lean.f.map((k, i) => {
-        const t = k.transform === 'none' ? '' : k.transform.replace(/(-?[\d.]+)(deg|%)/g, (_, v, u) => (v * 0.4).toFixed(2) + u);
-        const turn = i === 0 || i === n - 1 ? 0 : (i === 1 ? 18 : -14);
-        return Object.assign({}, k, { transform: `perspective(900px) rotateY(${turn}deg) ${t}` });
-      }), ms, { easing: 'ease-in-out' });
+      // body: the same render-clock motion the pose-frame heroes use (no hit-stop: the weapon layer keeps moving)
+      const M = motionFor(id);
+      if (M) {
+        const h = ms * hitAt, r = ms - h;
+        playMotion(pic, M, { wind: h * 0.45, rel: h * 0.8, hit: h, stop: h, follow: h + r * 0.35, settle: h + r * 0.6, end: ms * 0.9 }, ms, false);
+      }
       return dur(ms * hitAt);
     }
     if (pic) {
@@ -468,32 +467,55 @@
   // exactly what it was: frames before the action pose share it, the action pose starts on the hit, and the
   // rest share the recovery, each in proportion to the pack's suggested hold.
   const POSE_MS = 560, POSE_BIG = 760, POSE_HIT = 0.42, POSE_END = 0.86;
-  // Animation lab (A/B while piloting): motion 'new' adds the per-hero body motion below; 'old' is the plain
-  // frame swap. blend cross-fades similar frames for BLEND_MS. Saved in localStorage.
+  // Blend option: cross-fade similar frames for BLEND_MS (off by default, saved in localStorage).
   const LAB_KEY = 'hu.animlab', BLEND_MS = 24;
-  const LAB = Object.assign({ motion: 'new', blend: false }, (() => { try { return JSON.parse(localStorage.getItem(LAB_KEY)) || {}; } catch (e) { return {}; } })());
-  // Body motion for pilot heroes, on the render clock, on the .pic layer only (the unit's combat position never
+  const LAB = Object.assign({ blend: false }, (() => { try { return JSON.parse(localStorage.getItem(LAB_KEY)) || {}; } catch (e) { return {}; } })());
+  // Body motion for every fighter, on the render clock, on the .pic layer only (the unit's combat position never
   // moves). Pivot is the feet; rest is 'none' so the feet are anchored at rest. Keys are attack phases:
   // wind = middle of the wind-up frame, rel = release starts, hit = action pose (the combat hit), stop = end of the
   // visual hit-stop, follow = middle of follow-through, settle = settle starts, end = back on the idle frame.
   // hitStop freezes the visuals (frames and motion) for that many ms after the hit; combat timing is untouched.
-  const MOTION = {
-    mage: { hitStop: 0, k: [ // restrained cast: small lean back, a step of weight forward, glide home
-      ['wind', 'translateX(-1.2%) rotate(-0.8deg)', 'ease-in-out'],
-      ['rel', 'translateX(0.4%) rotate(0deg)', 'ease-out'],
-      ['hit', 'translateX(2.2%) rotate(0.8deg)', 'ease-out'],
-      ['follow', 'translateX(1.8%) rotate(0.5deg)', 'ease-in-out'],
-      ['end', 'translateX(0.3%) rotate(0deg)', 'ease-out']] },
-    drummer: { hitStop: 60, k: [ // big drummer: rise back, dip hard into the strike, rebound, settle
-      ['wind', 'translateX(-2.5%) rotate(-2.2deg) scale(0.99, 1.03)', 'ease-in'],
-      ['rel', 'translateX(1.2%) rotate(0.5deg) scale(1.03, 0.95)', 'ease-in'],
-      ['hit', 'translateX(3.2%) rotate(1.6deg) scale(1.06, 0.9)', 'linear'],
-      ['stop', 'translateX(3.2%) rotate(1.6deg) scale(1.06, 0.9)', 'ease-out'],
-      ['follow', 'translateX(1.6%) translateY(-2%) rotate(-0.6deg) scale(0.97, 1.05)', 'ease-in-out'],
-      ['settle', 'translateX(0.6%) rotate(0deg) scale(1.01, 0.985)', 'ease-out'],
-      ['end', 'translateX(0.1%) scale(1, 1)', 'ease-out']] },
-  };
-  const motionFor = id => LAB.motion === 'new' ? MOTION[id] : null;
+  const CAST = k => ({ hitStop: 0, k: [ // restrained cast: small lean back, a step of weight forward, glide home
+    ['wind', `translateX(${-1.2 * k}%) rotate(${-0.8 * k}deg)`, 'ease-in-out'],
+    ['rel', `translateX(${0.4 * k}%) rotate(0deg)`, 'ease-out'],
+    ['hit', `translateX(${2.2 * k}%) rotate(${0.8 * k}deg)`, 'ease-out'],
+    ['follow', `translateX(${1.8 * k}%) rotate(${0.5 * k}deg)`, 'ease-in-out'],
+    ['end', `translateX(${0.3 * k}%) rotate(0deg)`, 'ease-out']] });
+  const STRIKE = { hitStop: 60, k: [ // big strike: rise back, dip hard into the hit, rebound, settle
+    ['wind', 'translateX(-2.5%) rotate(-2.2deg) scale(0.99, 1.03)', 'ease-in'],
+    ['rel', 'translateX(1.2%) rotate(0.5deg) scale(1.03, 0.95)', 'ease-in'],
+    ['hit', 'translateX(3.2%) rotate(1.6deg) scale(1.06, 0.9)', 'linear'],
+    ['stop', 'translateX(3.2%) rotate(1.6deg) scale(1.06, 0.9)', 'ease-out'],
+    ['follow', 'translateX(1.6%) translateY(-2%) rotate(-0.6deg) scale(0.97, 1.05)', 'ease-in-out'],
+    ['settle', 'translateX(0.6%) rotate(0deg) scale(1.01, 0.985)', 'ease-out'],
+    ['end', 'translateX(0.1%) scale(1, 1)', 'ease-out']] };
+  const BASH = { hitStop: 40, k: [ // shield/fist shove: weight back, drive forward, hold, ease home
+    ['wind', 'translateX(-2%) rotate(-1.5deg)', 'ease-in'],
+    ['rel', 'translateX(1.5%) rotate(0.5deg)', 'ease-in'],
+    ['hit', 'translateX(4.5%) rotate(1.2deg) scale(1.03, 0.97)', 'linear'],
+    ['stop', 'translateX(4.5%) rotate(1.2deg) scale(1.03, 0.97)', 'ease-out'],
+    ['follow', 'translateX(2.5%) rotate(0.4deg) scale(1, 1)', 'ease-in-out'],
+    ['settle', 'translateX(0.8%) rotate(0deg)', 'ease-out'],
+    ['end', 'translateX(0.1%)', 'ease-out']] };
+  const SHOOT = { hitStop: 0, k: [ // shooter: settle in, lean into the aim, recoil back on the shot, recover
+    ['wind', 'translateX(-0.8%) rotate(-0.5deg)', 'ease-in-out'],
+    ['rel', 'translateX(0.8%) rotate(0.3deg)', 'ease-in'],
+    ['hit', 'translateX(-2.2%) rotate(-1.2deg)', 'ease-out'],
+    ['follow', 'translateX(-1.2%) rotate(-0.5deg)', 'ease-in-out'],
+    ['end', 'translateX(-0.1%) rotate(0deg)', 'ease-out']] };
+  // the boss faces left: same motion, mirrored, no hit-stop
+  const MIRROR = M => ({ hitStop: 0, k: M.k.map(([ph, tf, ez]) => [ph, tf.replace(/(translateX|rotate)\((-?[\d.]+)/g, (_, f, v) => `${f}(${-v}`), ez]) });
+  const MOTION = { mage: CAST(1), hexer: CAST(1), healer: CAST(1), duelist: CAST(1.4), drummer: STRIKE, anvil: STRIKE,
+    taunt: BASH, warden: BASH, archer: SHOOT, rift: MIRROR(BASH) };
+  const motionFor = id => MOTION[id === 'boss' ? 'rift' : id] || null;
+  // body motion keyframes at phase times (ms) over total ms; pivot is the feet and it starts/ends at rest
+  function playMotion(pic, M, at, total, withStop) {
+    const kf = [{ transform: 'none', offset: 0, easing: 'ease-in-out' }];
+    M.k.forEach(([ph, tf, ez]) => { if (ph === 'stop' && !withStop) return; kf.push({ transform: tf, offset: Math.min(1, at[ph] / total), easing: ez }); });
+    kf.push({ transform: 'none', offset: 1 });
+    for (let i = 1; i < kf.length; i++) if (kf[i].offset < kf[i - 1].offset) kf[i].offset = kf[i - 1].offset;
+    anim(pic, kf, total, { easing: 'linear' }); // per-keyframe easings only: a whole-timeline easing would shift the hit
+  }
   // Opacity track for one layer from [ms, opacity] points, as a Web Animation over total ms.
   function track(el, pts, total) {
     if (!el) return;
@@ -532,15 +554,8 @@
     });
     const [f0, f1] = win(0), [l0, l1] = win(segs.length);
     track(pic.querySelector('.still'), [[0, 1], [f1, 1], [f1 + e, 0], [l0 - e, 0], [l0, 1], [total, 1]], total);
-    if (M) {
-      const at = { wind: segs[1] ? (segs[1].a + segs[1].b) / 2 : hitMs * 0.4, rel: segs[ai - 1] ? segs[ai - 1].a : hitMs * 0.8, hit: hitMs, stop: hitMs + stop,
-        follow: segs[ai + 1] ? (segs[ai + 1].a + segs[ai + 1].b) / 2 : hitMs + stop + 60, settle: segs[ai + 2] ? segs[ai + 2].a : endMs - 60, end: endMs };
-      const kf = [{ transform: 'none', offset: 0, easing: 'ease-in-out' }];
-      M.k.forEach(([ph, tf, ez]) => { if (ph === 'stop' && !stop) return; kf.push({ transform: tf, offset: Math.min(1, at[ph] / total), easing: ez }); });
-      kf.push({ transform: 'none', offset: 1 });
-      for (let i = 1; i < kf.length; i++) if (kf[i].offset < kf[i - 1].offset) kf[i].offset = kf[i - 1].offset;
-      anim(pic, kf, total, { easing: 'linear' }); // per-keyframe easings only: a whole-timeline easing would shift the hit
-    }
+    if (M) playMotion(pic, M, { wind: segs[1] ? (segs[1].a + segs[1].b) / 2 : hitMs * 0.4, rel: segs[ai - 1] ? segs[ai - 1].a : hitMs * 0.8, hit: hitMs, stop: hitMs + stop,
+      follow: segs[ai + 1] ? (segs[ai + 1].a + segs[ai + 1].b) / 2 : hitMs + stop + 60, settle: segs[ai + 2] ? segs[ai + 2].a : endMs - 60, end: endMs }, total, stop > 0);
     return dur(hitMs);
   }
   // Hurt frame: only on a confirmed hit (flash() is called when damage lands), and never over an attack.
@@ -869,7 +884,7 @@
     speed = +b.dataset.s;
     $('speedSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
   });
-  // animation lab toggles (pilot: Mishi and Goober)
+  // blend toggle
   function labUI() {
     document.querySelectorAll('#labSeg [data-lab]').forEach(b => { const [k, v] = b.dataset.lab.split(':'); const on = String(LAB[k]) === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   }

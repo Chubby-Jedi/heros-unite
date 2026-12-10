@@ -826,16 +826,58 @@
       "previewHurtMs": 120
     }
   },
-  "gameSlug": {
-    "mishi": "mishi (mage)",
-    "goblin-drummer": "goblin (drummer)",
-    "riftkin-mage": "tiefling (duelist)",
-    "stonekin-tank": "stone (taunt)",
-    "alien-tank": "fishman (warden)",
-    "rift-lord": "keys (rift boss)",
-    "bruiser": "hammer (anvil)",
-    "undead-disruptor": "oldwoman (hexer)",
-    "plantfolk-healer": "tree (healer)",
-    "wild-elf-sharpshooter": "crossbow (archer)"
+  "bindings": {
+    "_note": "Hero record -> pack, per Mike's explicit mapping. id/pic are the game's existing record and sprite prefix.",
+    "Knight Reaver": {
+      "id": "taunt",
+      "pack": "stonekin-tank",
+      "pic": "stone"
+    },
+    "Paladin Jay": {
+      "id": "warden",
+      "pack": "alien-tank",
+      "pic": "fishman"
+    },
+    "Andy": {
+      "id": "anvil",
+      "pack": "bruiser",
+      "pic": "hammer"
+    },
+    "Zora": {
+      "id": "duelist",
+      "pack": "riftkin-mage",
+      "pic": "tiefling"
+    },
+    "Bowflex": {
+      "id": "archer",
+      "pack": "wild-elf-sharpshooter",
+      "pic": "crossbow"
+    },
+    "Guston": {
+      "id": "hexer",
+      "pack": "undead-disruptor",
+      "pic": "oldwoman"
+    },
+    "Kissamee": {
+      "id": "healer",
+      "pack": "plantfolk-healer",
+      "pic": "tree"
+    },
+    "Goober": {
+      "id": "drummer",
+      "pack": "goblin-drummer",
+      "pic": "goblin"
+    },
+    "Mishi": {
+      "id": "mage",
+      "pack": "mishi",
+      "pic": "mishi"
+    },
+    "Rift Lord": {
+      "id": "rift",
+      "pack": "rift-lord",
+      "pic": "keys",
+      "boss": true
+    }
   }
 }

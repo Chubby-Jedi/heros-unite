@@ -265,13 +265,34 @@
   const eight = (action, similar) => ({ action, hurt: ['hurt', 120], similar: similar || [],
     attack: [['anticipation', 55], ['windup', 85], ['release', 50], [action, 65], ['followthrough', 75], ['settle', 75]] });
   const poseNames = P => P.poses ? P.poses.attack.map(f => f[0]).concat(P.poses.hurt ? [P.poses.hurt[0]] : []) : [];
+  // Battle animation packs (assets/art/frames.json), bound by hero record id. This is Mike's explicit
+  // name -> pack mapping; tests/art.test.js checks it against the hero names and frames.json.
+  //   Knight Reaver -> stonekin-tank, Paladin Jay -> alien-tank, Andy -> bruiser, Zora -> riftkin-mage,
+  //   Bowflex -> wild-elf-sharpshooter, Guston -> undead-disruptor, Kissamee -> plantfolk-healer,
+  //   Goober -> goblin-drummer, Mishi -> mishi, Rift Lord (boss) -> rift-lord. Pals have no pack.
+  const PACK = { taunt: 'stonekin-tank', warden: 'alien-tank', anvil: 'bruiser', duelist: 'riftkin-mage',
+    archer: 'wild-elf-sharpshooter', hexer: 'undead-disruptor', healer: 'plantfolk-healer', drummer: 'goblin-drummer',
+    mage: 'mishi', rift: 'rift-lord' };
+  // each pack's action pose, as frames.json names it (actionPose)
+  const PACK_ACTION = { 'stonekin-tank': 'strike', 'alien-tank': 'strike', bruiser: 'strike', 'riftkin-mage': 'cast',
+    'wild-elf-sharpshooter': 'shot', 'undead-disruptor': 'cast', 'plantfolk-healer': 'cast', 'goblin-drummer': 'strike',
+    mishi: 'cast', 'rift-lord': 'cast' };
+  // pic: the sprite file prefix in assets/art (the portrait <pic>-face.webp comes from the same picture).
+  // poses: the pack's frames are cut and in use. Heroes without poses yet still swing their cut-out weapon layer
+  // (parts) until their pack's PNGs arrive.
+  const packed = (id, similar) => eight(PACK_ACTION[PACK[id]], similar);
   const PIC = {
-    taunt: { pic: 'stone', poses: eight('strike') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
-    anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', poses: eight('cast') },
-    archer: { pic: 'crossbow', parts: arm([250, 350], 'shoot') }, hexer: { pic: 'oldwoman', parts: arm([300, 250], 'raise') },
-    healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: eight('strike', ['anticipation>windup', 'windup>release', 'strike>followthrough', 'followthrough>settle']) },
-    mage: { pic: 'mishi', poses: eight('cast', ['windup>release', 'cast>followthrough']) },
-    guard: { pic: 'bear' }, spark: { pic: 'bunny' }, rift: { pic: 'keys', flip: true, parts: arm([320, 240], 'keys') },
+    taunt: { pic: 'stone', pack: PACK.taunt, poses: packed('taunt') },
+    warden: { pic: 'fishman', pack: PACK.warden, parts: arm([340, 380], 'bash') },
+    anvil: { pic: 'hammer', pack: PACK.anvil, parts: arm([300, 340], 'swing') },
+    duelist: { pic: 'tiefling', pack: PACK.duelist, poses: packed('duelist') },
+    archer: { pic: 'crossbow', pack: PACK.archer, parts: arm([250, 350], 'shoot') },
+    hexer: { pic: 'oldwoman', pack: PACK.hexer, parts: arm([300, 250], 'raise') },
+    healer: { pic: 'tree', pack: PACK.healer, parts: arm([350, 350], 'raise') },
+    drummer: { pic: 'goblin', pack: PACK.drummer, poses: packed('drummer', ['anticipation>windup', 'windup>release', 'strike>followthrough', 'followthrough>settle']) },
+    mage: { pic: 'mishi', pack: PACK.mage, poses: packed('mage', ['windup>release', 'cast>followthrough']) },
+    guard: { pic: 'bear' }, spark: { pic: 'bunny' },
+    rift: { pic: 'keys', flip: true, pack: PACK.rift, parts: arm([320, 240], 'keys') },
   };
   const picSrc = (id, face) => {
     const k = (PIC[id] ? PIC[id].pic : id) + (face ? '-face' : '');
@@ -303,7 +324,7 @@
     return `<svg class="${cls || 'art'}" viewBox="${vb}" role="img" aria-hidden="true"${face ? '' : ' overflow="visible"'}>${inner}</svg>`;
   }
 
-  const api = { ART, RIG, FACE, PIC, picSrc, svg, DEFS };
+  const api = { ART, RIG, FACE, PIC, PACK, picSrc, svg, DEFS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HU_SPRITES = api;
 })(typeof window !== 'undefined' ? window : globalThis);
