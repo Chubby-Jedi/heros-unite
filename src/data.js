@@ -142,7 +142,7 @@
       critChance: 0.1, critMult: 1.5, variance: 0.1,
       maxFightSecs: 120,
       autoHold: 1, // smart Auto fires a damage ult early if it expects to recharge before the next ward (x this factor)
-      autoSkill: 'smart', // 'smart' plays the mechanics; 'basic' fires every ult the moment it's ready
+      autoSkill: 'basic', // Auto button: 'basic' fires every ult the moment it's ready; 'smart' holds some for the ward or mark
     },
 
     // Ult numbers the engine reads directly (the rest are in each hero's ult text for now).

@@ -306,3 +306,14 @@ test('Abyssal Tide: wards that rise during it are weaker, and it lengthens Under
   assert.ok(s.boss.ward, 'ward is up');
   assert.equal(s.boss.ward.hp, Math.round(s.B.ward.amount * (1 - s.boss.tideWeaker)));
 });
+
+test('Auto (the default) fires every ult the moment it is ready', () => {
+  const s = E.createBattle({ lineup: LINEUP, palId: 'guard', seed: 3 });
+  let fired = 0;
+  while (!s.over && s.time < 120) {
+    fired += E.autoUlts(s).length;
+    for (const h of s.heroes) if (h.alive && !s.over) assert.ok(h.energy < 100, `${h.id} left at ${h.energy} energy`);
+    E.step(s, 0.05);
+  }
+  assert.ok(fired > 0);
+});

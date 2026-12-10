@@ -80,7 +80,7 @@ Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor. No Mage ye
 
 ## Tuning
 
-Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult quality (`rules.autoSkill`: `'smart'` or `'basic'`). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
+Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
 
 Current key values:
 
