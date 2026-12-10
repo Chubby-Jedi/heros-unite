@@ -87,6 +87,7 @@
     next.inv[item]--; if (!next.inv[item]) delete next.inv[item];
     const h = next.heroes[id] = Object.assign({ level: 1, xp: 0 }, next.heroes[id]);
     h.slots = Object.assign({}, h.slots, { [slot]: true });
+    noteEquip(next);
     return { ok: true, save: next };
   }
   // All six filled: +1 star and the slots empty for the next, rarer set.
@@ -120,6 +121,22 @@
       inv[it] = (inv[it] || 0) + 1; out.push(it);
     }
     return out;
+  }
+
+  // ---- Quest counters (save.quests.stats, see quests.js) ----
+  // Only live play bumps these, inside the same save update as the result. A save that hasn't been migrated
+  // yet (no quests.v) is skipped: its history still sits in records/slots and the one-time migration reads it.
+  const qstats = next => (next.quests && next.quests.v && next.quests.stats) || null;
+  function noteEquip(next) { const st = qstats(next); if (st) st.equips = (st.equips || 0) + 1; }
+  // A settled, actually played win. opts: { palId, rift: true for Krylex, tier: 0-based Krylex tier }.
+  function noteWin(next, opts, data) {
+    const st = qstats(next); if (!st) return;
+    if (opts.rift) { st.riftWins = (st.riftWins || 0) + 1; st.riftBestTier = Math.max(st.riftBestTier || 0, (opts.tier | 0) + 1); }
+    if (data.pals.some(p => p.id === opts.palId)) {
+      st.palWins = (st.palWins || 0) + 1;
+      st.palsWon = Array.isArray(st.palsWon) ? st.palsWon : [];
+      if (!st.palsWon.includes(opts.palId)) st.palsWon.push(opts.palId);
+    }
   }
 
   // Give xp to each hero (mutates next). Shared by Rift fights and Story Mode so levelling works one way.
@@ -158,6 +175,7 @@
     const r = next.records[opts.key] || { w: 0, l: 0, best: null };
     if (opts.win) { r.w++; r.best = r.best == null ? opts.time : Math.min(r.best, opts.time); } else r.l++;
     next.records[opts.key] = r;
+    if (opts.win) noteWin(next, { rift: true, tier, palId: opts.palId }, data);
     return { save: next, gains, unlocked, drops };
   }
 
@@ -174,7 +192,7 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill, itemId, gearOf, gearAll, equip, prestige, rollDrops, grantXp };
+  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill, itemId, gearOf, gearAll, equip, prestige, rollDrops, grantXp, noteWin };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

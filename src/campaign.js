@@ -183,6 +183,7 @@
     const drops = dropN ? P.rollDrops(next, result.heroIds, dropN, rng, data) : [];
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
+    if (result.win) P.noteWin(next, { palId: result.palId }, data); // quest credit: played wins only (never sweeps)
     return { ok: true, save: next, id: mid, stars, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp, gold };
   }
   // Leaving a paid fight without a result: no refund, no rewards, no stars.

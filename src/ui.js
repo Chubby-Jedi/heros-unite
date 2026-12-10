@@ -1,7 +1,7 @@
 // Heros Unite interface: squad select, battle board, result screen. All rules live in engine.js.
 {
   const D = window.HU_DATA, E = window.HU_ENGINE, P = window.HU_PROGRESS, S = window.HU_SPRITES;
-  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART;
+  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART, Q = window.HU_QUESTS, QCFG = window.HU_QUEST_TRACKS;
   const STEP = 0.05;
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,6 +18,8 @@
   // page refreshed mid-fight) counts as abandoned: its Energy stays spent and it pays nothing.
   save = SC.normalize(save, Date.now(), D);
   if (save.story.pending) save = SC.abandon(save, save.story.pending.token).save;
+  // Quests: the first load on a save reads its provable history once (quests.js migrate); later loads don't.
+  save = Q.normalize(save, D);
   P.store(store, save);
   let storyCtx = null; // { mid, token } while the team screen / battle / result belong to a Story mission
   let spNextIn = 0;
@@ -31,7 +33,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'story', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'story', 'quests', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -270,7 +272,7 @@
   $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
   $('resetBtn').addEventListener('click', () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Click again to wipe levels and records'; setTimeout(() => { resetArmed = false; $('resetBtn').textContent = 'Reset progress'; }, 3000); return; }
-    resetArmed = false; save = SC.normalize(P.newSave(D), Date.now(), D); tickSp(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
+    resetArmed = false; save = Q.normalize(SC.normalize(P.newSave(D), Date.now(), D), D); tickSp(); P.store(store, save); $('resetBtn').textContent = 'Progress reset'; renderSquad();
   });
 
   // ---- Battle -------------------------------------------------------------------------
@@ -978,7 +980,7 @@
     $('rStory').hidden = true; $('rNext').hidden = true; $('rMap').hidden = true;
     $('rSame').textContent = 'Retry same seed'; $('rNew').textContent = 'Retry new seed';
     const key = recKey();
-    const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time, tier: B.boss.tier, rng: Math.random }, D);
+    const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time, tier: B.boss.tier, palId: B.pal.id, rng: Math.random }, D);
     save = res.save; P.store(store, save);
 
     $('rTitle').textContent = rep.win ? 'Victory' : 'Defeat';
@@ -1029,8 +1031,9 @@
     $('townQuip').textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
     $('hubGold').textContent = fmt(save.gold || 0);
     energyTick(true);
+    questBadge();
   }
-  function goHub() { running = false; storyCtx = null; show('hub'); renderHub(); }
+  function goHub() { running = false; storyCtx = null; qReturn = null; show('hub'); renderHub(); }
   $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
   // ---------------- Hero pages ----------------
   // Tabs: each is a way to make one hero stronger. Only Skills and Stats exist so far; the others describe the
@@ -1179,6 +1182,102 @@
   }
   function openInv() { invTab = 'all'; show('inventory'); renderInv(); }
   $('navInv').addEventListener('click', openInv);
+
+  // ---- Quests (Expedition Board) -------------------------------------------------------------------
+  // Rules live in quests.js. This draws the board, claims (one save update each) and routes to the screen
+  // where the work happens. Routing only opens a screen: it never starts a fight or spends anything.
+  // qReturn remembers which card sent you away so Back lands on the same card, same scroll.
+  let qReturn = null;
+  const questPic = src => (src && window.HU_QUEST_PICS && HU_QUEST_PICS[src]) || src;
+  const QENV = () => ({ campaign: SC,
+    story: SC && ART && D.campaign && $('story') ? { missionIds: SC.allIds(D).filter(id => ART.chapters.some(c => id.startsWith(c.id + '-'))), kindOf: id => SC.kindOf(id, D) } : null });
+  const qBoard = () => Q.board(save, Date.now(), D, QENV());
+  function questBadge() {
+    const n = qBoard().readyCount;
+    $('qBadge').hidden = !n; $('qBadge').textContent = n;
+    $('navQuests').setAttribute('aria-label', n ? `Quests, ${n} reward${n === 1 ? '' : 's'} ready to claim` : 'Quests');
+  }
+  const QGLYPH = { rift: '◈', forge: '⚒', training: '✦', roles: '◎', pals: '❖', map: '⚑' };
+  function questReward(r) {
+    if (!r) return '';
+    if (r.kind === 'gear') { const rar = GD.rarity[r.star - 1];
+      return `<span class="q-rew" title="${esc(r.label)}"><span class="q-rico" style="--gc:${rar.color}">${invIcon(r.slot)}</span><span><b>${r.qty}</b> ${esc(rar.name)} ${esc(slotDef(r.slot).name)}</span></span>`; }
+    if (r.kind === 'skillPoints') return `<span class="q-rew"><span class="q-rico sp" aria-hidden="true">✦</span><span><b>${r.qty}</b> skill point${r.qty > 1 ? 's' : ''}</span></span>`;
+    return `<span class="q-rew">${esc(r.label)}</span>`;
+  }
+  function renderQuests() {
+    const bg = questPic(QCFG.board); if (bg && $('qBg').getAttribute('src') !== bg) $('qBg').src = bg;
+    const b = qBoard();
+    $('qReady').textContent = b.readyCount ? `${b.readyCount} ready` : '';
+    $('qReady').hidden = !b.readyCount;
+    $('qList').innerHTML = b.rows.map(r => {
+      const pct = Math.round(100 * r.shown / Math.max(1, r.need)), tier = `Tier ${r.complete ? r.tiers : r.tier + 1} of ${r.tiers}`;
+      const state = r.complete ? 'Complete' : r.ready ? (r.claimable ? 'Reward ready' : 'Reward waiting') : 'In progress';
+      const act = r.complete ? '<span class="q-done">Complete</span>'
+        : r.ready ? `<button class="q-act claim" data-claim="${esc(r.id)}" data-tier="${r.tier}" ${r.claimable ? '' : 'aria-disabled="true"'} aria-label="Claim ${esc(r.reward ? r.reward.label : '')} for ${esc(r.title)}${r.role ? ' (' + esc(r.role) + ')' : ''}">Claim</button>`
+        : `<button class="q-act q-go" data-go="${esc(r.id)}" aria-label="${esc(r.cta)}: ${esc(r.title)}${r.role ? ' (' + esc(r.role) + ')' : ''}">${esc(r.cta)}</button>`;
+      return `<li class="q-row${r.ready ? ' ready' : ''}${r.complete ? ' done' : ''}" data-qid="${esc(r.id)}">
+        <span class="q-ico ic-${esc(r.icon)}" aria-hidden="true"><span class="q-gl">${QGLYPH[r.icon] || '★'}</span>${r.iconUrl ? `<img src="${esc(questPic(r.iconUrl))}" alt="" draggable="false">` : ''}</span>
+        <div class="q-main">
+          <h3 class="q-name">${esc(r.title)}${r.role ? ` <span class="q-role">${esc(r.role)}</span>` : ''}</h3>
+          <p class="q-obj">${esc(r.objective)}</p>
+          <div class="q-prog"><span class="q-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${r.need}" aria-valuenow="${r.shown}" aria-label="${esc(r.title)} progress: ${fmt(r.shown)} of ${fmt(r.need)}. ${tier}. ${state}."><i style="width:${pct}%"></i></span>
+            <span class="q-num">${fmt(r.shown)} / ${fmt(r.need)}</span><span class="q-tier">${tier}</span></div>
+          ${r.block ? `<p class="q-block" role="note">${esc(r.block.text)}</p>` : ''}
+        </div>
+        <div class="q-side">${r.complete ? '' : questReward(r.reward)}${act}</div>
+      </li>`;
+    }).join('');
+  }
+  function openQuests(restore) {
+    show('quests'); renderQuests();
+    if (restore) {
+      $('qList').scrollTop = restore.listTop || 0; window.scrollTo(0, restore.pageY || 0);
+      const card = $('qList').querySelector(`[data-qid="${CSS.escape(restore.id)}"]`);
+      const btn = card && card.querySelector('.q-act'); if (btn) btn.focus({ preventScroll: true }); else if (card) { card.tabIndex = -1; card.focus({ preventScroll: true }); }
+    } else $('qClose').focus({ preventScroll: true });
+  }
+  function backToQuests() {
+    const r = qReturn; qReturn = null; storyCtx = null;
+    if (r.search) $('heroSearch').value = '';
+    openQuests(r);
+  }
+  function questGo(id) {
+    const r = qBoard().rows.find(x => x.id === id); if (!r) return;
+    qReturn = { id, listTop: $('qList').scrollTop, pageY: window.scrollY };
+    if (r.destination === 'boss') { tab = id.startsWith('pal-') ? 'pal' : 'heroes'; focusId = null; show('squad'); renderSquad(); }
+    else if (r.destination === 'heroes') {
+      if (r.role) { $('heroSearch').value = r.role; qReturn.search = true; }
+      show('heroes'); renderHeroes();
+    } else if (r.destination === 'story' && QENV().story) openStory();
+    else { qReturn = null; toast('That destination is not available in this build.'); }
+  }
+  // A double-click must not claim two tiers in a row: after a claim, that card ignores clicks briefly.
+  let qLock = { id: null, until: 0 };
+  function questClaim(id, tier) {
+    if (qLock.id === id && performance.now() < qLock.until) return;
+    qLock = { id, until: performance.now() + 600 };
+    const r = Q.claim(save, id, tier, Date.now(), D, QENV());
+    if (!r.ok) {
+      toast(r.reason === 'stale' ? 'Already claimed.' : r.text || (r.reason === 'not-earned' ? 'Not earned yet.' : 'Could not claim that.'));
+      return renderQuests();
+    }
+    save = r.save; P.store(store, save);
+    toast(`Claimed: ${r.reward.label}.${r.complete ? ' Track complete!' : ' Next tier unlocked.'}`);
+    renderQuests();
+    const card = $('qList').querySelector(`[data-qid="${CSS.escape(id)}"]`), btn = card && card.querySelector('.q-act');
+    if (btn) btn.focus(); else if (card) { card.tabIndex = -1; card.focus(); }
+  }
+  $('qList').addEventListener('click', e => {
+    const c = e.target.closest('[data-claim]');
+    if (c) { if (c.getAttribute('aria-disabled') === 'true') { const r = qBoard().rows.find(x => x.id === c.dataset.claim); return toast(r && r.block ? r.block.text : 'Not ready.'); }
+      return questClaim(c.dataset.claim, +c.dataset.tier); }
+    const g = e.target.closest('[data-go]'); if (g) questGo(g.dataset.go);
+  });
+  $('quests').addEventListener('error', e => { if (e.target.tagName === 'IMG') { if (e.target.id === 'qBg') e.target.hidden = true; else e.target.remove(); } }, true);
+  $('navQuests').addEventListener('click', () => { qReturn = null; openQuests(); });
+  $('qClose').addEventListener('click', goHub);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('quests').hidden) goHub(); });
 
   // ---- Story Mode ---------------------------------------------------------------------------------
   // Map art and route share one box (aspect-ratio of the art), so nodes stay on the art at any size or zoom.
@@ -1338,7 +1437,7 @@
     renderStory(false);
   }
   $('goStory').addEventListener('click', () => openStory());
-  $('stBack').addEventListener('click', goHub);
+  $('stBack').addEventListener('click', () => (qReturn ? backToQuests() : goHub()));
   $('stPrev').addEventListener('click', () => setChapter(stCh - 1));
   $('stNext').addEventListener('click', () => setChapter(stCh + 1));
   $('stZoomIn').addEventListener('click', () => { stZoom = Math.min(3, (stZoom || 1) + 0.4); renderStoryMap(); scrollToNode(stSel); });
@@ -1369,7 +1468,7 @@
   // Settle a finished Story fight once, then show the result
   function storyEnd(rep) {
     const mid = storyCtx.mid;
-    const res = SC.settleFight(save, storyCtx.token, { win: rep.win, deaths: B.heroDeaths, heroIds: B.heroes.map(h => h.id) }, Math.random, D);
+    const res = SC.settleFight(save, storyCtx.token, { win: rep.win, deaths: B.heroDeaths, heroIds: B.heroes.map(h => h.id), palId: B.pal.id }, Math.random, D);
     storyCtx.token = null;
     if (!res.ok) { toast('That fight was already settled.'); return openStory(mid); }
     save = res.save; P.store(store, save);
@@ -1409,7 +1508,7 @@
     const k = Math.max(0, Math.min(tiles.length - 1, j)); invSel = tiles[k].dataset.item; renderInv(true);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('inventory').hidden) $('invClose').click(); });
-  $('heroesClose').addEventListener('click', () => { show('hub'); renderHub(); });
+  $('heroesClose').addEventListener('click', () => { if (qReturn) return backToQuests(); show('hub'); renderHub(); });
   $('heroSearch').addEventListener('input', renderHeroes);
   $('heroGrid').addEventListener('click', e => { const b = e.target.closest('[data-hero]'); if (b) openHero(b.dataset.hero); });
   $('heroStrip').addEventListener('click', e => { const b = e.target.closest('[data-hero]'); if (b) { heroId = b.dataset.hero; renderHero(); } });
@@ -1446,7 +1545,7 @@
     if ($('hero').hidden || e.target.closest('input')) return;
     if (e.key === 'ArrowLeft') stepHero(-1); else if (e.key === 'ArrowRight') stepHero(1); else if (e.key === 'Escape') $('heroClose').click();
   });
-  $('sqBack').addEventListener('click', () => { if (storyCtx) { const mid = storyCtx.mid; storyCtx = null; openStory(mid); } else goHub(); });
+  $('sqBack').addEventListener('click', () => { if (storyCtx) { const mid = storyCtx.mid; storyCtx = null; openStory(mid); } else if (qReturn) backToQuests(); else goHub(); });
   $('rTown').addEventListener('click', goHub);
 
   renderSquad();

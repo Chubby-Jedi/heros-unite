@@ -110,7 +110,7 @@
       <nav class="hubnav">
         <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
         <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
-        <button class="navb off" disabled><span class="ni">📜</span>Quests<i>soon</i></button>
+        <button class="navb" id="navQuests" aria-label="Quests"><span class="ni">📜</span>Quests<b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
     </div>
@@ -140,6 +140,23 @@
       <div class="st-list" id="stList" aria-label="Missions in this leg"></div>
     </div>
     <p class="hp-note st-local">Progress is saved in this browser only. It does not sync between devices.</p>
+  </section>
+
+  <!-- Quests ("Expedition Board"): lifetime progression tracks. All text, bars, rewards and buttons are live HTML;
+       the board art is a textless background. -->
+  <section id="quests" class="screen" hidden aria-labelledby="qTitle">
+    <div class="q-stage">
+      <img class="q-bg" id="qBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+      <div class="q-panel">
+        <div class="q-head">
+          <div><h2 id="qTitle">Quests</h2><p class="q-sub">Expedition Board</p></div>
+          <span class="q-ready" id="qReady" aria-live="polite"></span>
+          <button class="xbtn q-x" id="qClose" aria-label="Back to town">✕</button>
+        </div>
+        <ul class="q-list" id="qList" aria-label="Quest tracks"></ul>
+        <p class="q-foot">Lifetime goals, no timers. Rewards come from playing; nothing here is sold.</p>
+      </div>
+    </div>
   </section>
 
   <!-- Inventory: browse what you own and inspect it. No selling, buying or crafting. -->
@@ -309,6 +326,8 @@
 <script src="src/invart.js"></script>
 <script src="src/campaign.js"></script>
 <script src="src/storyart.js"></script>
+<script src="src/questtracks.js"></script>
+<script src="src/quests.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

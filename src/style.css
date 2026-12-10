@@ -615,3 +615,67 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
 @media(max-width:800px){.st-body{grid-template-columns:minmax(0,1fr)}.st-scroll{max-height:60vh}.st-res .coin{font-size:14px;padding:4px 8px}}
 @media(prefers-reduced-motion:reduce){.st-node.current{animation:none}}
 .tiers[hidden]{display:none}
+
+/* ---- Quests (Expedition Board) ---- slate panels, brass trim, teal progress, violet Rift accents.
+   The board art is a textless backdrop; if it fails to load the slate gradient underneath still reads. */
+#quests{--q-slate:#161d2b;--q-card:#1f2838;--q-line:#33405a;--q-brass:#c9a45a;--q-teal:#4fd1c5;--q-violet:#9b6bff;--q-ink:#f3ecdc;--q-dim:#b9c2d6;padding:12px max(2vw,10px) 24px}
+.q-stage{position:relative;max-width:1180px;margin:0 auto;aspect-ratio:1536/1024;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#2a2350,#141a28 70%);border:2px solid #6b5326;box-shadow:0 8px 30px #000a}
+.q-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.q-panel{position:absolute;left:20.5%;right:19.6%;top:18.5%;bottom:11.6%;display:flex;flex-direction:column;background:#121826e8;border:1px solid var(--q-line);border-radius:14px;box-shadow:inset 0 0 0 1px #0008,0 0 0 1px #c9a45a33;color:var(--q-ink);padding:14px 16px 10px;min-height:0}
+.q-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px}
+.q-head>div{flex:1}
+#qTitle{margin:0;font:400 clamp(24px,3vw,36px)/1 "Lilita One",system-ui,sans-serif;color:var(--q-ink);letter-spacing:.04em;text-transform:uppercase}
+.q-sub{margin:4px 0 0;font:800 12px/1 Nunito,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--q-dim)}
+.q-ready{align-self:center;padding:6px 14px;border-radius:999px;background:#1f5148;border:1px solid var(--q-teal);color:#e9fffb;font:800 13px/1 Nunito,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+.q-ready[hidden]{display:none}
+.q-x{position:static;flex:none}
+.q-list{list-style:none;margin:0;padding:2px 6px 2px 0;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;scrollbar-color:var(--q-line) transparent}
+.q-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--q-card);border:1px solid var(--q-line)}
+.q-row.ready{background:linear-gradient(90deg,#20343a,#1f2838);border-color:var(--q-brass);box-shadow:0 0 0 1px #c9a45a55}
+.q-row.done{opacity:.78}
+.q-row:focus-visible{outline:3px solid var(--q-brass);outline-offset:2px}
+.q-ico{position:relative;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#3a3170,#1a1f30);border:1px solid #c9a45a66}
+.q-ico img{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);object-fit:contain}
+.q-gl{font-size:26px;color:var(--q-brass)}
+.q-ico.ic-rift,.q-ico.ic-roles{background:radial-gradient(circle at 50% 40%,#4b2d86,#1a1f30)}
+.q-ico.ic-map,.q-ico.ic-training{background:radial-gradient(circle at 50% 40%,#1e5a56,#1a1f30)}
+.q-ico.ic-forge,.q-ico.ic-pals{background:radial-gradient(circle at 50% 40%,#5a4424,#1a1f30)}
+.q-name{margin:0 0 2px;font:400 20px/1.15 "Lilita One",system-ui,sans-serif;color:#fbefd2}
+.q-role{font:800 11px/1 Nunito,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#e6dcff;background:#9b6bff33;border:1px solid #9b6bff88;border-radius:6px;padding:3px 6px;vertical-align:3px}
+.q-obj{margin:0 0 6px;color:var(--q-dim);font-size:15px;line-height:1.3}
+.q-prog{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.q-bar{flex:1 1 140px;max-width:320px;height:10px;border-radius:6px;background:#0c111c;border:1px solid #2c3850;overflow:hidden}
+.q-bar i{display:block;height:100%;background:linear-gradient(90deg,#2fa89d,var(--q-teal));border-radius:6px}
+.q-row.ready .q-bar i{background:linear-gradient(90deg,#c9a45a,#f2d78e)}
+.q-num{font:800 14px/1 Nunito,sans-serif;color:var(--q-ink);min-width:54px}
+.q-tier{font:700 12px/1 Nunito,sans-serif;color:var(--q-dim)}
+.q-block{margin:6px 0 0;font-size:13px;color:#ffd9a0}
+.q-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:150px}
+.q-rew{display:flex;align-items:center;gap:6px;font:700 13px/1.2 Nunito,sans-serif;color:#f1d590;text-align:right}
+.q-rico{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;border:2px solid var(--gc,#c9a45a);background:#0c111c;overflow:hidden;flex:none}
+.q-rico img{width:100%;height:100%;object-fit:contain}
+.q-rico .ii-emoji{font-size:15px}
+.q-rico.sp{color:var(--q-violet);font-size:16px;border-color:var(--q-violet)}
+.q-act{min-height:44px;min-width:140px;padding:0 16px;border-radius:9px;font:800 15px/1 Nunito,sans-serif;cursor:pointer;border:1px solid #3d5a78;background:#264058;color:#eaf4ff}
+.q-act:hover{filter:brightness(1.15)}
+.q-act.claim{background:linear-gradient(#e3c27a,#c49a4c);border-color:#f2d78e;color:#2a1c06}
+.q-act[aria-disabled="true"]{background:#3a3a44;border-color:#55556a;color:#c9c9d6;cursor:not-allowed;filter:none}
+.q-act:focus-visible{outline:3px solid var(--q-teal);outline-offset:2px}
+.q-done{font:800 14px/1 Nunito,sans-serif;color:var(--q-teal);letter-spacing:.05em;text-transform:uppercase;padding:12px 0}
+.q-foot{margin:8px 0 0;font-size:12px;color:var(--q-dim);text-align:center}
+.qbadge{position:absolute;top:-2px;right:10px;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:#1f5148;border:2px solid var(--gold,#ffc845);color:#fff;font:800 13px/20px Nunito,sans-serif;text-shadow:none}
+.qbadge[hidden]{display:none}
+@media(max-width:1000px){.q-panel{left:4%;right:4%;top:14%;bottom:5%}}
+@media(max-width:760px){
+  .q-stage{aspect-ratio:auto;overflow:visible;border-radius:12px}
+  .q-bg{object-position:50% 0;height:220px;bottom:auto;opacity:.85;border-radius:12px 12px 0 0}
+  .q-panel{position:relative;inset:auto;margin:120px 8px 10px;padding:12px}
+  .q-list{max-height:68vh}
+  .q-row{grid-template-columns:52px minmax(0,1fr);gap:10px}
+  .q-ico{width:50px;height:50px}
+  .q-side{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;min-width:0}
+  .q-rew{text-align:left;flex:1 1 140px}
+  .q-tier{font-size:13px}
+  .q-act{min-width:0;flex:none}
+  .q-name{font-size:18px}
+}
