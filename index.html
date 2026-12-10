@@ -75,6 +75,13 @@
         <g stroke="#1a3a1a" stroke-width="3"><circle cx="420" cy="560" r="40" fill="#3f8a4a"/><circle cx="460" cy="590" r="34" fill="#2f7a3a"/><circle cx="1240" cy="600" r="38" fill="#3f8a4a"/><circle cx="60" cy="640" r="50" fill="#2f7a3a"/><circle cx="1570" cy="690" r="50" fill="#3f8a4a"/></g>
         <g fill="#fff" opacity=".85"><circle cx="300" cy="200" r="2"/><circle cx="900" cy="100" r="2"/><circle cx="1500" cy="160" r="2"/></g>
       </svg>
+      <!-- Painted town: the WebP still sits over the drawn SVG; the looping video sits over that and only shows once it is actually playing.
+           Reduced motion or blocked autoplay leaves the still. -->
+      <img class="townbg townimg" src="assets/town/town-hub.webp" alt="" aria-hidden="true" decoding="async">
+      <video class="townbg townvid" id="townVid" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1">
+        <source src="assets/town/town-hub.webm" type="video/webm">
+        <source src="assets/town/town-hub.mp4" type="video/mp4">
+      </video>
 
       <!-- player plate -->
       <div class="plate"><div class="avatar" id="hubAvatar"></div><div class="pname">Chubbyjedi</div><div class="plv" id="hubLv">Lv 1</div></div>

@@ -26,6 +26,26 @@
   function show(id) {
     ['hub', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
+    townVideo();
+  }
+
+  // Town background loop: plays only while the hub is on screen and the tab is visible, never under
+  // reduced motion. If play() is refused (autoplay blocked, file missing) the WebP still stays.
+  const motionQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function townVideo() {
+    const v = $('townVid'); if (!v) return;
+    const want = !$('hub').hidden && !document.hidden && !(motionQ && motionQ.matches);
+    if (!want) { if (!v.paused) v.pause(); if (motionQ && motionQ.matches) v.classList.remove('on'); return; }
+    if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => v.classList.remove('on')); }
+  }
+  {
+    const v = $('townVid');
+    if (v) {
+      v.addEventListener('playing', () => v.classList.add('on'));
+      v.addEventListener('error', () => v.classList.remove('on'), true);
+      document.addEventListener('visibilitychange', townVideo);
+      if (motionQ) (motionQ.addEventListener ? motionQ.addEventListener('change', townVideo) : motionQ.addListener(townVideo));
+    }
   }
 
   let toastT = 0;

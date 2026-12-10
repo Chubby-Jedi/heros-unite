@@ -12,6 +12,10 @@ const pics = {};
 if (fs.existsSync(artDir)) for (const f of fs.readdirSync(artDir)) if (f.endsWith('.webp')) {
   pics[f.replace(/\.webp$/, '')] = 'data:image/webp;base64,' + fs.readFileSync(path.join(artDir, f)).toString('base64');
 }
+// Town background: inline the WebP still, drop the video (too big to inline), so the single file shows the still
+html = html.replace(/src="(assets\/town\/[^"]+\.webp)"/g,
+  (_, f) => `src="data:image/webp;base64,${fs.readFileSync(path.join(root, f)).toString('base64')}"`);
+html = html.replace(/<video class="townbg townvid"[\s\S]*?<\/video>/, '');
 html = html.replace(/<script src=/, () => `<script>window.HU_PICS=${JSON.stringify(pics)};</script>\n<script src=`);
 html = html.replace(/<script src="([^"]+)"><\/script>/g,
   (_, f) => `<script>\n${fs.readFileSync(path.join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script')}\n</script>`);
