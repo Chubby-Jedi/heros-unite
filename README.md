@@ -24,7 +24,7 @@ No shop, no paid power, no stamina timers. v0.1 is built to answer one question:
 
 ## The fight
 
-- **Squad:** 5 heroes from a roster of 8, plus 1 of 2 pals. Rows are front, middle and back, 2 heroes max per row. Each hero only fits certain rows.
+- **Squad:** 5 heroes from a roster of 9, plus 1 of 2 pals. Rows are front, middle and back, 2 heroes max per row. Each hero only fits certain rows.
 - **Four abilities per hero.** Gray (basic attack), green (short cooldown) and blue (medium cooldown) all cast themselves. Green and blue each have their own animation and effect, and some wait a few seconds for a good moment (Sanctuary waits for the ward, Blink of Doubt for a slam). Purple is the ultimate: it charges from attacking and taking damage, and it's the one you fire (or let Auto fire).
 - **Skill levels.** All four abilities level up separately, 1 to 100, for 1 skill point each. You get 24 points a day (1 an hour), banked up to 24, so check in once a day and spend them. New saves start with 24. Each level adds +2% to that ability's damage, healing and shields, and +1% to its buffs, debuffs and energy. Hover the ability to see its current numbers; press + to level it.
 - **Stats.** Every hero has Intelligence, Agility, Strength, Health, Physical attack, Magic attack, Armor, Magic defense, Armor penetration, Magic penetration, Dodge and Crit hit chance. Hover a hero on the picker to see their stat sheet and abilities.
@@ -76,7 +76,7 @@ What each ability does (with live numbers) is on the picker: hover or tap an abi
 | Henry | +8% team HP | The first time an ally drops under 30% HP, shields them |
 | Sparks | +10% energy gain | +20 energy to every hero when Rift Ward goes up |
 
-Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor. No Mage yet.
+Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor.
 
 ## Tuning
 
