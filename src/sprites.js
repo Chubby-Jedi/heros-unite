@@ -265,8 +265,8 @@
     attack: [['anticipation', 55], ['windup', 85], ['release', 50], [action, 65], ['followthrough', 75], ['settle', 75]] });
   const poseNames = P => P.poses ? P.poses.attack.map(f => f[0]).concat(P.poses.hurt ? [P.poses.hurt[0]] : []) : [];
   const PIC = {
-    taunt: { pic: 'stone', parts: arm([330, 400], 'bash') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
-    anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', parts: arm([330, 270], 'spin') },
+    taunt: { pic: 'stone', poses: eight('strike') }, warden: { pic: 'fishman', parts: arm([340, 380], 'bash') },
+    anvil: { pic: 'hammer', parts: arm([300, 340], 'swing') }, duelist: { pic: 'tiefling', poses: eight('cast') },
     archer: { pic: 'crossbow', parts: arm([250, 350], 'shoot') }, hexer: { pic: 'oldwoman', parts: arm([300, 250], 'raise') },
     healer: { pic: 'tree', parts: arm([350, 350], 'raise') }, drummer: { pic: 'goblin', poses: eight('strike') },
     mage: { pic: 'mishi', poses: eight('cast') },

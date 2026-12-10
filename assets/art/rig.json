@@ -1,65 +1,5 @@
 {
  "_about": "Moving parts cut out of each full-body picture by tools/rig.py. poly = outline in 560x760 sprite pixels, pivot = the joint it turns around (also copied into PARTS in src/sprites.js).",
- "stone": [
-  {
-   "part": "arm",
-   "pivot": [
-    330,
-    400
-   ],
-   "fill": "all",
-   "poly": [
-    [
-     238,
-     212
-    ],
-    [
-     300,
-     203
-    ],
-    [
-     400,
-     213
-    ],
-    [
-     472,
-     238
-    ],
-    [
-     484,
-     300
-    ],
-    [
-     478,
-     420
-    ],
-    [
-     442,
-     502
-    ],
-    [
-     380,
-     533
-    ],
-    [
-     300,
-     533
-    ],
-    [
-     252,
-     502
-    ],
-    [
-     236,
-     440
-    ],
-    [
-     234,
-     330
-    ]
-   ]
-  }
- ],
  "fishman": [
   {
    "part": "arm",
@@ -259,50 +199,6 @@
     [
      183,
      330
-    ]
-   ]
-  }
- ],
- "tiefling": [
-  {
-   "part": "arm",
-   "fill": "all",
-   "pivot": [
-    330,
-    270
-   ],
-   "poly": [
-    [
-     258,
-     198
-    ],
-    [
-     352,
-     188
-    ],
-    [
-     412,
-     213
-    ],
-    [
-     412,
-     322
-    ],
-    [
-     362,
-     352
-    ],
-    [
-     298,
-     347
-    ],
-    [
-     253,
-     322
-    ],
-    [
-     253,
-     280
     ]
    ]
   }

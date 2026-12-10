@@ -168,6 +168,674 @@
       ],
       "actionPose": "strike",
       "previewHurtMs": 120
+    },
+    "riftkin-mage": {
+      "atlas": "riftkin-mage-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "riftkin-mage/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "riftkin-mage/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "riftkin-mage/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "riftkin-mage/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "riftkin-mage/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "riftkin-mage/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "riftkin-mage/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "riftkin-mage/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120
+    },
+    "stonekin-tank": {
+      "atlas": "stonekin-tank-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "stonekin-tank/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "stonekin-tank/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "stonekin-tank/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "stonekin-tank/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "strike": {
+          "file": "stonekin-tank/strike.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "stonekin-tank/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "stonekin-tank/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "stonekin-tank/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "strike",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "strike",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "strike",
+      "previewHurtMs": 120
+    },
+    "alien-tank": {
+      "atlas": "alien-tank-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "alien-tank/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "alien-tank/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "alien-tank/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "alien-tank/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "strike": {
+          "file": "alien-tank/strike.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "alien-tank/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "alien-tank/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "alien-tank/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "strike",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "strike",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "strike",
+      "previewHurtMs": 120
+    },
+    "rift-lord": {
+      "atlas": "rift-lord-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "rift-lord/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "rift-lord/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "rift-lord/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "rift-lord/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "rift-lord/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "rift-lord/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "rift-lord/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "rift-lord/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120
+    },
+    "bruiser": {
+      "atlas": "bruiser-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "bruiser/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "bruiser/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "bruiser/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "bruiser/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "strike": {
+          "file": "bruiser/strike.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "bruiser/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "bruiser/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "bruiser/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "strike",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "strike",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "strike",
+      "previewHurtMs": 120
+    },
+    "undead-disruptor": {
+      "atlas": "undead-disruptor-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "undead-disruptor/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "undead-disruptor/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "undead-disruptor/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "undead-disruptor/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "undead-disruptor/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "undead-disruptor/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "undead-disruptor/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "undead-disruptor/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120
+    },
+    "wild-elf-sharpshooter": {
+      "atlas": "wild-elf-sharpshooter-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "wild-elf-sharpshooter/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "wild-elf-sharpshooter/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "wild-elf-sharpshooter/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "wild-elf-sharpshooter/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "shot": {
+          "file": "wild-elf-sharpshooter/shot.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "wild-elf-sharpshooter/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "wild-elf-sharpshooter/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "wild-elf-sharpshooter/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "shot",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "shot",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "shot",
+      "previewHurtMs": 120
+    },
+    "plantfolk-healer": {
+      "atlas": "plantfolk-healer-pose-sheet-8.png",
+      "frames": {
+        "idle": {
+          "file": "plantfolk-healer/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "plantfolk-healer/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "plantfolk-healer/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "plantfolk-healer/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "plantfolk-healer/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "plantfolk-healer/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "plantfolk-healer/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "plantfolk-healer/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120
     }
+  },
+  "gameSlug": {
+    "mishi": "mishi (mage)",
+    "goblin-drummer": "goblin (drummer)",
+    "riftkin-mage": "tiefling (duelist)",
+    "stonekin-tank": "stone (taunt)",
+    "alien-tank": "fishman (warden)",
+    "rift-lord": "keys (rift boss)",
+    "bruiser": "hammer (anvil)",
+    "undead-disruptor": "oldwoman (hexer)",
+    "plantfolk-healer": "tree (healer)",
+    "wild-elf-sharpshooter": "crossbow (archer)"
   }
 }
