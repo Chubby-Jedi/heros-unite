@@ -461,3 +461,37 @@ main{max-width:1240px;margin:0 auto;padding:16px max(3vw,16px) 40px}
   .hp-stage{height:260px}
 }
 @media(max-width:600px){.hgrid{grid-template-columns:minmax(0,1fr)}.hsk-row .ab{width:48px;height:48px;font-size:26px}.hsk-txt b{font-size:17px}.hs-face{width:56px}.xbtn{right:-6px}}
+
+/* ---------------- Gear ---------------- */
+.hp-gear{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.gcol{display:flex;flex-direction:column;gap:10px}
+.gslot{position:relative;width:76px;height:76px;border-radius:12px;border:3px solid #5a3a1a;background:radial-gradient(circle at 50% 40%,#3a2a1c,#140c06);cursor:pointer;padding:0;box-shadow:inset 0 0 14px #000c}
+.gslot .gs-ic{font-size:34px;filter:grayscale(1) brightness(.45);opacity:.6}
+.gslot.can{border-color:#6ad06a}
+.gslot.can .gs-ic{filter:grayscale(.6) brightness(.7);opacity:.8}
+.gs-plus{position:absolute;right:4px;bottom:2px;font:400 26px/1 "Lilita One",system-ui,sans-serif;color:#6ae04a;text-shadow:0 2px 0 #000,0 0 8px #3a0}
+.gslot.on{border-color:var(--gc);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--gc) 55%,#000),#140c06 80%);box-shadow:inset 0 0 14px #000a,0 0 10px color-mix(in srgb,var(--gc) 60%,transparent)}
+.gslot.on .gs-ic{filter:none;opacity:1}
+.gslot:hover{filter:brightness(1.15)}
+.hp-rank{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:58px}
+.stars-row{color:#ffd84a;letter-spacing:2px;font-size:20px;text-shadow:0 2px 0 #5a2c00}.stars-row i{font-style:normal;color:#5a4a30;text-shadow:none}
+.hc-main .stars-row{font-size:14px;letter-spacing:1px}
+.gcount{color:#bfa880;font:800 13px Nunito,sans-serif}
+.maxrank{color:#9ae04a;font:400 20px/1 "Lilita One",system-ui,sans-serif}
+.prestige{min-height:46px;padding:0 26px;border-radius:24px;border:3px solid #ffe36a;background:linear-gradient(#6ae04a,#2a8a1a);color:#fff;font:400 22px/1 "Lilita One",system-ui,sans-serif;text-shadow:0 2px 0 #1a4a10;cursor:pointer;animation:beat 1.2s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.06);box-shadow:0 0 18px #ffe36a}}
+.hp-stage.glow::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(circle at 50% 60%,#fff8c0,#ffd84a88 30%,transparent 70%);animation:flashout 1s ease-out forwards}
+@keyframes flashout{from{opacity:1}to{opacity:0}}
+.gico{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:9px;border:3px solid var(--gc);background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--gc) 50%,#000),#140c06 85%);font-size:21px}
+.gname{font:800 13px Nunito,sans-serif;margin-left:6px}
+.glist{display:grid;gap:6px;margin-bottom:6px}
+.grow{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;border:2px solid #5a3a1a;background:#1a0f08c0}
+.grow:not(.on) .gico{filter:grayscale(.8) brightness(.6)}
+.grow-t{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13px;color:#e8dcc4}.grow-t b{font:400 17px/1.1 "Lilita One",system-ui,sans-serif}
+.grow-s{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12px;color:#bfa880}
+.grow-s .ok{font-style:normal;color:#9ae04a;font-weight:800}
+.equipb{min-height:34px;padding:0 14px;border-radius:9px;border:2px solid #ffe36a;background:linear-gradient(#6ae04a,#2a8a1a);color:#fff;font:400 16px/1 "Lilita One",system-ui,sans-serif;cursor:pointer}
+.loot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.bagi{display:inline-flex;align-items:center;gap:2px}.bagi b{color:#fff;margin-left:4px}
+.r-loot{margin:12px 0 6px}
+@media(max-width:600px){.gslot{width:58px;height:58px}.gslot .gs-ic{font-size:26px}}

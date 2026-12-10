@@ -54,9 +54,11 @@
 
   // ---- Stats ---------------------------------------------------------------------
   // Core stats (str/agi/int) feed the rest; levels then scale everything by statPerLevel.
-  function deriveStats(d, level, data) {
+  // gear (optional): { star, slots: { weapon: true, ... } } from the save. No gear = star 1, empty slots.
+  function deriveStats(d, level, data, gear) {
     data = data || DEFAULT_DATA;
-    const R = data.statRules, m = 1 + data.levels.statPerLevel * ((level || 1) - 1), b = d.base, c = d.core;
+    const G = data.gear, star = gear && gear.star > 1 ? gear.star : 1;
+    const R = data.statRules, m = (1 + data.levels.statPerLevel * ((level || 1) - 1)) * (G ? 1 + G.starBonus * (star - 1) : 1), b = d.base, c = d.core;
     const main = c[d.main];
     const st = {
       str: c.str, agi: c.agi, int: c.int,
@@ -70,6 +72,12 @@
       dodge: b.dodge, crit: b.crit,
     };
     for (const k in st) if (k !== 'crit') st[k] = round(st[k] * m);
+    if (G && gear && gear.slots) for (const sl of G.slots) {
+      if (!gear.slots[sl.id]) continue;
+      const k = sl.stat === 'atk' ? (d.dmg === 'phys' ? 'patk' : 'matk') : sl.stat;
+      if (sl.pct) st[k] = round(st[k] * (1 + sl.pct * star));
+      if (sl.add) st[k] = k === 'crit' ? Math.round((st[k] + sl.add * star) * 10) / 10 : round(st[k] + sl.add * star);
+    }
     return st;
   }
   const mitigate = (def, K) => K / (K + Math.max(0, def));
@@ -103,7 +111,7 @@
     const heroes = formationOrder(opts.lineup, data).map((p, slot) => {
       const d = data.heroes.find(h => h.id === p.id);
       const lvl = Math.max(1, Math.min(L.max, levels[d.id] || 1));
-      const st = deriveStats(d, lvl, data);
+      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id]);
       const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {

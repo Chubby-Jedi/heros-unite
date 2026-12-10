@@ -7,7 +7,7 @@
 
   function newSave(data) {
     data = data || DEFAULT_DATA;
-    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0 };
+    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {} };
   }
 
   function heroProgress(save, id) { return save.heroes[id] || { level: 1, xp: 0 }; }
@@ -67,6 +67,61 @@
     return { ok: true, save: next, level: lv + 1 };
   }
 
+  // ---- Gear and stars ----
+  // Item ids are '<slot>-<star>', e.g. 'helm-2' is the Uncommon helm. save.inv counts unequipped pieces.
+  const itemId = (slot, star) => slot + '-' + star;
+  function gearOf(save, id) {
+    const h = save.heroes[id] || {};
+    return { star: h.star || 1, slots: Object.assign({}, h.slots) };
+  }
+  function gearAll(save) { const out = {}; for (const id in save.heroes) out[id] = gearOf(save, id); return out; }
+  const isFull = (g, data) => data.gear.slots.every(sl => g.slots[sl.id]);
+  // Put one owned piece of this hero's current tier into an empty slot. Never throws: { ok, reason, save }.
+  function equip(save, id, slot, data) {
+    data = data || DEFAULT_DATA;
+    if (!data.heroes.some(h => h.id === id) || !data.gear.slots.some(s => s.id === slot)) return { ok: false, reason: 'no-such-slot', save };
+    const g = gearOf(save, id), item = itemId(slot, g.star);
+    if (g.slots[slot]) return { ok: false, reason: 'filled', save };
+    if (!((save.inv || {})[item] > 0)) return { ok: false, reason: 'missing', save };
+    const next = JSON.parse(JSON.stringify(save)); next.inv = next.inv || {};
+    next.inv[item]--; if (!next.inv[item]) delete next.inv[item];
+    const h = next.heroes[id] = Object.assign({ level: 1, xp: 0 }, next.heroes[id]);
+    h.slots = Object.assign({}, h.slots, { [slot]: true });
+    return { ok: true, save: next };
+  }
+  // All six filled: +1 star and the slots empty for the next, rarer set.
+  function prestige(save, id, data) {
+    data = data || DEFAULT_DATA;
+    const g = gearOf(save, id);
+    if (!data.heroes.some(h => h.id === id)) return { ok: false, reason: 'no-such-hero', save };
+    if (g.star >= data.gear.maxStar) return { ok: false, reason: 'max-star', save };
+    if (!isFull(g, data)) return { ok: false, reason: 'not-full', save };
+    const next = JSON.parse(JSON.stringify(save));
+    const h = next.heroes[id] = Object.assign({ level: 1, xp: 0 }, next.heroes[id]);
+    h.star = g.star + 1; h.slots = {};
+    return { ok: true, save: next, star: h.star };
+  }
+  // Rift drops: each piece goes to a random hero who fought and is a piece they still need at their star
+  // (an empty slot they don't already have a spare for); if nobody needs anything, a random piece for a random hero.
+  function rollDrops(save, heroIds, count, rng, data) {
+    const out = [], inv = Object.assign({}, save.inv);
+    for (let i = 0; i < count; i++) {
+      const needs = [];
+      for (const id of heroIds) {
+        const g = gearOf(save, id); if (g.star >= data.gear.maxStar && isFull(g, data)) continue;
+        for (const sl of data.gear.slots) { const it = itemId(sl.id, g.star); if (!g.slots[sl.id] && !(inv[it] > 0)) needs.push(it); }
+      }
+      let it;
+      if (needs.length) it = needs[Math.floor(rng() * needs.length)];
+      else {
+        const id = heroIds[Math.floor(rng() * heroIds.length)], g = gearOf(save, id);
+        it = itemId(data.gear.slots[Math.floor(rng() * data.gear.slots.length)].id, g.star);
+      }
+      inv[it] = (inv[it] || 0) + 1; out.push(it);
+    }
+    return out;
+  }
+
   // Award XP to every hero who fought. Returns a new save plus what changed, for the result screen.
   function applyResult(save, opts, data) {
     data = data || DEFAULT_DATA;
@@ -86,10 +141,18 @@
       next.heroes[id] = p;
       return { id, xp, from, to: p.level, xpNow: p.xp, xpNeed: p.level >= L.max ? 0 : L.xpToNext(p.level) };
     });
+    // gear drops (opts.rng: () => [0,1); without one there are no drops, which keeps old callers unchanged)
+    let drops = [];
+    if (opts.rng && data.gear) {
+      const n = opts.win ? data.gear.drops.win + tier : data.gear.drops.loss;
+      drops = rollDrops(next, opts.heroIds, n, opts.rng, data);
+      next.inv = next.inv || {};
+      for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
+    }
     const r = next.records[opts.key] || { w: 0, l: 0, best: null };
     if (opts.win) { r.w++; r.best = r.best == null ? opts.time : Math.min(r.best, opts.time); } else r.l++;
     next.records[opts.key] = r;
-    return { save: next, gains, unlocked };
+    return { save: next, gains, unlocked, drops };
   }
 
   function load(storage) {
@@ -105,7 +168,7 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill };
+  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill, itemId, gearOf, gearAll, equip, prestige, rollDrops };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

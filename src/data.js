@@ -155,6 +155,26 @@
     skills: { max: 100, perDay: 24, cap: 24, startPoints: 24, costPerLevel: 1, powerPerLevel: 0.02, buffPerLevel: 0.01,
       caps: { weaken: 0.9, shred: 0.6, hexVuln: 1, underVuln: 0.5, slow: 0.4, tideWeaker: 0.3, tideLonger: 0.75 } },
 
+    // Gear: six slots around each hero. Fill all six to Prestige: +1 star, the slots empty, and the next set is a
+    // rarer tier with bigger bonuses. Pieces drop from Rift Bosses only (never sold).
+    gear: {
+      maxStar: 6,
+      starBonus: 0.1, // every star above 1: all stats +10% (more than a full set adds, so Prestige is always a step up)
+      rarity: [ // index = star - 1
+        { name: 'Common', color: '#b8b8c0' }, { name: 'Uncommon', color: '#4ac23a' }, { name: 'Rare', color: '#3a8af0' },
+        { name: 'Epic', color: '#c05af0' }, { name: 'Legendary', color: '#ff9a2a' }, { name: 'Mythic', color: '#ff3a4a' },
+      ],
+      // pct: +this x star of the stat. add: flat + this x star. atk = the hero's own attack stat.
+      slots: [
+        { id: 'weapon', name: 'Weapon', icon: '⚔', side: 'left', stat: 'atk', pct: 0.04 },
+        { id: 'helm', name: 'Helm', icon: '⛑', side: 'left', stat: 'hp', pct: 0.04 },
+        { id: 'armor', name: 'Armor', icon: '🛡', side: 'left', stat: 'armor', pct: 0.05 },
+        { id: 'charm', name: 'Charm', icon: '🔮', side: 'right', stat: 'mdef', pct: 0.05 },
+        { id: 'gloves', name: 'Gloves', icon: '🧤', side: 'right', stat: 'crit', add: 1.5 },
+        { id: 'boots', name: 'Boots', icon: '🥾', side: 'right', stat: 'dodge', add: 30 },
+      ],
+      drops: { win: 3, loss: 1 }, // pieces per Rift fight; +1 per boss tier above I on a win
+    },
     levels: {
       max: 10, statPerLevel: 0.03, xpWin: 100, xpLoss: 40, // statPerLevel: every stat +3% per level
       xpToNext(level) { return 60 + 40 * level; },

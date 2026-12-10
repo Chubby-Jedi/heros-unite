@@ -43,7 +43,7 @@
 
   function heroPower(d) {
     const lv = P.heroProgress(save, d.id).level;
-    const st = E.deriveStats(d, lv, D), atk = d.dmg === 'phys' ? st.patk : st.matk;
+    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), atk = d.dmg === 'phys' ? st.patk : st.matk;
     const sk = P.TIERS.reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
@@ -126,7 +126,7 @@
     return `<span class="ab t-${tier}${small ? ' sm' : ''}" aria-hidden="true">${g || '?'}</span>`;
   }
   function abilityList(d, lv) {
-    const st = E.deriveStats(d, lv, D), K = D.skills;
+    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
     return `<div class="abl">${TIERS.map(([tier, label]) => {
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
       const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl), maxed = sl >= K.max;
@@ -140,7 +140,7 @@
     return `Skill points: <b>${save.sp}/${K.cap}</b> <i>${save.sp >= K.cap ? 'full, spend them' : `+1 in ${m >= 60 ? Math.floor(m / 60) + 'h ' : ''}${m % 60}m`}</i>`;
   }
   function statSheet(d, lv) {
-    const st = E.deriveStats(d, lv, D), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
+    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
     return `<div class="sheet"><p class="sh-h">Fights at the ${d.rows.join(' or ')} line<br>Main role: <em>${esc(d.role)}</em> · Special: <em>${esc(d.special)}</em><br>Main hero stat: <em>${MAIN[d.main]}</em> · Deals <em>${d.dmg === 'phys' ? 'physical' : 'magic'}</em> damage</p>
       <dl>${D.statList.map(([k, label]) => `<div${k === d.main ? ' class="main"' : ''}><dt>${label}:</dt><dd>${fmt(st[k])}${k === 'crit' ? '%' : ''}</dd></div>`).join('')}</dl></div>`;
   }
@@ -269,7 +269,7 @@
     if (!v.ok) { show('squad'); renderSquad(); return msg(v.errors[0]); }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), tier: sel.tier, seed });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -932,7 +932,7 @@
     running = false;
     const rep = E.analyze(B);
     const key = recKey();
-    const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time, tier: B.boss.tier }, D);
+    const res = P.applyResult(save, { heroIds: B.heroes.map(h => h.id), win: rep.win, key, time: B.time, tier: B.boss.tier, rng: Math.random }, D);
     save = res.save; P.store(store, save);
 
     $('rTitle').textContent = rep.win ? 'Victory' : 'Defeat';
@@ -956,6 +956,7 @@
 
     $('rXp').innerHTML = res.gains.map(g => `<div class="xrow"><span>${esc(nm(heroDef(g.id)))}</span>
       <span>+${g.xp} XP ${g.to > g.from ? `<span class="up">Lv ${g.from} → ${g.to}!</span>` : `<span class="meta">Lv ${g.to} · ${g.xpNow}/${g.xpNeed}</span>`}</span></div>`).join('');
+    $('rXp').innerHTML += res.drops.length ? `<h3 class="r-loot">Gear found</h3><div class="loot">${res.drops.map(it => gearIcon(it, true)).join('')}</div><p class="meta">Equip it on the hero's page (Heroes, in town).</p>` : '';
     $('rSeed').textContent = `Seed ${B.seed}. "Retry same seed" replays the same dice rolls. If anyone leveled up, their stats changed, so it won't be an exact replay.`;
     show('result');
     $('rSame').focus();
@@ -984,12 +985,34 @@
   // planned system (earned only, nothing sold) so it can be agreed before it's built.
   const HTABS = [
     ['skills', 'Skills'], ['stats', 'Stats'],
-    ['gear', 'Gear', 'Six gear slots, filled from Rift Boss drops and crafted from parts. Fill all six to <b>Promote</b>: a new rank color and a big stat jump. This is the main day-to-day way a hero gets stronger.'],
-    ['stars', 'Stars', 'Hero shards drop from bosses. Collect enough to add a star: every star raises how much the hero gains per level, so it pays off over the whole climb.'],
+    ['gear', 'Gear'],
     ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
     ['relic', 'Relic', 'Each hero’s signature item (Andy’s hammer, Mishi’s trident). Relic levels change how one ability works, not just its numbers: an extra hit, a longer stun, a bigger shield.'],
     ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
   ];
+  // ---- Gear UI ----
+  const GD = D.gear, slotDef = id => GD.slots.find(x => x.id === id);
+  const parseItem = it => { const [slot, st] = it.split('-'); return { slot, star: +st, sd: slotDef(slot), r: GD.rarity[+st - 1] }; };
+  const itemName = it => { const p = parseItem(it); return `${p.r.name} ${p.sd.name}`; };
+  function gearBonusText(d, slot, star) {
+    const sd = slotDef(slot), what = sd.stat === 'atk' ? STATNAME[d ? d.dmg : 'phys'] : (D.statList.find(x => x[0] === sd.stat) || [0, sd.stat])[1];
+    return sd.pct ? `${what} +${Math.round(sd.pct * star * 100)}%` : `${what} +${Math.round(sd.add * star * 10) / 10}${sd.stat === 'crit' ? '%' : ''}`;
+  }
+  function gearIcon(it, withName) {
+    const p = parseItem(it);
+    return `<span class="gico" style="--gc:${p.r.color}" title="${esc(itemName(it))}">${p.sd.icon}</span>${withName ? `<span class="gname" style="color:${p.r.color}">${esc(itemName(it))}</span>` : ''}`;
+  }
+  const stars = n => `<span class="stars-row" aria-label="${n} star${n === 1 ? '' : 's'}">${'★'.repeat(n)}<i>${'★'.repeat(GD.maxStar - n)}</i></span>`;
+  function gearSlots(d) {
+    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
+    const slot = sd => {
+      const it = P.itemId(sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
+      const label = `${r.name} ${sd.name}: ${gearBonusText(d, sd.id, g.star)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops from Rift Bosses.'}`;
+      return `<button class="gslot${on ? ' on' : have ? ' can' : ''}" data-slot="${sd.id}" style="--gc:${r.color}" aria-label="${esc(label)}" title="${esc(label)}">
+        <span class="gs-ic">${sd.icon}</span>${on ? '' : have ? '<b class="gs-plus">+</b>' : ''}</button>`;
+    };
+    return { left: GD.slots.filter(x => x.side === 'left').map(slot).join(''), right: GD.slots.filter(x => x.side === 'right').map(slot).join(''), g };
+  }
   let heroId = null, heroTab = 'skills';
   const heroOrder = () => D.heroes.map(h => h.id);
   function renderHeroes() {
@@ -1001,7 +1024,7 @@
       const sk = P.TIERS.map(t => P.skillLevel(save, d.id, t));
       return `<button class="hcard" data-hero="${esc(d.id)}" style="--rc:${rc.color}" aria-label="${esc(nm(d))}, ${esc(d.role)}, level ${pr.level}">
         <span class="hc-face">${S.svg(d.id, 'face', true)}<b class="hc-lv">${pr.level}</b></span>
-        <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
+        <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b>${stars(P.gearOf(save, d.id).star)}<span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
           <span class="hc-pow">⚔ ${fmt(heroPower(d))}</span>
           <span class="hc-sk">${P.TIERS.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
           <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></span>
@@ -1009,7 +1032,7 @@
     }).join('') || '<p class="hr-none">No hero by that name.</p>';
   }
   function heroSkills(d, lv) {
-    const st = E.deriveStats(d, lv, D), K = D.skills;
+    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
     return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${TIERS.map(([tier, label]) => {
       const k = d[tier], sl = P.skillLevel(save, d.id, tier), maxed = sl >= K.max, num = abilityNumber(d, tier, st, sl);
       const cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy, you fire it' : 'Every attack';
@@ -1020,19 +1043,36 @@
       </div>`;
     }).join('')}</div>`;
   }
+  function heroGearTab(d) {
+    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
+    const rows = GD.slots.map(sd => {
+      const it = P.itemId(sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
+      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(gearBonusText(d, sd.id, g.star))}</span></span>
+        <span class="grow-s">${on ? '<em class="ok">Equipped</em>' : have ? `<button class="equipb" data-slot="${sd.id}">Equip</button><small>have ${have}</small>` : '<small>Drops from Rift Bosses</small>'}</span></div>`;
+    }).join('');
+    const spares = Object.entries(save.inv || {}).filter(([, n]) => n > 0);
+    const next = g.star < GD.maxStar ? `Fill all six, then <b>Prestige</b>: ${stars(g.star + 1)} and all stats <b>+${Math.round(GD.starBonus * 100)}%</b>. The slots empty and the next set is <b style="color:${GD.rarity[g.star].color}">${GD.rarity[g.star].name}</b>, with bigger bonuses.` : 'This hero is at maximum rank.';
+    return `<h3 class="hp-h">${esc(r.name)} set ${stars(g.star)}</h3><div class="glist">${rows}</div><p class="hp-note">${next}</p>
+      <h3 class="hp-h">Bag</h3>${spares.length ? `<div class="loot">${spares.map(([it, n]) => `<span class="bagi">${gearIcon(it, true)}<b>×${n}</b></span>`).join('')}</div>` : '<p class="hp-note">Empty. Gear drops from Rift Bosses: 3 pieces a win (more on higher tiers), 1 on a loss, picked from what your fighters still need.</p>'}`;
+  }
   function heroTabHtml(d, lv) {
     if (heroTab === 'skills') return heroSkills(d, lv);
     if (heroTab === 'stats') return `<h3 class="hp-h">Stats at level ${lv}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(heroPower(d))}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>`;
+    if (heroTab === 'gear') return heroGearTab(d);
     const t = HTABS.find(x => x[0] === heroTab);
     return `<div class="hp-plan"><span class="soon">Planned</span><h3 class="hp-h">${t[1]}</h3><p>${t[2]}</p><p class="hp-note">Nothing here is for sale. Every upgrade comes from playing.</p></div>`;
   }
   function renderHero() {
     const d = heroDef(heroId); if (!d) return;
     const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
+    const gs = gearSlots(d), nFilled = GD.slots.filter(x => gs.g.slots[x.id]).length, full = nFilled === GD.slots.length;
     $('heroTabs').innerHTML = HTABS.map(([k, label, plan]) => `<button role="tab" data-htab="${k}" aria-selected="${k === heroTab}" class="${k === heroTab ? 'on' : ''}${plan ? ' plan' : ''}">${label}${plan ? '<i>soon</i>' : ''}</button>`).join('');
     $('heroTab').innerHTML = heroTabHtml(d, pr.level);
     $('heroShow').innerHTML = `<h2 class="ribbon hp-name" id="hName">${esc(nm(d))}</h2>
-      <div class="hp-stage" style="--rc:${rc.color}">${S.svg(d.id)}<span class="hp-shadow"></span></div>
+      <div class="hp-gear"><div class="gcol">${gs.left}</div>
+        <div class="hp-stage" style="--rc:${rc.color}">${S.svg(d.id)}<span class="hp-shadow"></span></div>
+        <div class="gcol">${gs.right}</div></div>
+      <div class="hp-rank">${stars(gs.g.star)}${full ? (gs.g.star < GD.maxStar ? `<button class="prestige" id="hPrestige">Prestige → ${gs.g.star + 1}★</button>` : '<span class="maxrank">Maximum rank</span>') : `<span class="gcount">Gear ${nFilled}/6 · ${esc(GD.rarity[gs.g.star - 1].name)} set</span>`}</div>
       <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
         <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button></div>
       <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in Rift fights` : 'Max level'}</small></div>
@@ -1052,8 +1092,23 @@
   $('hNext').addEventListener('click', () => stepHero(1));
   $('heroClose').addEventListener('click', () => { show('heroes'); renderHeroes(); });
   $('heroTabs').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; heroTab = b.dataset.htab; renderHero(); const n = $('heroTabs').querySelector(`[data-htab="${heroTab}"]`); if (n) n.focus(); });
+  function tryEquip(slot) {
+    const r = P.equip(save, heroId, slot, D);
+    if (r.ok) { save = r.save; P.store(store, save); toast(`Equipped ${itemName(P.itemId(slot, P.gearOf(save, heroId).star))}.`); renderHero(); return; }
+    const g = P.gearOf(save, heroId);
+    toast(r.reason === 'filled' ? `${itemName(P.itemId(slot, g.star))} is equipped.` : `No ${itemName(P.itemId(slot, g.star))} yet. It drops from Rift Bosses.`);
+  }
+  $('heroShow').addEventListener('click', e => {
+    const sl = e.target.closest('[data-slot]'); if (sl) return tryEquip(sl.dataset.slot);
+    if (e.target.closest('#hPrestige')) {
+      const r = P.prestige(save, heroId, D); if (!r.ok) return;
+      save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} is now ${r.star}★! All stats up.`);
+      const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) { st.classList.remove('glow'); void st.offsetWidth; st.classList.add('glow'); }
+    }
+  });
   $('heroShow').addEventListener('click', e => { if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); } });
   $('heroTab').addEventListener('click', e => {
+    const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot);
     const b = e.target.closest('[data-up]'); if (!b) return;
     tickSp();
     const r = P.upgradeSkill(save, b.dataset.up, b.dataset.tier, D);
