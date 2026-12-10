@@ -81,3 +81,66 @@ checks the save's sequence number, so a double click or a second tab can't pay t
 
 A paid fight is recorded as `story.pending`. If the page is closed or refreshed mid-fight, the next load
 marks it abandoned: the Energy stays spent, nothing is paid, nothing is charged twice.
+
+## Regional enemies (campaign variety add-on)
+
+Each chapter belongs to one of eight families (`waves.chapterFamily`, same as campaign-variety.json). Missions are
+built from authored role templates (`waves.templates`: several per kind) filled with the family's frontline (T),
+damage dealers (D, E), support (S) and a few base enemies. The template is picked from the mission id and leg, so a
+mission's lineup never changes between replays, Auto Finish or the panel. From chapter 13, one normal mission in three
+adds the neighbouring family's damage dealer to wave 2. Caps: one healer or shield-caster per wave; chapters 1-5 at
+most one bolt-caster per wave. Chapter 1 missions 1-5 keep the gentle opening sets. Mini-bosses and Rift Lords keep
+their names and mechanics; only their escorts change by region.
+
+### What each enemy really does (shipped)
+
+All 24 new enemies use static art (a portrait and a full-body cutout) with the existing lunge/fade motion.
+
+| Enemy | Family | Shipped behaviour (engine field) |
+|---|---|---|
+| Bramble Bulwark | Briarwild | Guard every 14s, 4s (guard) |
+| Reedneedle | Briarwild | Shoots back row; bolt on 2 back-row heroes every 10s (targets back, bolt) |
+| Spore Mender | Briarwild | Heals most hurt ally 10% every 7s (heal) |
+| Bog Mouth | Lantern Marsh | Slow heavy hits on the front row (stats) |
+| Drift Lantern | Lantern Marsh | Magic hits on the front row (stats) |
+| Mire Warden | Lantern Marsh | Guard once below half HP, 5s (guard) |
+| Kilnback | Cinderworks | Starts each wave behind a guard, 9s (guard) |
+| Rivetspark | Cinderworks | Slow hard shots at the back row (targets back) |
+| Clinker Jack | Cinderworks | Marks a back-row hero, heavy hit 2.5s later (mark) |
+| Brine Bastion | Tidebound | Guard every 16s, 5s (guard) |
+| Kelp Caller | Tidebound | Heals most hurt ally 16% every 9s (heal) |
+| Undertow Ray | Tidebound | Magic hits on the back row (targets back) |
+| Chain Kite | Highwind | Heavy bolt on one back-row hero every 10s (bolt) |
+| Cloudhorn | Highwind | Short guard every 12s, 3s (guard) |
+| Thunder Herald | Highwind | Bolts two back-row heroes every 9s (bolt) |
+| Rimeshell | Rimeglass | Guard once below half HP, 6s (guard) |
+| Driftfang | Rimeglass | Marks a back-row hero, lunges 2s later (mark) |
+| Pale Glass | Rimeglass | Always hits the lowest-HP hero (targets lowest) |
+| Bellbone | Clockcrypt | Very slow, very heavy front-row hits (stats) |
+| Wax Scribe | Clockcrypt | Shields its most hurt ally every 10s (guard, ally) |
+| Dialkeeper | Clockcrypt | Bolt on one back-row hero every 11s (bolt) |
+| Null Shell | Riftborn | Barrier every 15s, 5s (guard) |
+| Prism Leech | Riftborn | Strong magic hits on the back row (stats) |
+| Threshold Weaver | Riftborn | Bolt through three heroes every 10s (bolt) |
+
+New engine pieces, story-only: `guard` (a breakable shield on a foe; self or most hurt ally; at start, below half HP,
+or on a timer) and `targets: 'lowest'`. Marks, bolts and heals already existed. The Rift (Krylex) fight has none of
+these and plays exactly as before (252 seeded fights, same result hash).
+
+**Not shipped** (proposed in campaign-variety.json, no engine support yet, never shown as tooltips): protecting the
+ally behind (Bramble Bulwark, Brine Bastion), slows on heroes (Drift Lantern, Undertow Ray, Dialkeeper), interruptible
+channels (Kelp Caller), magic-defence debuffs (Prism Leech), row-wide debuffs (Threshold Weaver), shielding right
+before a big hit (Cloudhorn: shipped as a timed guard instead).
+
+## Mission loot
+
+`campaign.lootOf(mid)` returns one frozen table per mission: a star (from the chapter band: 1-4 Common, 5-8 Uncommon,
+9-12 Rare, 13-16 Epic, 17-19 Legendary, 20 Mythic) and three distinct slots weighted 50/30/20, rotating by chapter,
+mission and leg (`loot` in data.js; `loot.overrides` replaces a mission's table). The existing counts decide how many
+pieces a win gives (whole pieces plus a chance of one more; a first clear adds its own count once). Each piece is one
+weighted pick from the table. The panel, played wins and every Auto Finish run use the same table. Items are the
+existing `<slot>-<star>` ids; the expedition (chapters 1-10) and riftforged (11-20) pictures are only how they look
+in the panel. Rift drops still use progression.rollDrops.
+
+Because the star follows the chapter, a hero who prestiges to a higher gear tier has to farm the chapters of that band
+for their next set (Auto Finish on a 3-star mission makes this quick). Every slot of every star drops somewhere.

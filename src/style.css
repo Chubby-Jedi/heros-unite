@@ -753,3 +753,19 @@ body.dlg-open{overflow:hidden}
 .md-sweep .st-confirm{border-color:#3fc7b5;background:#10302e}
 .md-btns{display:flex;gap:8px;width:100%}
 @media(max-width:700px){.md-veil{display:block}.md-box{width:100%;border-left:0;padding:10px 12px 28px}.md-box h3{font-size:24px}.md-foes{grid-template-columns:repeat(3,minmax(0,1fr))}.md-foe img{width:60px;height:60px}}
+
+/* ---- Campaign variety: guards on foes, ability lines, loot tiles ---- */
+.unit.foe.guarded .body{filter:drop-shadow(0 0 10px #6be0cc) drop-shadow(0 0 3px #bff6ee)}
+.unit.foe.guarded .idle::before{content:"";position:absolute;inset:8% 4% 0;border-radius:45%;border:3px solid #6be0ccbb;box-shadow:inset 0 0 18px #6be0cc66;pointer-events:none}
+.md-ab{display:block;font:600 11px/1.25 Nunito,sans-serif;color:#b9c8d2;margin-top:3px}
+.md-first{border-color:#b8893a;background:linear-gradient(#3a2e16cc,#1a232ecc)}
+.md-loots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0}
+.md-loot{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:44px;padding:8px 4px;border-radius:10px;cursor:pointer;
+  background:#121a22;border:2px solid var(--gc);box-shadow:inset 0 0 14px color-mix(in srgb,var(--gc) 35%,transparent);color:#f5f3ea;text-align:center}
+.md-loot img{width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 0 6px var(--gc))}
+.md-loot b{font:800 13px/1.15 Nunito,sans-serif}
+.md-loot .md-rar{font:800 11px/1.1 Nunito,sans-serif;color:var(--gc)}
+.md-loot i{font-style:normal;font:800 13px/1 Nunito,sans-serif;color:#9fe6da}
+.md-loot[aria-pressed="true"],.md-loot:focus-visible{outline:3px solid #ffe9a8;outline-offset:2px}
+.md-lootinfo{margin:4px 0 0;min-height:2.6em;font-size:14px;color:#d7e3ea}
+@media(max-width:700px){.md-loot img{width:44px;height:44px}.md-ab{font-size:10px}}

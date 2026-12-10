@@ -165,12 +165,13 @@
       shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: cfg.bolt ? cfg.bolt.first : Infinity, markDelayed: false,
       underT: 0, underVuln: 0, underDown: 0, slowT: 0, slow: 0, tideT: 0, tideLonger: 0, tideWeaker: 0,
       nextWard: 0, nextMark: 0, healT: cfg.heal ? cfg.heal.every : Infinity,
+      guard: null, guardT: cfg.guard ? (cfg.guard.when === 'every' ? cfg.guard.first : 0) : Infinity, guardHalf: false,
     };
     return f;
   }
-  // Heroes all hit one foe: whoever has a Rift Ward up (break it or it explodes), else a healing add (so a Lantern Imp
-  // can't keep the others topped up forever), else the first add standing, else the named boss.
-  function focus(s) { const al = s.enemies.filter(e => e.alive); return al.find(e => e.ward) || al.find(e => !e.isBoss && e.cfg.heal) || al.find(e => !e.isBoss) || al[0] || null; }
+  // Heroes all hit one foe: whoever has a Rift Ward up (break it or it explodes), else a support add (a healer or a
+  // shield-caster, so it can't keep the others topped up forever), else the first add standing, else the named boss.
+  function focus(s) { const al = s.enemies.filter(e => e.alive); return al.find(e => e.ward) || al.find(e => !e.isBoss && (e.cfg.heal || (e.cfg.guard && e.cfg.guard.ally))) || al.find(e => !e.isBoss) || al[0] || null; }
   const refocus = s => { s.boss = focus(s) || s.boss; return s.boss; };
   const livingFoes = s => s.enemies.filter(e => e.alive);
   // The foe whose mechanics the smart Auto and the HUD should read: the named boss if one is standing.
@@ -246,6 +247,13 @@
       s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
       emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'ward', dtype: type });
       if (b.ward.hp <= 0) breakWard(s, b);
+    }
+    if (toBoss > 0 && b.guard) { // Guard (story foes only): a plain shield that soaks hits until broken or it fades
+      const absorbed = Math.min(b.guard.hp, toBoss);
+      b.guard.hp -= absorbed; toBoss -= absorbed;
+      s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
+      emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'guard', dtype: type });
+      if (b.guard.hp <= 0) { b.guard = null; emit(s, { type: 'fx', fx: 'guard-break', source: b.eid }); }
     }
     if (toBoss > 0) {
       const lost = Math.min(b.hp, toBoss);
@@ -557,6 +565,7 @@
     const alive = living(s);
     const t = alive.find(h => h.tauntT > 0);
     if (t) return t;
+    if (e.targets === 'lowest') return alive.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0] || null;
     const rows = e.targets === 'back' ? s.data.rules.rows.slice().reverse() : s.data.rules.rows;
     for (const r of rows) {
       const inRow = alive.filter(h => h.row === r);
@@ -565,6 +574,23 @@
     return null;
   }
 
+  // Guard: cfg.guard = { when: 'start' | 'half' | 'every', first, every, pct, secs, ally }. Raises a shield worth pct of
+  // the holder's max HP for secs. ally: true puts it on the most hurt living foe (itself included) instead.
+  function guardStep(s, b, dt) {
+    const G = b.cfg.guard;
+    if (b.guard) { b.guard.left -= dt; if (b.guard.left <= 0) b.guard = null; }
+    let go = false;
+    if (G.when === 'start') { if (b.guardT !== Infinity) { b.guardT = Infinity; go = true; } }
+    else if (G.when === 'half') { if (!b.guardHalf && b.hp <= b.maxHp / 2) { b.guardHalf = true; go = true; } }
+    else { b.guardT -= dt; if (b.guardT <= 0) { b.guardT += G.every; go = true; } }
+    if (!go) return;
+    const t = G.ally ? livingFoes(s).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0] : b;
+    if (!t) return;
+    const hp = round(t.maxHp * G.pct);
+    t.guard = { hp, max: hp, left: G.secs };
+    emit(s, { type: 'fx', fx: 'guard-up', source: b.eid, target: t.eid });
+    note(s, 'guard', `${b.name} raised a guard${t !== b ? ` on ${t.name}` : ''} (${fmt(hp)}).`);
+  }
   function foeStep(s, b, dt) {
     const C = b.cfg, T = s.waveT;
     if (b.hexT > 0) b.hexT -= dt;
@@ -586,6 +612,7 @@
       emit(s, { type: 'fx', fx: 'enrage', source: b.eid });
       note(s, 'enrage', `${s.multi ? b.name : 'Boss'} enraged with ${round(100 * b.hp / b.maxHp)}% HP left.`, { bad: true });
     }
+    if (C.guard) guardStep(s, b, dt);
     if (b.staggerT > 0 || b.stunT > 0) return;
     const mult = b.enraged ? 1 + C.enrage.atkPerSec * (T - C.enrage.at) : 1;
     // Lantern-style healers mend the most hurt foe (including themselves)

@@ -45,12 +45,12 @@ test('named bosses only in wave 3 of missions 15 / 30 / 45; regular missions hav
 });
 
 test('the final-wave preview is exactly the wave the engine fights', () => {
-  for (const mid of ['ch01-m01', 'ch01-m15', 'ch01-m30', 'ch01-m45', 'ch12-m07']) {
+  for (const mid of ['ch01-m01', 'ch01-m15', 'ch01-m30', 'ch01-m45', 'ch05-m22', 'ch12-m07', 'ch17-m30', 'ch20-m44']) {
     const prev = C.finalWave(mid, D);
     const b = battle(mid, strong());
     clearWave(b); clearWave(b);
     assert.equal(b.wave, 3, mid);
-    assert.deepEqual(b.enemies.map(e => ({ eid: e.eid, art: e.art, name: e.name, level: e.level, boss: e.isBoss })), prev, mid);
+    assert.deepEqual(b.enemies.map(e => ({ eid: e.eid, art: e.art, name: e.name, level: e.level, boss: e.isBoss, ability: e.cfg.ability || null })), prev, mid);
     const cfg = C.encounter(mid, D).waves[2].enemies;
     assert.deepEqual(b.enemies.map(e => e.maxHp), cfg.map(f => f.hp), mid + ' stats too');
   }
@@ -216,10 +216,11 @@ test('Phase 2 art is wired by id: every arena, enemy and icon resolves to a file
   for (const [id, e] of Object.entries(A.enemies)) { assert.ok(exists(e.sprite), id + ' sprite'); assert.ok(exists(e.portrait), id + ' portrait'); }
   for (const k of ['star-earned', 'star-empty', 'gold', 'energy', 'wave', 'rift-boss']) assert.ok(A.ui[k] && exists(A.ui[k]), 'ui ' + k);
   const W = D.campaign.waves;
-  for (const id of Object.keys(W.roster)) assert.ok(A.enemies[id], 'roster enemy without art: ' + id);
+  const VA = require('../assets/story/variety/campaign-variety.json'), artOf = id => A.enemies[id] || VA.enemies[id];
+  for (const id of Object.keys(W.roster)) assert.ok(artOf(id), 'roster enemy without art: ' + id);
   for (const b of [W.bosses.mini1, W.bosses.mini2]) { assert.ok(A.enemies[b.id], 'boss without art: ' + b.id); assert.equal(A.enemies[b.id].name, b.name); }
   assert.equal(W.lords.length, 20); for (const l of W.lords) assert.ok(A.enemies[l.art], 'lord without art: ' + l.id);
-  for (const mid of ['ch01-m01', 'ch01-m15', 'ch07-m30', 'ch20-m45']) for (const f of C.finalWave(mid, D)) assert.ok(A.enemies[f.art], mid + ' ' + f.art);
+  for (let ch = 1; ch <= 20; ch++) for (let m = 1; m <= 45; m++) for (const w of C.encounter(C.id(ch, m), D).waves) for (const f of w.enemies) assert.ok(artOf(f.art), C.id(ch, m) + ' ' + f.art);
 });
 
 test('every chapter has its own Rift Lord in wave 3 of mission 45', () => {

@@ -190,6 +190,18 @@
       starsByDeaths: [3, 2, 1], // index = distinct heroes who fell in a won run (last entry covers more); a loss is 0
       // Gold per win (also per Auto Finish run): base + perChapter*(chapter-1) + perStep*floor((mission-1)/everyMissions),
       // x bossMult on missions 15/30/45. A first clear pays firstClearMult x that again, once. Losses pay no gold.
+      // Mission loot: which existing items ('<slot>-<star>') a Story win can drop. Each gear piece the win rolls (the
+      // existing whole + fractional counts in rewards) is one pick from three weighted slots; the star comes from the
+      // chapter band. One resolver (campaign.lootOf) feeds the panel, played wins and Auto Finish. Tunable.
+      loot: {
+        bands: [{ lastChapter: 4, star: 1 }, { lastChapter: 8, star: 2 }, { lastChapter: 12, star: 3 },
+          { lastChapter: 16, star: 4 }, { lastChapter: 19, star: 5 }, { lastChapter: 20, star: 6 }],
+        slots: ['weapon', 'helm', 'armor', 'charm', 'gloves', 'boots'],
+        // s = (chapter - 1 + floor((mission - 1) / 3) + floor((mission - 1) / 15)) % 6; candidates slots[s], [s+2], [s+4]
+        weights: [50, 30, 20],
+        overrides: {}, // 'chNN-mNN': { star, picks: [[slot, weight], ...] } for missions that need a hand-set table
+        art: { themeFrom: { 1: 'expedition', 11: 'riftforged' } }, // gear look by chapter (campaign-variety.json loot)
+      },
       sweepMax: 50, // Auto Finish: most runs one batch (Max) settles at once
       gold: { base: 25, perChapter: 20, perStep: 2, everyMissions: 5, bossMult: 2, firstClearMult: 1 },
       // Rewards reuse hero XP and the gear drop rules. 'repeat' is paid on every win (and per sweep run);
@@ -220,7 +232,82 @@
           shardbow: { name: 'Shardbow', hp: 0.7, atk: 0.9, aspd: 1.4, dmg: 'phys', targets: 'back', def: 0.7 },
           'chain-wisp': { name: 'Chain Wisp', hp: 0.75, atk: 0.6, aspd: 1.6, dmg: 'magic', targets: 'back', def: 0.9, bolt: { first: 5, every: 9, mult: 0.7, targets: 2 } },
           'lantern-imp': { name: 'Lantern Imp', hp: 0.7, atk: 0.4, aspd: 1.8, dmg: 'magic', targets: 'back', def: 0.8, heal: { every: 7, pct: 0.12 } },
+          // Regional enemies (assets/story/variety). `ability` is the shipped behaviour in plain words, built only from
+          // fields the engine runs: targets (front / back / lowest), bolt, heal, guard (a breakable shield), mark (a
+          // telegraphed heavy hit, hit = x its attack). Proposed behaviours the engine can't do yet are listed in
+          // docs/story-waves.md as not shipped, never shown as tooltips.
+          'bramble-bulwark': { name: 'Bramble Bulwark', hp: 1.8, atk: 0.55, aspd: 1.8, dmg: 'phys', targets: 'front', def: 1.6,
+            guard: { when: 'every', first: 6, every: 14, pct: 0.14, secs: 4 }, ability: 'Bark Brace: every 14s raises a guard that soaks hits for 4s.' },
+          reedneedle: { name: 'Reedneedle', hp: 0.7, atk: 0.8, aspd: 1.5, dmg: 'phys', targets: 'back', def: 0.7,
+            bolt: { first: 7, every: 10, mult: 0.35, targets: 2 }, ability: 'Volley: shoots the back row; every 10s darts two back-row heroes.' },
+          'spore-mender': { name: 'Spore Mender', hp: 0.75, atk: 0.4, aspd: 1.8, dmg: 'magic', targets: 'back', def: 0.8,
+            heal: { every: 7, pct: 0.1 }, ability: 'Mend: every 7s heals its most hurt ally for 10%.' },
+          'bog-mouth': { name: 'Bog Mouth', hp: 1.2, atk: 1.15, aspd: 2.5, dmg: 'phys', targets: 'front', def: 1.0, ability: 'Snap: slow, heavy bites on the front row.' },
+          'drift-lantern': { name: 'Drift Lantern', hp: 0.75, atk: 0.8, aspd: 1.6, dmg: 'magic', targets: 'front', def: 0.9, ability: 'Douse: magic bursts on the front row.' },
+          'mire-warden': { name: 'Mire Warden', hp: 1.8, atk: 0.6, aspd: 1.7, dmg: 'phys', targets: 'front', def: 1.5,
+            guard: { when: 'half', pct: 0.2, secs: 5 }, ability: 'Stand Fast: below half HP, raises a guard for 5s.' },
+          kilnback: { name: 'Kilnback', hp: 1.7, atk: 0.6, aspd: 1.7, dmg: 'phys', targets: 'front', def: 1.7,
+            guard: { when: 'start', pct: 0.35, secs: 9 }, ability: 'Banked Heat: starts the wave behind a guard that fades after 9s.' },
+          rivetspark: { name: 'Rivetspark', hp: 0.7, atk: 1.25, aspd: 2.2, dmg: 'phys', targets: 'back', def: 0.7, ability: 'Hot Rivet: slow, hard shots at the back row.' },
+          'clinker-jack': { name: 'Clinker Jack', hp: 1.1, atk: 0.9, aspd: 1.5, dmg: 'phys', targets: 'front', def: 1.0,
+            mark: { times: [9, 26], windup: 2.5, hit: 2.6 }, ability: 'Flare Leap: marks a back-row hero, then leaps on them 2.5s later. Taunt or shield it.' },
+          'brine-bastion': { name: 'Brine Bastion', hp: 1.8, atk: 0.55, aspd: 1.8, dmg: 'phys', targets: 'front', def: 1.6,
+            guard: { when: 'every', first: 8, every: 16, pct: 0.2, secs: 5 }, ability: 'Breakwater: every 16s raises a guard that soaks hits for 5s.' },
+          'kelp-caller': { name: 'Kelp Caller', hp: 0.75, atk: 0.4, aspd: 1.9, dmg: 'magic', targets: 'back', def: 0.8,
+            heal: { every: 9, pct: 0.16 }, ability: 'Pearl Chant: every 9s heals its most hurt ally for 16%.' },
+          'undertow-ray': { name: 'Undertow Ray', hp: 0.8, atk: 0.85, aspd: 1.6, dmg: 'magic', targets: 'back', def: 0.8, ability: 'Undertow: magic strikes on the back row.' },
+          'chain-kite': { name: 'Chain Kite', hp: 0.7, atk: 0.7, aspd: 1.5, dmg: 'phys', targets: 'back', def: 0.7,
+            bolt: { first: 7, every: 10, mult: 1.1, targets: 1 }, ability: 'Downburst: every 10s a heavy strike on one back-row hero.' },
+          cloudhorn: { name: 'Cloudhorn', hp: 1.7, atk: 0.6, aspd: 1.7, dmg: 'phys', targets: 'front', def: 1.5,
+            guard: { when: 'every', first: 5, every: 12, pct: 0.18, secs: 3 }, ability: 'Gust Guard: every 12s a short guard (3s). Hold burst until it drops.' },
+          'thunder-herald': { name: 'Thunder Herald', hp: 0.75, atk: 0.6, aspd: 1.7, dmg: 'magic', targets: 'back', def: 0.9,
+            bolt: { first: 5, every: 9, mult: 0.7, targets: 2 }, ability: 'Static Mark: every 9s bolts two back-row heroes.' },
+          rimeshell: { name: 'Rimeshell', hp: 1.8, atk: 0.6, aspd: 1.7, dmg: 'phys', targets: 'front', def: 1.6,
+            guard: { when: 'half', pct: 0.3, secs: 6 }, ability: 'Ice Plating: below half HP, raises a guard for 6s.' },
+          driftfang: { name: 'Driftfang', hp: 0.9, atk: 0.8, aspd: 1.1, dmg: 'phys', targets: 'front', def: 0.8,
+            mark: { times: [7, 22], windup: 2, hit: 2.2 }, ability: 'Pounce: marks a back-row hero and lunges 2s later. Taunt or shield it.' },
+          'pale-glass': { name: 'Pale Glass', hp: 0.7, atk: 0.95, aspd: 1.8, dmg: 'magic', targets: 'lowest', def: 0.8, ability: 'Cold Refraction: always hits the hero with the lowest HP.' },
+          bellbone: { name: 'Bellbone', hp: 1.3, atk: 1.5, aspd: 2.7, dmg: 'phys', targets: 'front', def: 1.1, ability: 'Clapper: very slow, very heavy hits on the front row.' },
+          'wax-scribe': { name: 'Wax Scribe', hp: 0.75, atk: 0.4, aspd: 1.9, dmg: 'magic', targets: 'back', def: 0.8,
+            guard: { when: 'every', first: 6, every: 10, pct: 0.15, secs: 5, ally: true }, ability: 'Wax Seal: every 10s shields its most hurt ally for 5s.' },
+          dialkeeper: { name: 'Dialkeeper', hp: 0.8, atk: 0.6, aspd: 1.7, dmg: 'magic', targets: 'back', def: 0.9,
+            bolt: { first: 8, every: 11, mult: 0.8, targets: 1 }, ability: 'Missed Beat: every 11s a timed bolt at one back-row hero.' },
+          'null-shell': { name: 'Null Shell', hp: 1.7, atk: 0.6, aspd: 1.7, dmg: 'phys', targets: 'front', def: 1.6,
+            guard: { when: 'every', first: 4, every: 15, pct: 0.25, secs: 5 }, ability: 'Null Shield: every 15s a breakable barrier for 5s.' },
+          'prism-leech': { name: 'Prism Leech', hp: 0.7, atk: 1.05, aspd: 1.8, dmg: 'magic', targets: 'back', def: 0.8, ability: 'Prism Pulse: strong magic hits on the back row.' },
+          'threshold-weaver': { name: 'Threshold Weaver', hp: 0.8, atk: 0.5, aspd: 1.8, dmg: 'magic', targets: 'back', def: 0.9,
+            bolt: { first: 7, every: 10, mult: 0.45, targets: 3 }, ability: 'Fracture Line: every 10s a bolt through three heroes from the back.' },
         },
+        // Regional families. Each chapter uses one (story art: campaign-variety.json chapterFamily). Templates below use
+        // role tokens: T = the family's frontline, D / E = its two damage dealers (the same one if it has only one),
+        // S = its support, b1 b2 b3 = base enemies (mossguard, thorn-hound, shardbow). An escort family lends its D to a
+        // late-chapter wave now and then. support counts toward the one-healer-per-wave rule when it heals or shields.
+        families: {
+          bloom: { name: 'Briarwild', T: 'bramble-bulwark', D: 'reedneedle', E: 'thorn-hound', S: 'spore-mender', escort: 'storm' },
+          mire: { name: 'Lantern Marsh', T: 'mire-warden', D: 'bog-mouth', E: 'shardbow', S: 'drift-lantern', escort: 'tide' },
+          forge: { name: 'Cinderworks', T: 'kilnback', D: 'rivetspark', E: 'clinker-jack', S: 'lantern-imp', escort: 'crypt' },
+          tide: { name: 'Tidebound', T: 'brine-bastion', D: 'undertow-ray', E: 'thorn-hound', S: 'kelp-caller', escort: 'mire' },
+          storm: { name: 'Highwind', T: 'cloudhorn', D: 'chain-kite', E: 'thunder-herald', S: 'lantern-imp', escort: 'forge' },
+          frost: { name: 'Rimeglass', T: 'rimeshell', D: 'driftfang', E: 'pale-glass', S: 'chain-wisp', escort: 'rift' },
+          crypt: { name: 'Clockcrypt', T: 'bellbone', D: 'dialkeeper', E: 'rift-scribe', S: 'wax-scribe', escort: 'frost' },
+          rift: { name: 'Riftborn', T: 'null-shell', D: 'prism-leech', E: 'threshold-weaver', S: 'lantern-imp', escort: 'bloom' },
+        },
+        chapterFamily: ['bloom', 'bloom', 'forge', 'tide', 'mire', 'storm', 'storm', 'crypt', 'forge', 'frost',
+          'tide', 'bloom', 'tide', 'storm', 'forge', 'frost', 'crypt', 'rift', 'rift', 'rift'],
+        templates: { // per kind: several authored wave sets; a mission picks one by its id (and leg), so it never changes
+          normal: [
+            [['T'], ['T', 'D'], ['T', 'E', 'S']],
+            [['D', 'b2'], ['T', 'S', 'E'], ['T', 'D', 'E']],
+            [['T', 'b1'], ['D', 'E', 'S'], ['T', 'T', 'D']],
+            [['b2', 'E'], ['T', 'D', 'b3'], ['T', 'D', 'S']],
+            [['E', 'b1'], ['T', 'E', 'b3'], ['b1', 'D', 'S']],
+          ],
+          mini1: [[['T', 'D'], ['T', 'S', 'E'], ['T', 'BOSS', 'D']], [['b2', 'E'], ['T', 'D', 'S'], ['T', 'BOSS', 'E']]],
+          mini2: [[['T', 'E'], ['D', 'E', 'b2'], ['T', 'BOSS', 'D']], [['D', 'b1'], ['T', 'E', 'S'], ['b1', 'BOSS', 'E']]],
+          lord: [[['T', 'D'], ['T', 'E', 'S'], ['T', 'BOSS', 'S']], [['T', 'E'], ['D', 'E', 'S'], ['T', 'BOSS', 'D']]],
+        },
+        escort: { fromChapter: 13, every: 3 }, // late chapters: 1 normal mission in 3 adds the escort family's D to wave 2
+        earlyCalm: 5, // chapters 1-5: at most one bolt-caster (crowd pressure) per wave
         // The named boss in wave 3 of missions 15 / 30 / 45: the Krylex-scale stat block from `templates` below,
         // with hp x bossHp (the adds and two earlier waves take the rest of the fight).
         bosses: { mini1: { id: 'briar-gatekeeper', name: 'Briar Gatekeeper', bossHp: 0.7 },
