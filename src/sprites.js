@@ -246,6 +246,9 @@
   const RIG = {};
   for (const k in ART) if (typeof ART[k] === 'object') RIG[k] = ART[k].rig;
   RIG.mage = { kind: 'cast', pivot: [60, 60] }; // painted-only hero: whole-body cast pose
+  // Roster expansion: painted-only, eight-pose packs from the start (no SVG fallback drawing)
+  RIG.wickett = { kind: 'cast', pivot: [60, 60] }; RIG.alice = { kind: 'cast', pivot: [60, 60] }; RIG.dockjaw = { kind: 'bash', pivot: [60, 60] };
+  RIG.jakob = { kind: 'bash', pivot: [60, 60] }; RIG.sizzle = { kind: 'cast', pivot: [60, 60] };
 
   // Head-and-shoulders crops for portrait cards (x y w h in viewBox units)
   const FACE = { taunt: '28 0 62 62', warden: '28 6 62 62', anvil: '22 34 76 76', duelist: '28 4 64 64', archer: '30 6 60 60',
@@ -272,11 +275,13 @@
   //   Goober -> goblin-drummer, Mishi -> mishi, Rift Lord (boss) -> rift-lord. Pals have no pack.
   const PACK = { taunt: 'stonekin-tank', warden: 'alien-tank', anvil: 'bruiser', duelist: 'riftkin-mage',
     archer: 'wild-elf-sharpshooter', hexer: 'undead-disruptor', healer: 'plantfolk-healer', drummer: 'goblin-drummer',
-    mage: 'mishi', rift: 'rift-lord' };
+    mage: 'mishi', rift: 'rift-lord',
+    // Roster expansion (Heros-Unite-Roster-Expansion/frames.json): bound by id, each pack named after its character
+    wickett: 'wickett', dockjaw: 'dockjaw', alice: 'alice', jakob: 'jakob', sizzle: 'sizzle' };
   // each pack's action pose, as frames.json names it (actionPose)
   const PACK_ACTION = { 'stonekin-tank': 'strike', 'alien-tank': 'strike', bruiser: 'strike', 'riftkin-mage': 'cast',
     'wild-elf-sharpshooter': 'shot', 'undead-disruptor': 'cast', 'plantfolk-healer': 'cast', 'goblin-drummer': 'strike',
-    mishi: 'cast', 'rift-lord': 'cast' };
+    mishi: 'cast', 'rift-lord': 'cast', wickett: 'cast', dockjaw: 'guard', alice: 'cast', jakob: 'pounce', sizzle: 'ward' };
   // pic: the sprite file prefix in assets/art (the portrait <pic>-face.webp comes from the same picture).
   // poses: the pack's frames are cut and in use. Heroes without poses yet still swing their cut-out weapon layer
   // (parts) until their pack's PNGs arrive.
@@ -292,10 +297,16 @@
     drummer: { pic: 'goblin', pack: PACK.drummer, poses: packed('drummer', ['anticipation>windup', 'windup>release', 'strike>followthrough', 'followthrough>settle']) },
     mage: { pic: 'mishi', pack: PACK.mage, poses: packed('mage', ['windup>release', 'cast>followthrough']) },
     guard: { pic: 'bear' }, spark: { pic: 'bunny' },
+    // portrait: <pic>-portrait.webp, the painted portrait used in detail panels. pal: true plays only when its bond fires.
+    wickett: { pic: 'wickett', pack: PACK.wickett, poses: packed('wickett'), portrait: true },
+    dockjaw: { pic: 'dockjaw', pack: PACK.dockjaw, poses: packed('dockjaw'), portrait: true },
+    alice: { pic: 'alice', pack: PACK.alice, poses: packed('alice'), portrait: true },
+    jakob: { pic: 'jakob', pack: PACK.jakob, poses: packed('jakob'), portrait: true, pal: true },
+    sizzle: { pic: 'sizzle', pack: PACK.sizzle, poses: packed('sizzle'), portrait: true, pal: true },
     rift: { pic: 'keys', flip: true, pack: PACK.rift, parts: arm([320, 240], 'keys') },
   };
   const picSrc = (id, face) => {
-    const k = (PIC[id] ? PIC[id].pic : id) + (face ? '-face' : '');
+    const k = (PIC[id] ? PIC[id].pic : id) + (face === 'portrait' ? '-portrait' : face ? '-face' : '');
     return (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
   };
 

@@ -6,20 +6,20 @@ const D = require('../src/data.js');
 const SLOTS = D.gear.slots.map(s => s.id);
 const seq = vals => { let i = 0; return () => vals[i++ % vals.length]; };
 
-test('equip needs the piece for the hero\'s current star, and uses it up', () => {
+test('equip needs the class piece for the hero\'s current tier, and uses it up', () => {
   let s = P.newSave();
   assert.equal(P.equip(s, 'anvil', 'helm').reason, 'missing');
-  s.inv = { 'helm-2': 1 };
-  assert.equal(P.equip(s, 'anvil', 'helm').reason, 'missing', 'a star-2 helm does not fit a star-1 hero');
-  s.inv = { 'helm-1': 1 };
+  s.inv = { 'bruiser:helm:2': 1 };
+  assert.equal(P.equip(s, 'anvil', 'helm').reason, 'missing', 'a tier-2 helm does not fit a 1-star hero');
+  s.inv = { 'bruiser:helm:1': 1 };
   const r = P.equip(s, 'anvil', 'helm');
-  assert.ok(r.ok); assert.equal(r.save.inv['helm-1'], undefined); assert.equal(P.gearOf(r.save, 'anvil').slots.helm, true);
+  assert.ok(r.ok); assert.equal(r.save.inv['bruiser:helm:1'], undefined); assert.equal(P.gearOf(r.save, 'anvil').slots.helm, 'bruiser:helm:1');
   assert.equal(P.equip(r.save, 'anvil', 'helm').reason, 'filled');
 });
 
 test('prestige only with all six filled: +1 star, slots empty', () => {
   let s = P.newSave(); s.inv = {};
-  for (const sl of SLOTS) s.inv[sl + '-1'] = 1;
+  for (const sl of SLOTS) s.inv['mage:' + sl + ':1'] = 1;
   for (const sl of SLOTS.slice(0, 5)) s = P.equip(s, 'mage', sl).save;
   assert.equal(P.prestige(s, 'mage').reason, 'not-full');
   s = P.equip(s, 'mage', SLOTS[5]).save;
@@ -44,14 +44,13 @@ test('a battle uses the gear it is given', () => {
   assert.ok(b.heroes.find(h => h.id === 'taunt').maxHp > a.heroes.find(h => h.id === 'taunt').maxHp);
 });
 
-test('Rift results drop pieces the fighters still need, more on wins', () => {
-  const s = P.newSave();
-  const opts = { heroIds: ['anvil', 'mage'], key: 'k', time: 30, tier: 0 };
-  const win = P.applyResult(s, Object.assign({ win: true, rng: seq([0.1, 0.5, 0.9]) }, opts));
-  const loss = P.applyResult(s, Object.assign({ win: false, rng: seq([0.3]) }, opts));
-  assert.equal(win.drops.length, D.gear.drops.win); assert.equal(loss.drops.length, D.gear.drops.loss);
-  for (const it of win.drops) assert.match(it, /^(weapon|helm|armor|charm|gloves|boots)-1$/);
-  assert.equal(Object.values(win.save.inv).reduce((a, b) => a + b, 0), D.gear.drops.win);
-  assert.equal(new Set(win.drops).size, win.drops.length, 'no duplicate spares while someone still needs something');
-  assert.equal(P.applyResult(s, Object.assign({ win: true }, opts)).drops.length, 0, 'no rng, no drops');
+test('standalone Rift results pay XP and records, never gear, on a win or a loss', () => {
+  const s = P.newSave(); s.inv = { 'tank:helm:1': 1 };
+  const opts = { heroIds: ['anvil', 'mage'], key: 'k', time: 30, tier: 2, rng: seq([0.1, 0.5, 0.9]) };
+  for (const win of [true, false]) {
+    const r = P.applyResult(s, Object.assign({ win }, opts));
+    assert.deepEqual(r.save.inv, s.inv); assert.equal(r.drops, undefined);
+    assert.ok(r.gains.every(g => g.xp > 0)); assert.equal(r.save.records.k[win ? 'w' : 'l'], 1);
+  }
+  assert.equal(P.rollDrops, undefined, 'the old generic drop helper is gone');
 });

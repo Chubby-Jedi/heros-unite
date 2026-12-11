@@ -1,7 +1,7 @@
 // Heros Unite interface: squad select, battle board, result screen. All rules live in engine.js.
 {
   const D = window.HU_DATA, E = window.HU_ENGINE, P = window.HU_PROGRESS, S = window.HU_SPRITES;
-  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART, P2 = window.HU_STORY_P2 || null, Q = window.HU_QUESTS, QCFG = window.HU_QUEST_TRACKS;
+  const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART, P2 = window.HU_STORY_P2 || null, VAR = window.HU_STORY_VAR || null, Q = window.HU_QUESTS, QCFG = window.HU_QUEST_TRACKS;
   const STEP = 0.05;
   const $ = id => document.getElementById(id);
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,7 +25,7 @@
   let spNextIn = 0;
   function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
   tickSp();
-  const sel = { lineup: [], palId: D.pals[0].id, tier: 0 };
+  const sel = { lineup: [], palId: D.pals[0].id, tier: 0, bond: save.lastBond || null };
   if (save.lastLineup && E.validateLineup(save.lastLineup, save.lastPal, D).ok) {
     sel.lineup = save.lastLineup.map(p => ({ id: p.id, row: p.row }));
     sel.palId = save.lastPal;
@@ -70,12 +70,15 @@
   const roleOf = r => D.roles.find(x => x.id === r) || { icon: '?', color: '#888' };
   const roleBadge = r => `<span class="rb" style="--rc:${roleOf(r).color}" title="${esc(r)}">${roleOf(r).icon}</span>`;
 
-  function heroPower(d) {
-    const lv = P.heroProgress(save, d.id).level;
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), atk = d.dmg === 'phys' ? st.patk : st.matk;
-    const sk = P.TIERS.reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
+  // Every screen and every fight reads a hero's stats through this one call: level, gear and saved glyph ranks.
+  const glyphsOf = id => P.glyphRanks(save, id, D);
+  const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id));
+  function powerOf(d, st) {
+    const atk = d.dmg === 'phys' ? st.patk : st.matk;
+    const sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
+  function heroPower(d) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level)); }
 
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
@@ -125,17 +128,29 @@
 
   // ---- Abilities: gray / green / blue / purple (ult) ----
   const TIERS = [['gray', 'Basic'], ['green', 'Uncommon'], ['blue', 'Rare'], ['ult', 'Ultimate']];
+  const tiersFor = d => TIERS.filter(([t]) => d[t]); // some kits have no green/blue skill
+  // A kit's passive (no level, no cooldown): one row under the abilities
+  const passiveRow = (d, cls) => d.passive ? `<div class="${cls} t-passive" tabindex="0"><span class="ab t-passive" aria-hidden="true">${PASSGLYPH[d.passive.key] || '◇'}</span>
+    <span class="abn"><b>${esc(d.passive.name)}</b><i>Passive · always on, no level</i></span><span class="tip"><b>${esc(d.passive.name)}</b> ${esc(d.passive.text)}</span></div>` : '';
+  const PASSGLYPH = { sparewick: '🕯', hardshell: '🐚', loosethread: '🧶' };
   const GLYPH = { taunt: '⚔', warden: '⬡', anvil: '⚒', duelist: '➶', archer: '➹', hexer: '◉', healer: '❦', drummer: '♫',
     ironhide: '⛨', skullbash: '☠', hexward: '⬢', sanctuary: '✧', ringing: '✹', temper: '♨', feint: '↯', lunge: '➤',
     split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬',
-    mage: '♆', riptide: '🌀', coral: '🐚' };
-  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯', tide: '🌊' };
+    mage: '♆', riptide: '🌀', coral: '🐚', wickett: '🏮', dockjaw: '🦀', alice: '✂' };
+  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯', tide: '🌊', light: '🕯', hatch: '⛨', strings: '🧵' };
   const STATNAME = { phys: 'Physical attack', magic: 'Magic attack' };
   function abilityNumber(d, tier, st, sl) {
     const K = D.skills, pw = 1 + K.powerPerLevel * (sl - 1), bf = 1 + K.buffPerLevel * (sl - 1);
     const k = d[tier], atk = (d.dmg === 'phys' ? st.patk : st.matk) * pw;
     const extra = sl > 1 ? `<br>Skill level ${sl}: damage, healing and shields <b>+${Math.round(100 * (pw - 1))}%</b>, buffs and energy <b>+${Math.round(100 * (bf - 1))}%</b>` : '';
-    return abilityNumber0(d, tier, st, k, atk, pw) + extra;
+    return abilityNumber0(d, tier, st, k, atk, pw) + extra + sigLine(d, tier, st);
+  }
+  // A bought signature glyph, shown on the one ability it changes, with the number the battle uses
+  function sigLine(d, tier, st) {
+    const p = E.glyphProfile(d), sg = p && p.sig; if (!sg || !sg.available || sg.tier !== tier) return '';
+    const r = glyphsOf(d.id)[sg.id] || 0; if (!r) return '';
+    const sl = { ult: P.skillLevel(save, d.id, 'ult'), blue: P.skillLevel(save, d.id, 'blue') }, v = E.sigPreview(d, st, sl, r);
+    return `<br>Glyph ${esc(sg.name)} rank ${r}: ${esc(v.label)} <b>${sigFmt(v)}</b> (was ${sigFmt(E.sigPreview(d, st, sl, 0))})`;
   }
   function abilityNumber0(d, tier, st, k, atk, pw) {
     if (tier === 'gray') return `Damage: <b>${fmt(atk * (k.mult || 1))}</b> (depends on ${STATNAME[d.dmg]})`;
@@ -148,6 +163,9 @@
       if (U) return `Damage: <b>${fmt(atk * U)}</b>${k.key === 'flurry' ? ' x3' : k.key === 'volley' ? ' x5' : ''} (depends on ${STATNAME[d.dmg]})`;
       if (k.key === 'barrier') return `Shield: <b>${fmt(st.hp * 0.3 * pw)}</b> each (depends on Health)`;
       if (k.key === 'mend') return `Heal: <b>${Math.round(100 * k.pct * pw)}%</b> of each ally's max HP`;
+      if (k.key === 'light') return `Triggered heal: <b>${Math.round(1000 * k.pct * pw) / 10}%</b> of the target's max HP · mark lasts ${k.secs}s`;
+      if (k.key === 'hatch') return `Dockjaw takes <b>${Math.round(100 * k.taken)}%</b> of the moved hit, through his own defenses · ${k.secs}s · covers the ${k.rows.join(' and ')} row`;
+      if (k.key === 'strings') return `Redirected hit: <b>${Math.round(100 * k.mult)}%</b> of the marked enemy's attack · mark lasts ${k.secs}s`;
       return '';
     }
     if (k.mult) return `Damage: <b>${fmt(atk * k.mult)}</b>${k.count ? ` x${k.count}` : ''} (depends on ${STATNAME[d.dmg]})`;
@@ -158,20 +176,20 @@
     return `<span class="ab t-${tier}${small ? ' sm' : ''}" aria-hidden="true">${g || '?'}</span>`;
   }
   function abilityList(d, lv) {
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
-    return `<div class="abl">${TIERS.map(([tier, label]) => {
+    const st = statsOf(d, lv), K = D.skills;
+    return `<div class="abl">${tiersFor(d).map(([tier, label]) => {
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
       const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl);
       return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>Level ${sl}/${K.max} · ${label} · ${cd}</i></span>
         <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${num ? `<br>${num}` : ''}</span></div>`;
-    }).join('')}</div>`;
+    }).join('')}${passiveRow(d, 'abr')}</div>`;
   }
   function spLine() {
     const K = D.skills, m = Math.ceil(spNextIn / 60000);
     return `Skill points: <b>${save.sp}/${K.cap}</b> <i>${save.sp >= K.cap ? 'full, spend them' : `+1 in ${m >= 60 ? Math.floor(m / 60) + 'h ' : ''}${m % 60}m`}</i>`;
   }
   function statSheet(d, lv) {
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
+    const st = statsOf(d, lv), MAIN = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
     return `<div class="sheet"><p class="sh-h">Fights at the ${d.rows.join(' or ')} line<br>Main role: <em>${esc(d.role)}</em> · Special: <em>${esc(d.special)}</em><br>Main hero stat: <em>${MAIN[d.main]}</em> · Deals <em>${d.dmg === 'phys' ? 'physical' : 'magic'}</em> damage</p>
       <dl>${D.statList.map(([k, label]) => `<div${k === d.main ? ' class="main"' : ''}><dt>${label}:</dt><dd>${fmt(st[k])}${k === 'crit' ? '%' : ''}</dd></div>`).join('')}</dl></div>`;
   }
@@ -180,18 +198,53 @@
     const d = heroDef(id);
     if (!d) {
       const p = D.pals.find(x => x.id === id);
-      return `<div class="info-art">${S.svg(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span></h3>
-        <p>${esc(p.passive)} ${esc(p.trigger)}</p></div>`;
+      return `<div class="info-art">${infoArt(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span>${p.bond ? '' : ` <span class="lv">Lv ${P.palLevel(save, p.id, D)}</span>`}</h3>
+        <p>${esc(p.passive)} ${esc(p.trigger)}</p>${p.bond ? palBondUI(p) : palTrain(p)}</div>`;
     }
     const pr = P.heroProgress(save, d.id);
     const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
-    return `<div class="info-art">${S.svg(d.id)}</div><div>
+    return `<div class="info-art">${infoArt(d.id)}</div><div>
       <h3>${esc(nm(d))} <span class="role" style="--rc:${roleOf(d.role).color}">${roleOf(d.role).icon} ${esc(d.role)}</span> <span class="lv">Lv ${pr.level}</span></h3>
       <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>
       <p class="spl">Skills and gear are upgraded on the hero's page (Heroes, in town).</p>
       <div class="info-cols">${abilityList(d, pr.level)}${statSheet(d, pr.level)}</div></div>`;
   }
 
+  // Detail art: the painted portrait where the character has one (roster expansion), else the battle picture
+  const infoArt = id => S.PIC[id] && S.PIC[id].portrait ? `<img class="portrait" src="${esc(S.picSrc(id, 'portrait'))}" alt="" draggable="false" decoding="async">` : S.svg(id);
+  // Bonded Pals: pick which squad hero they bond with. Default is the front-most hero (the engine's default too).
+  const bondOf = () => { const p = D.pals.find(x => x.id === sel.palId); if (!p || !p.bond || !sel.lineup.length) return null;
+    const f = E.formationOrder(sel.lineup, D); return f.some(x => x.id === sel.bond) ? sel.bond : f[0].id; };
+  function palBondUI(p) {
+    const picked = sel.palId === p.id, f = sel.lineup.length ? E.formationOrder(sel.lineup, D) : [], b = picked ? bondOf() : null;
+    const btns = f.map(x => `<button class="bondb" data-bond="${esc(x.id)}" aria-pressed="${b === x.id}">${esc(nm(heroDef(x.id)))}</button>`).join('');
+    return `<div class="pal-bond"><p><b>Bond:</b> ${picked ? (f.length ? `bonded to <b>${esc(nm(heroDef(b)))}</b>. Pick who ${esc(nm(p))} follows:` : 'add heroes to the team, then pick one.') : `pick ${esc(nm(p))} as your Pal, then choose a hero.`}</p>
+      ${picked && f.length ? `<p class="bond-row">${btns}</p>` : ''}
+      <p class="hp-note">${esc(nm(p))} has no team passive, so there is nothing to train with ${esc(markName('pal'))}. The bond fires once per battle (all waves of a Story mission count as one battle) and stops if that hero falls.</p>
+      <p><button class="trainb" data-palpreview="${esc(p.id)}">▶ Preview ${esc(nm(p))}'s reaction</button></p></div>`;
+  }
+  // Pal Training Marks: each Pal level grows the team passive by pal.growth (engine palAt); triggers stay the same
+  const pctTxt = x => `${Math.round(x * 1000) / 10}%`;
+  const palEffect = q => [q.hpBonus ? `+${pctTxt(q.hpBonus)} max HP` : '', q.energyBonus ? `+${pctTxt(q.energyBonus)} energy gain` : ''].filter(Boolean).join(', ');
+  // Pal reaction preview (squad Pal tab): the trigger animation, then the optional hurt frame, on a little stage.
+  // Cosmetic only; it never touches a battle.
+  function previewPal(id) {
+    const def = S.PIC[id], box = $('info').querySelector('.info-art'); if (!def || !box) return;
+    box.innerHTML = `<div class="palstage">${S.svg(id, 'art palart')}</div>`;
+    const pic = box.querySelector('.pic'); pic.querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
+    const p = D.pals.find(x => x.id === id);
+    const ms = palPlay(pic, def, p && p.bond && p.bond.kind === 'bubble');
+    setTimeout(() => { if (!pic.isConnected || !def.poses.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
+      if (el) { track(el, [[0, 1], [h[1] * 2 - 0.3, 1], [h[1] * 2, 0]], h[1] * 2); track(pic.querySelector('.still'), [[0, 0], [h[1] * 2 - 0.3, 0], [h[1] * 2, 1]], h[1] * 2); } }, ms + 250);
+  }
+  function palTrain(p) {
+    const lv = P.palLevel(save, p.id, D), max = D.training.pal.max, cost = P.palTrainCost(lv, D), have = P.marksOf(save).pal;
+    const nowE = palEffect(E.palAt(p, lv, D)), nextE = cost == null ? '' : palEffect(E.palAt(p, lv + 1, D));
+    return `<div class="pal-train"><p><b>Pal level ${lv}/${max}</b>: team passive ${esc(nowE)}${nextE ? `, ${esc(nextE)} at level ${lv + 1}` : ' (max)'}. Levels grow the passive only; the trigger stays the same.</p>
+      <p class="mk-row">${markIcon('pal')}<span>${esc(markName('pal'))}: <b>${have}</b></span>${cost == null ? '<em>Max level</em>'
+        : `<button class="trainb" data-trainpal="${esc(p.id)}" ${have < cost ? 'aria-disabled="true"' : ''} aria-label="Train ${esc(nm(p))} to level ${lv + 1} for ${cost} ${esc(markName('pal'))}. You have ${have}.">Train → Lv ${lv + 1} · ${cost}${markIcon('pal')}</button>`}</p>
+      <p class="hp-note">Earn ${esc(markName('pal'))} from the Pal quests on the Quest board.</p></div>`;
+  }
   function renderSquad(note) {
     msg('');
     $('tabHeroes').classList.toggle('on', tab === 'heroes'); $('tabHeroes').setAttribute('aria-selected', tab === 'heroes');
@@ -225,8 +278,9 @@
     while (slots.length < D.rules.squadSize) slots.push('<div class="slot"><span class="pc empty"></span><span class="rowtag ghost">Empty</span></div>');
     $('slots').innerHTML = slots.join('');
     const pal = D.pals.find(p => p.id === sel.palId);
-    $('palSlot').innerHTML = card(pal.id, {}) + `<span class="rowtag pal">Pal</span>`;
-    $('palSlot').setAttribute('aria-label', `Pal: ${nm(pal)}. Change pal`);
+    const bd = pal.bond && bondOf();
+    $('palSlot').innerHTML = card(pal.id, {}) + `<span class="rowtag pal">${bd ? '→ ' + esc(nm(heroDef(bd))) : 'Pal'}</span>`;
+    $('palSlot').setAttribute('aria-label', `Pal: ${nm(pal)}${bd ? `, bonded to ${nm(heroDef(bd))}` : ''}. Change pal`);
     $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
 
     const v = E.validateLineup(sel.lineup, sel.palId, D);
@@ -249,13 +303,25 @@
   const peek = e => { const b = e.target.closest('[data-id],[data-pal]'); if (b) { const id = b.dataset.id || b.dataset.pal; if (id !== focusId) { focusId = id; $('info').innerHTML = infoFor(id); } } };
   $('roster').addEventListener('mouseover', peek); $('roster').addEventListener('focusin', peek);
   $('roleBar').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (b && !b.disabled) { roleFilter = b.dataset.role; renderSquad(); } });
-  document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; focusId = null; renderSquad(); } });
+  $('tabPal').closest('.tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; focusId = null; renderSquad(); } });
   $('slots').addEventListener('click', e => {
     const c = e.target.closest('[data-cycle]'); if (c) return cycleRow(c.dataset.cycle);
     const r = e.target.closest('[data-remove]'); if (r) toggleHero(r.dataset.remove);
   });
   setInterval(() => { const before = save.sp; tickSp(); const hs = $('hpSp'); if (hs) hs.innerHTML = spLine(); if (save.sp !== before && !$('hero').hidden) renderHero(); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
+  $('info').addEventListener('click', e => {
+    const bb = e.target.closest('[data-bond]');
+    if (bb) { sel.bond = bb.dataset.bond; save.lastBond = sel.bond; P.store(store, save); focusId = sel.palId; renderSquad(); const f = $('info').querySelector(`[data-bond="${sel.bond}"]`); if (f) f.focus(); return; }
+    const pv = e.target.closest('[data-palpreview]');
+    if (pv) { previewPal(pv.dataset.palpreview); return; }
+    const b = e.target.closest('[data-trainpal]'); if (!b) return;
+    const id = b.dataset.trainpal, r = P.trainPal(save, id, D), pal = D.pals.find(x => x.id === id);
+    if (!r.ok) return toast(r.reason === 'no-marks' ? `Training costs ${P.palTrainCost(P.palLevel(save, id, D), D)} ${markName('pal')}; you have ${P.marksOf(save).pal}. Pal quests pay them.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train right now.');
+    save = r.save; P.store(store, save); focusId = id; $('info').innerHTML = infoFor(id);
+    toast(`${nm(pal)} trained to level ${r.level} (−${r.cost} ${markName('pal')}).`);
+    const again = $('info').querySelector('[data-trainpal]'); if (again) again.focus();
+  });
   $('startBtn').addEventListener('click', () => startBattle());
   $('tiers').addEventListener('click', e => { const b = e.target.closest('[data-tier]'); if (b && !b.disabled) { sel.tier = +b.dataset.tier; renderSquad(); } });
   $('resetBtn').addEventListener('click', () => {
@@ -294,8 +360,9 @@
       save = r.save; storyCtx.token = r.token; encounter = SC.encounter(storyCtx.mid, D);
     }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
+    const palBond = bondOf(); if (palBond) save.lastBond = palBond;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter, palBond });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -340,7 +407,7 @@
         <div class="mark">${RETICLE}<span class="mt"></span></div>
         <div class="uhp"><i class="f"></i><i class="sh"></i></div><div class="uen"><i></i></div>
         <div class="body"><div class="idle" style="animation-delay:-${(h.slot * 0.47).toFixed(2)}s">
-          <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span><span class="aura coral"></span>
+          <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span><span class="aura coral"></span><span class="aura light"></span><span class="aura hatch"></span>
         </div></div></div>`;
     }).join('');
     $('units').innerHTML = lanes + heroes + '<div id="foes"></div>';
@@ -357,11 +424,12 @@
       <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="${esc(h.name)}: fire ${esc(h.ult.name)} (key ${h.slot + 1})" title="${esc(h.ult.name)}: ${esc(h.ult.text)}">
         <span class="key">${h.slot + 1}</span>${card(h.id, { lv: P.heroProgress(save, h.id).level, label: h.name, role: heroDef(h.id).role })}
         <span class="rdy"></span><span class="chips"></span>
-        <span class="cds"><span class="cdp g"><i></i></span><span class="cdp b"><i></i></span></span>
+        <span class="cds"><span class="cdp g${h.green ? '' : ' none'}"><i></i></span><span class="cdp b${h.blue ? '' : ' none'}"><i></i></span></span>
         <span class="bars"><span class="bar hp"><i class="f"></i><i class="sh"></i><span class="t"></span></span><span class="bar en"><i class="f"></i></span></span>
       </button>`).join('');
     $('palBadge').innerHTML = card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
-    $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}`;
+    $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}${B.bondId ? ` Bonded to ${heroDef(B.bondId) ? nm(heroDef(B.bondId)) : B.bondId}.` : ''}`;
+    if (B.bondId) $('palBadge').querySelector('.pbn').textContent = `${nm(B.pal)} → ${nm(heroDef(B.bondId))}`;
     refs = {
       arena: $('arena'), foes: {}, foesWave: 0,
       heroes: B.heroes.map(h => {
@@ -383,7 +451,7 @@
     $('foes').innerHTML = B.enemies.map((e, i) => {
       if (!B.multi) return `<div class="unit boss foe" id="uF-${e.eid}" style="left:80%;bottom:3%">
         <div class="body"><div class="idle">${S.svg('rift')}<div class="ward">${WARD_CRACKS}</div><div class="stars">✦ ✧ ✦</div></div></div></div>`;
-      const [x, y] = pos[i] || [80, 3], rig = e.art === 'krylex', P = P2 && P2.enemies[e.art];
+      const [x, y] = pos[i] || [80, 3], rig = e.art === 'krylex', P = foeArt(e.art);
       const art = rig ? S.svg('rift') : P ? `<img class="foe-art" src="${esc(storyPic(P.sprite))}" alt="" draggable="false">` : '';
       return `<div class="unit foe m${e.isBoss ? ' named' : ''}${rig ? ' rig' : ''}" id="uF-${e.eid}" style="left:${x}%;bottom:${y}%;z-index:${y > 10 ? 4 : 6}" title="${esc(e.name)} · Lv ${e.level}">
         <div class="fname">${e.isBoss ? '<b>BOSS</b> ' : ''}${esc(e.name)} <i>Lv ${e.level}</i></div>
@@ -407,6 +475,7 @@
       if (r.reason === 'not-enough-energy') toast(`${h.name} isn't ready: ${Math.floor(h.energy)}/100 energy.`);
       else if (r.reason === 'hero-down') toast(`${h.name} is down and can't act.`);
       else if (r.reason === 'between-waves') toast('Between waves: ults fire again when the next wave arrives.');
+      else if (r.reason === 'no-target') toast(`${h.ult.name} needs an enemy it can mark (no bosses). Energy kept.`);
       return;
     }
     drain(); render();
@@ -609,8 +678,9 @@
       const w = blend ? BLEND_MS : 0.3;
       return t === 0 ? [0, w] : [t - w, t];
     };
-    const e = 0.3;
+    const e = 0.3, gaps = []; // frames whose picture is missing or broken: the idle picture shows for that span
     segs.forEach((sg, k) => {
+      if (!poseEl(pic, sg.n)) { gaps.push(sg); return; }
       const [i0, i1] = win(k), [o0, o1] = win(k + 1), last = k === segs.length - 1;
       // in: fade up over the window (incoming frames are stacked above the outgoing ones)
       const pts = [[0, 0], [i0, 0], [i1, 1]];
@@ -619,7 +689,7 @@
       track(pic.querySelector('.pz-' + sg.n), pts, total);
     });
     const [f0, f1] = win(0), [l0, l1] = win(segs.length);
-    track(pic.querySelector('.still'), [[0, 1], [f1, 1], [f1 + e, 0], [l0 - e, 0], [l0, 1], [total, 1]], total);
+    track(pic.querySelector('.still'), [[0, 1], [f1, 1], [f1 + e, 0]].concat(...gaps.map(g => [[g.a, 0], [g.a + e, 1], [g.b, 1], [g.b + e, 0]]), [[l0 - e, 0], [l0, 1], [total, 1]]), total);
     if (M) playMotion(pic, M, { wind: segs[1] ? (segs[1].a + segs[1].b) / 2 : hitMs * 0.4, rel: segs[ai - 1] ? segs[ai - 1].a : hitMs * 0.8, hit: hitMs, stop: hitMs + stop,
       follow: segs[ai + 1] ? (segs[ai + 1].a + segs[ai + 1].b) / 2 : hitMs + stop + 60, settle: segs[ai + 2] ? segs[ai + 2].a : endMs - 60, end: endMs }, total, stop > 0);
     return dur(hitMs);
@@ -634,6 +704,41 @@
     track(pic.querySelector('.pz-' + def.poses.hurt[0]), [[0, 1], [ms - 0.3, 1], [ms, 0]], ms);
     track(st, [[0, 0], [ms - 0.3, 0], [ms, 1]], ms);
   }
+  // A straight line from a to b that fades (Alice's red threads, Hatch Guard's intercept)
+  function thread(a, b, color, ms) {
+    if (REDUCE) return;
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), el = spawn('', 'thread', a.x, a.y);
+    el.style.width = len + 'px'; el.style.background = color; el.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    const an = anim(el, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], ms);
+    an ? an.onfinish = () => el.remove() : el.remove();
+  }
+  // Bonded Pal reaction: the Pal appears beside its hero only when the bond fires. Pounce hits as the hero's hit
+  // lands (the action frame sits where the hero's does); Bubble pops at once (the action frame first).
+  function palReact(ev) {
+    const host = ev.bond === 'pounce' ? ev.source : ev.target, c = centerOf(host, 0.75);
+    floater(host, `${nm(B.pal)}: ${ev.bond === 'pounce' ? 'Ember Pounce' : 'Bubble Guard'}${ev.amount ? (ev.bond === 'pounce' ? ' +' : ' −') + fmt(ev.amount) : ''}`, 'skn');
+    if (!c || !refs) return;
+    const el = spawn(S.svg(B.pal.id, 'art palart'), 'palfx', c.x + c.w * (ev.bond === 'pounce' ? 0.35 : -0.15), c.y);
+    el.style.width = c.w * 0.9 + 'px'; el.style.height = c.w * 0.9 * 760 / 560 + 'px';
+    const pic = el.querySelector('.pic'), def = S.PIC[B.pal.id];
+    const ms = palPlay(pic, def, ev.bond === 'bubble');
+    if (ev.bond === 'bubble') ring(c.x, c.y - c.w * 0.3, '#8ff0ff', c.w * 1.2, 520);
+    setTimeout(() => el.remove(), ms + dur(120));
+  }
+  // Plays a Pal's frames on the render clock and returns the ms until it's done. fromAction starts on the action pose.
+  // A frame whose image is missing or broken shows the idle picture instead.
+  function palPlay(pic, def, fromAction) {
+    if (!pic || !def || !def.poses || REDUCE) return dur(600);
+    if (!fromAction) { posePlay(pic, def, false, null); return dur(POSE_MS); }
+    const F = def.poses.attack, ai = F.findIndex(f => f[0] === def.poses.action), list = F.slice(ai), tot = list.reduce((t, f) => t + f[1], 0), ms = POSE_MS * (1 - POSE_HIT);
+    let t = 0; const gaps = [];
+    list.forEach(([n, h]) => { const a = t; t += ms * 0.86 * h / tot; const el = poseEl(pic, n);
+      if (el) track(el, [[0, 0], [a, 0], [a + 0.3, 1], [t, 1], [t + 0.3, 0]], ms); else gaps.push([a, t]); });
+    track(pic.querySelector('.still'), [[0, 0]].concat(...gaps.map(([a, b]) => [[a, 0], [a + 0.3, 1], [b, 1], [b + 0.3, 0]]), [[t, 0], [t + 0.3, 1], [ms, 1]]), ms);
+    return dur(ms);
+  }
+  // A pose layer, or null when the picture is missing or failed to load (the caller falls back to idle)
+  const poseEl = (pic, n) => { const el = pic.querySelector('.pz-' + n); return el && !(el.complete && !el.naturalWidth) ? el : null; };
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
     const el = bodyOf(id); if (!el) return;
@@ -822,7 +927,9 @@
         case 'dodge': { floater(ev.target, 'Dodge!', 'abs'); const el = bodyOf(ev.target); anim(el, [{ transform: 'translateX(0)' }, { transform: 'translateX(-14%) translateY(-4%)' }, { transform: 'translateX(0)' }], 300); break; }
         case 'ult': { const h = B.heroes.find(x => x.id === ev.source); floater(h.id, h.ult.name, 'ultn'); ultFx(h); break; }
         case 'death': { const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#ffffff', c.w, 500); break; }
-        case 'pal': { const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
+        case 'pal': {
+          if (ev.bond) { palReact(ev); break; }
+          const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
         case 'wave': buildFoes(true); break;
         case 'foe-down': {
           const r = refs.foes[ev.target]; if (!r) break;
@@ -863,7 +970,22 @@
               move(ev.target, [{ transform: 'none' }, { transform: 'translate(-18%,4%) scale(1.06,.9)', offset: 0.3 }, { transform: 'none' }], 500);
               burst(t.x, t.y + t.w * 0.2, '#ff4f9a', t.w * 1.8, 560); ring(t.x, t.y + t.w * 0.3, '#ff4f9a', t.w * 2, 600); shake(16);
             }, dur(430));
+          } else if (ev.fx === 'guard-up') { const t = centerOf(ev.target || fs); if (t) ring(t.x, t.y, '#6be0cc', t.w * 1.2, 650); }
+          else if (ev.fx === 'guard-break' && bc) { burst(bc.x, bc.y, '#bff6ee', bc.w, 450);
           } else if (ev.fx === 'enrage' && bc) { ring(bc.x, bc.y, '#ff2d55', bc.w * 1.4, 900); shake(6); }
+          // roster expansion
+          else if (ev.fx === 'light-mark') { const t = centerOf(ev.target); if (t) { ring(t.x, t.y, '#ffd36b', t.w * 1.6, 700); burst(t.x, t.y - t.w * 0.2, '#fff1b8', t.w * 0.9, 520); } floater(ev.target, 'Keep the Light', 'skn'); }
+          else if (ev.fx === 'light-heal') { const t = centerOf(ev.target); if (t) { burst(t.x, t.y, '#ffe08a', t.w * 0.7, 380); ring(t.x, t.y, '#ffd36b', t.w * 0.8, 380); } }
+          else if (ev.fx === 'light-out') floater(ev.target, 'Light lost', 'abs');
+          else if (ev.fx === 'spare-wick') { const t = centerOf(ev.target); if (t) ring(t.x, t.y, '#ffe9b0', t.w * 0.7, 420); floater(ev.target, 'Spare Wick', 'skn'); }
+          else if (ev.fx === 'hatch-ready') { const t = centerOf(ev.source); if (t) { ring(t.x, t.y, '#3fc6b8', t.w * 1.5, 650); ring(t.x, t.y, '#bff6ee', t.w * 1.0, 500); } }
+          else if (ev.fx === 'hatch') {
+            const a = centerOf(ev.target), d = centerOf(ev.source);
+            if (a && d) { ring(a.x, a.y, '#3fc6b8', a.w * 0.9, 380); thread(a, d, '#3fc6b8', 360); burst(d.x, d.y, '#bff6ee', d.w * 0.9, 420); }
+            floater(ev.source, 'Hatch Guard!', 'skn'); swingArm(ev.source, false);
+          } else if (ev.fx === 'strings') { const a = centerOf(ev.source), t = centerOf(ev.target); if (a && t) thread(a, t, '#e0233d', 650); if (t) ring(t.x, t.y, '#e0233d', t.w * 1.1, 650); }
+          else if (ev.fx === 'strings-pull') { const a = centerOf(ev.source), t = centerOf(ev.target); if (a && t) { thread(a, t, '#e0233d', 520); burst(t.x, t.y, '#ff6b7f', t.w * 0.8, 420); } floater(ev.source, 'Pulled!', 'skn'); }
+          break;
           break;
         }
       }
@@ -891,7 +1013,8 @@
       const r = refs.foes[e.eid]; if (!r) continue;
       const bu = r.u.classList;
       bu.toggle('under', e.underT > 0); bu.toggle('warded', !!e.ward); bu.toggle('staggered', e.staggerT > 0); bu.toggle('hexed', e.hexT > 0);
-      bu.toggle('enraged', e.enraged); bu.toggle('focus', B.multi && e === b && e.alive); bu.toggle('dead', !e.alive);
+      bu.toggle('strung', e.strT > 0);
+      bu.toggle('enraged', e.enraged); bu.toggle('focus', B.multi && e === b && e.alive); bu.toggle('dead', !e.alive); bu.toggle('guarded', !!e.guard);
       if (e.ward && r.cracks) r.cracks.style.opacity = (1 - e.ward.hp / e.ward.max).toFixed(2);
       if (r.hp) bar(r.hp, e.hp / e.maxHp);
     }
@@ -901,6 +1024,7 @@
     if (b.underT > 0) chips.push(`<span class="st good">Undertow ${b.underT.toFixed(1)}s</span>`);
     if (b.slowT > 0) chips.push(`<span class="st good">Slowed</span>`);
     if (b.tideT > 0) chips.push(`<span class="st good">Abyssal Tide ${b.tideT.toFixed(1)}s</span>`);
+    if (b.guard) chips.push(`<span class="st bad">Guard ${fmt(b.guard.hp)} · ${Math.max(0, b.guard.left).toFixed(1)}s</span>`);
     if (b.enraged) chips.push('<span class="st bad">Enraged</span>');
     $('bChips').innerHTML = chips.join('');
     const nextWard = C.ward && C.ward.times ? C.ward.times[M.nextWard] : null, nextMark = C.mark && C.mark.times ? C.mark.times[M.nextMark] : null;
@@ -920,6 +1044,7 @@
     if (B.transition > 0) co.className = 'callout';
     else if (wd) { co.className = 'callout warn'; co.textContent = `Rift Ward: break ${fmt(wd.hp)} in ${Math.max(0, wd.left).toFixed(1)}s or it explodes. Burst now!`; }
     else if (marked) { co.className = 'callout warn'; co.textContent = `${marked.name} is MARKED: Crushing Slam in ${Math.max(0, mk.left).toFixed(1)}s. Taunt, shield or heal!`; }
+    else if (b.guard && b.guard.hp > b.maxHp * 0.1) { co.className = 'callout warn'; co.textContent = `${b.name} is guarded: ${fmt(b.guard.hp)} to break, fades in ${Math.max(0, b.guard.left).toFixed(1)}s.`; }
     else if (b.staggerT > 0) { co.className = 'callout good'; co.textContent = `Ward broken! +${Math.round(100 * vuln)}% damage for ${b.staggerT.toFixed(1)}s.`; }
     else if (b.enraged) { co.className = 'callout warn'; co.textContent = 'Enraged: it hits harder every second. Finish it!'; }
     else if (paused) { co.className = 'callout plain'; co.textContent = 'Paused. You can still fire ults.'; }
@@ -946,8 +1071,8 @@
       bar(r.sh, shF); bar(r.ush, shF);
       r.hpT.textContent = h.alive ? `${fmt(h.hp)} / ${fmt(h.maxHp)}` : 'Down';
       bar(r.en, h.energy / 100); bar(r.uen, h.energy / 100);
-      r.cdg.style.height = (h.alive ? 100 * (1 - Math.max(0, h.cd.green) / h.green.cd) : 0) + '%';
-      r.cdb.style.height = (h.alive ? 100 * (1 - Math.max(0, h.cd.blue) / h.blue.cd) : 0) + '%';
+      r.cdg.style.height = (h.alive && h.green ? 100 * (1 - Math.max(0, h.cd.green) / h.green.cd) : 0) + '%';
+      r.cdb.style.height = (h.alive && h.blue ? 100 * (1 - Math.max(0, h.cd.blue) / h.blue.cd) : 0) + '%';
       const ready = h.alive && h.energy >= 100, isMarked = !!(marked && marked === h);
       c.classList.toggle('ready', ready); u.classList.toggle('ready', ready);
       c.classList.toggle('down', !h.alive); u.classList.toggle('dead', !h.alive);
@@ -955,6 +1080,7 @@
       if (isMarked) r.mt.textContent = `MARKED ${Math.max(0, mk.left).toFixed(1)}s`;
       u.classList.toggle('show-bubble', h.shield > 0); u.classList.toggle('show-taunt', h.tauntT > 0);
       u.classList.toggle('show-burn', h.burnT > 0); u.classList.toggle('show-buff', h.buffT > 0); u.classList.toggle('show-coral', h.coral > 0);
+      u.classList.toggle('show-light', h.lightT > 0); u.classList.toggle('show-hatch', h.hatchT > 0);
       r.rdy.textContent = !h.alive ? 'Down' : ready ? 'READY' : `${Math.floor(h.energy)}/100`;
       const st = [];
       if (isMarked) st.push(`<span class="st bad">◎ Marked</span>`);
@@ -1072,7 +1198,7 @@
 
     $('rXp').innerHTML = res.gains.map(g => `<div class="xrow"><span>${esc(nm(heroDef(g.id)))}</span>
       <span>+${g.xp} XP ${g.to > g.from ? `<span class="up">Lv ${g.from} → ${g.to}!</span>` : `<span class="meta">Lv ${g.to} · ${g.xpNow}/${g.xpNeed}</span>`}</span></div>`).join('');
-    $('rXp').innerHTML += res.drops.length ? `<h3 class="r-loot">Gear found</h3><div class="loot">${res.drops.map(it => gearIcon(it, true)).join('')}</div><p class="meta">Equip it on the hero's page (Heroes, in town).</p>` : '';
+    // standalone Rift fights pay XP only: gear comes from Story missions
   }
 
   $('rSame').addEventListener('click', () => startBattle(B.seed));
@@ -1102,30 +1228,46 @@
   const HTABS = [
     ['skills', 'Skills'], ['stats', 'Stats'],
     ['gear', 'Gear'],
+    ['glyphs', 'Glyphs'],
     ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
     ['relic', 'Relic', 'Each hero’s signature item (Andy’s hammer, Mishi’s trident). Relic levels change how one ability works, not just its numbers: an extra hit, a longer stun, a bigger shield.'],
     ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
   ];
   // ---- Gear UI ----
-  const GD = D.gear, slotDef = id => GD.slots.find(x => x.id === id);
-  const parseItem = it => { const [slot, st] = it.split('-'); return { slot, star: +st, sd: slotDef(slot), r: GD.rarity[+st - 1] }; };
-  const itemName = it => { const p = parseItem(it); return `${p.r.name} ${p.sd.name}`; };
+  // Items are class gear '<class>:<slot>:<tier>' (P.parseItem). Art: one base icon per class/slot from
+  // class-gear-art.json; rarity is shown by the border colour and label, never baked into the picture.
+  const GD = D.gear, slotDef = id => GD.slots.find(x => x.id === id), CGA = window.HU_CLASS_GEAR;
+  const gearPic = src => (src && window.HU_GEAR_PICS && HU_GEAR_PICS[src]) || src;
+  const classDef = c => CGA.classes[c], className = c => classDef(c).role;
+  function parseItem(it) {
+    const q = P.parseItem(it, D); if (!q) return null;
+    const cd = classDef(q.cls), pc = cd.pieces[q.slot];
+    return { cls: q.cls, slot: q.slot, star: q.tier, sd: slotDef(q.slot), r: GD.rarity[q.tier - 1], cd, piece: pc, icon: gearPic(pc.icon) };
+  }
+  const itemName = it => { const q = parseItem(it); return q ? `${q.r.name} ${q.piece.name}` : String(it); };
+  const itemKind = it => { const q = parseItem(it); return q ? `${className(q.cls)} ${q.sd.name}` : ''; }; // e.g. "Bruiser Weapon"
+  const gearImg = q => `<img src="${esc(q.icon)}" alt="" draggable="false">`;
   function gearBonusText(d, slot, star) {
     const sd = slotDef(slot), what = sd.stat === 'atk' ? STATNAME[d ? d.dmg : 'phys'] : (D.statList.find(x => x[0] === sd.stat) || [0, sd.stat])[1];
     return sd.pct ? `${what} +${Math.round(sd.pct * star * 100)}%` : `${what} +${Math.round(sd.add * star * 10) / 10}${sd.stat === 'crit' ? '%' : ''}`;
   }
   function gearIcon(it, withName) {
-    const p = parseItem(it);
-    return `<span class="gico" style="--gc:${p.r.color}" title="${esc(itemName(it))}">${p.sd.icon}</span>${withName ? `<span class="gname" style="color:${p.r.color}">${esc(itemName(it))}</span>` : ''}`;
+    const q = parseItem(it); if (!q) return '';
+    return `<span class="gico gimg" style="--gc:${q.r.color}" title="${esc(itemName(it))} (${esc(itemKind(it))})">${gearImg(q)}</span>${withName ? `<span class="gname" style="color:${q.r.color}">${esc(itemName(it))}</span>` : ''}`;
   }
+  // Training Marks (Quest currency): names and icons from class-gear-art.json, balances from the save
+  const MK = { hero: 'heroTrainingMarks', pal: 'palTrainingMarks' };
+  const markName = k => CGA.currencies[MK[k]].name;
+  const markIcon = k => `<img class="mk-ico" src="${esc(gearPic(CGA.currencies[MK[k]].icon))}" alt="" draggable="false">`;
   const stars = n => `<span class="stars-row" aria-label="${n} star${n === 1 ? '' : 's'}">${'★'.repeat(n)}<i>${'★'.repeat(GD.maxStar - n)}</i></span>`;
   function gearSlots(d) {
     const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
     const slot = sd => {
-      const it = P.itemId(sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
-      const label = `${r.name} ${sd.name}: ${gearBonusText(d, sd.id, g.star)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops from Rift Bosses.'}`;
+      const f = P.fitFor(save, d.id, sd.id, D), it = f.item, on = g.slots[sd.id], have = it ? (save.inv || {})[it] || 0 : 0;
+      const q = parseItem(on && parseItem(on) ? on : it);
+      const label = !it ? `${sd.name}: this hero has no class gear.` : `${itemName(it)} (${itemKind(it)}): ${gearBonusText(d, sd.id, g.star)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops in Story missions.'}`;
       return `<button class="gslot${on ? ' on' : have ? ' can' : ''}" data-slot="${sd.id}" style="--gc:${r.color}" aria-label="${esc(label)}" title="${esc(label)}">
-        <span class="gs-ic">${sd.icon}</span>${on ? '' : have ? '<b class="gs-plus">+</b>' : ''}</button>`;
+        <span class="gs-ic">${q ? gearImg(q) : sd.icon}</span>${on ? '' : have ? '<b class="gs-plus">+</b>' : ''}</button>`;
     };
     return { left: GD.slots.filter(x => x.side === 'left').map(slot).join(''), right: GD.slots.filter(x => x.side === 'right').map(slot).join(''), g };
   }
@@ -1137,19 +1279,19 @@
     $('totPower').textContent = fmt(D.heroes.reduce((a, d) => a + heroPower(d), 0));
     $('heroGrid').innerHTML = list.map(d => {
       const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
-      const sk = P.TIERS.map(t => P.skillLevel(save, d.id, t));
+      const tt = P.TIERS.filter(t => d[t]), sk = tt.map(t => P.skillLevel(save, d.id, t));
       return `<button class="hcard" data-hero="${esc(d.id)}" style="--rc:${rc.color}" aria-label="${esc(nm(d))}, ${esc(d.role)}, level ${pr.level}">
         <span class="hc-face">${S.svg(d.id, 'face', true)}<b class="hc-lv">${pr.level}</b></span>
         <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b>${stars(P.gearOf(save, d.id).star)}<span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
           <span class="hc-pow">⚔ ${fmt(heroPower(d))}</span>
-          <span class="hc-sk">${P.TIERS.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
+          <span class="hc-sk">${tt.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
           <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></span>
       </button>`;
     }).join('') || '<p class="hr-none">No hero by that name.</p>';
   }
   function heroSkills(d, lv) {
-    const st = E.deriveStats(d, lv, D, P.gearOf(save, d.id)), K = D.skills;
-    return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${TIERS.map(([tier, label]) => {
+    const st = statsOf(d, lv), K = D.skills;
+    return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${tiersFor(d).map(([tier, label]) => {
       const k = d[tier], sl = P.skillLevel(save, d.id, tier), maxed = sl >= K.max, num = abilityNumber(d, tier, st, sl);
       const cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy, you fire it' : 'Every attack';
       return `<div class="hsk-row t-${tier}">${abilityIcon(d, tier)}
@@ -1157,24 +1299,88 @@
           <span class="hsk-d">${esc(k.text)}${num ? `<br>${num}` : ''}</span></span>
         <button class="upb" data-up="${esc(d.id)}" data-tier="${tier}" ${maxed || save.sp < K.costPerLevel ? 'disabled' : ''} aria-label="Level up ${esc(k.name)} (${K.costPerLevel} skill point)" title="${maxed ? 'Max level' : `Level up: ${K.costPerLevel} skill point`}">${maxed ? 'MAX' : '+'}</button>
       </div>`;
-    }).join('')}</div>`;
+    }).join('')}${d.passive ? `<div class="hsk-row t-passive"><span class="ab t-passive" aria-hidden="true">${PASSGLYPH[d.passive.key] || '◇'}</span>
+        <span class="hsk-txt"><b>${esc(d.passive.name)}</b><span class="hsk-meta">Passive · always on, no level to buy</span><span class="hsk-d">${esc(d.passive.text)}</span></span></div>` : ''}</div>`;
   }
+  const whyText = (d, it) => { const w = P.whyNot(save, d.id, it, D), q = parseItem(it);
+    return w === 'wrong-class' ? `${className(q.cls)} heroes only` : w === 'wrong-tier' ? `needs a ${q.star}★ hero (${nm(d)} is ${P.gearOf(save, d.id).star}★)` : w ? 'can’t be equipped' : ''; };
   function heroGearTab(d) {
-    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
+    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1], cls = P.classOf(d.id, D);
+    if (!cls) return '<p class="hp-note">This hero has no class gear set.</p>';
     const rows = GD.slots.map(sd => {
-      const it = P.itemId(sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
-      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(gearBonusText(d, sd.id, g.star))}</span></span>
-        <span class="grow-s">${on ? '<em class="ok">Equipped</em>' : have ? `<button class="equipb" data-slot="${sd.id}">Equip</button><small>have ${have}</small>` : '<small>Drops from Rift Bosses</small>'}</span></div>`;
+      const it = P.itemId(cls, sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
+      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(itemKind(it))} · ${esc(gearBonusText(d, sd.id, g.star))}</span></span>
+        <span class="grow-s">${on ? '<em class="ok">Equipped</em>' : have ? `<button class="equipb" data-slot="${sd.id}" data-item="${esc(it)}">Equip</button><small>have ${have}</small>` : '<small>Drops in Story missions</small>'}</span></div>`;
     }).join('');
-    const spares = Object.entries(save.inv || {}).filter(([, n]) => n > 0);
+    const own = Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && parseItem(it));
+    const fits = own.filter(([it]) => !P.whyNot(save, d.id, it, D)), other = own.filter(([it]) => P.whyNot(save, d.id, it, D));
     const next = g.star < GD.maxStar ? `Fill all six, then <b>Prestige</b>: ${stars(g.star + 1)} and all stats <b>+${Math.round(GD.starBonus * 100)}%</b>. The slots empty and the next set is <b style="color:${GD.rarity[g.star].color}">${GD.rarity[g.star].name}</b>, with bigger bonuses.` : 'This hero is at maximum rank.';
-    return `<h3 class="hp-h">${esc(r.name)} set ${stars(g.star)}</h3><div class="glist">${rows}</div><p class="hp-note">${next}</p>
-      <h3 class="hp-h">Bag</h3>${spares.length ? `<div class="loot">${spares.map(([it, n]) => `<span class="bagi">${gearIcon(it, true)}<b>×${n}</b></span>`).join('')}</div>` : '<p class="hp-note">Empty. Gear drops from Rift Bosses: 3 pieces a win (more on higher tiers), 1 on a loss, picked from what your fighters still need.</p>'}`;
+    return `<h3 class="hp-h">${esc(classDef(cls).setName)} set · ${esc(r.name)} ${stars(g.star)}</h3>
+      <p class="hp-note">${esc(nm(d))} is a ${esc(className(cls))} and wears ${esc(className(cls))} gear only. Every ${esc(className(cls))} hero shares the same pieces.</p><div class="glist">${rows}</div><p class="hp-note">${next}</p>
+      <h3 class="hp-h">Fits ${esc(nm(d))} now</h3>${fits.length ? `<div class="loot">${fits.map(([it, n]) => `<span class="bagi">${gearIcon(it, true)}<b>×${n}</b></span>`).join('')}</div>`
+        : `<p class="hp-note">Nothing in your bag fits right now. ${esc(className(cls))} pieces drop in Story missions: each mission’s Gear Drops list shows which class it pays, and the mission list can filter by class.</p>`}
+      ${other.length ? `<h3 class="hp-h">In your bag, can’t go on ${esc(nm(d))}</h3><div class="loot">${other.map(([it, n]) => `<span class="bagi no">${gearIcon(it, true)}<b>×${n}</b><small>${esc(whyText(d, it))}</small></span>`).join('')}</div>` : ''}`;
+  }
+  // ---- Glyphs: four per hero (three stat glyphs, one signature), ranked up with earned Gold ----
+  // Options, unlock levels, steps, cap and costs come from hero-glyphs.json via P.glyphInfo; the upgrade is P.buyGlyph.
+  const GLY = window.HU_GLYPHS, glyphPic = src => (src && window.HU_GLYPH_PICS && HU_GLYPH_PICS[src]) || src;
+  let glSel = { hero: null, id: null }; // the option shown in the detail card, per hero
+  const STATLABEL = Object.fromEntries(D.statList);
+  const sigFmt = v => v.unit === 's' ? `${v.value.toFixed(1)}s` : v.unit === '%' ? `${(Math.round(v.value * 1000) / 10)}%` : v.unit === 'x' ? `×${v.value.toFixed(2)}` : fmt(v.value);
+  const statVal = (k, v) => k === 'crit' ? `${v}%` : fmt(v);
+  const WHY = { locked: i => `Unlocks at hero level ${i.unlock} (now ${i.level}).`, 'max-rank': () => 'Maximum rank.', 'no-gold': i => `Needs ${fmt(i.cost)} Gold; you have ${fmt(i.gold)}. Gold comes from Story wins.`,
+    unavailable: () => 'Not available in this build yet.', 'bad-cost': () => 'Not available: cost data is invalid.' };
+  function glyphEffect(o, d) {
+    if (o.sig) {
+      const H = E.GLYPH_HOOKS[o.hook], v = E.sigPreview(d, statsOf(d, 1, {}), {}, 0); if (!H || !v) return `${o.ability} only.`;
+      const per = H.kind === 'scale' ? `+${Math.round(o.step * 1000) / 10}%` : v.unit === 's' ? `+${o.step}s` : v.unit === '%' ? `+${Math.round(o.step * 1000) / 10} percentage points` : `+${o.step}`;
+      return `${o.ability} only: ${v.label.replace(/ \(.*\)$/, '')} ${per} per rank.${o.hook === 'rally.attackBuffDuration' ? ' Energy given is unchanged.' : o.hook === 'tide.hitScale' ? ' The Undertow and flood are unchanged.' : o.hook === 'smash.wardDamageScale' ? ' No extra damage when no ward is up.' : ''}`;
+    }
+    const lab = STATLABEL[o.stat] || o.stat;
+    return o.stat === 'crit' ? `+${o.step} percentage points of Crit chance per rank.` : o.stat in { apen: 1, mpen: 1, dodge: 1 } ? `+${o.step} ${lab} rating per rank.`
+      : `+${Math.round(o.step * 1000) / 10}% of this hero's ${lab} (after level and gear) per rank.`;
+  }
+  function heroGlyphTab(d, lv) {
+    const p = E.glyphProfile(d);
+    if (!p) return '<p class="hp-note">This hero has no glyphs.</p>';
+    if (glSel.hero !== d.id || !p.options.some(o => o.id === glSel.id)) glSel = { hero: d.id, id: p.options[0].id };
+    const infos = p.options.map(o => P.glyphInfo(save, d.id, o.id, D)), cur = infos.find(i => i.id === glSel.id), o = cur.option;
+    const pips = i => `<span class="gl-pips" aria-hidden="true">${Array.from({ length: i.cap }, (_, k) => `<i class="${k < i.rank ? 'on' : ''}"></i>`).join('')}</span>`;
+    const btns = infos.map((i, k) => `<button class="gl-opt s${k}${i.id === glSel.id ? ' on' : ''}${i.why === 'locked' ? ' locked' : ''}${i.option.sig ? ' sig' : ''}" data-glyph="${esc(i.id)}" aria-pressed="${i.id === glSel.id}"
+        aria-label="${esc(i.option.name)}, ${i.option.sig ? 'signature' : 'stat'} glyph, rank ${i.rank} of ${i.cap}${i.why === 'locked' ? `, locked until level ${i.unlock}` : ''}">
+        <img src="${esc(glyphPic(i.option.icon))}" alt="" draggable="false"><b>${esc(i.option.name)}</b><span class="gl-rk">${i.why === 'locked' ? `🔒 Lv ${i.unlock}` : `Rank ${i.rank}/${i.cap}`}</span>${pips(i)}</button>`).join('');
+    // before -> after, from the same derivation the battle uses
+    let change;
+    const g0 = glyphsOf(d.id), nextRank = Math.min(cur.rank + 1, cur.cap), g1 = Object.assign({}, g0, { [o.id]: nextRank });
+    const st0 = statsOf(d, lv, g0), st1 = statsOf(d, lv, g1), maxed = cur.rank >= cur.cap;
+    if (o.sig) {
+      const sl = { ult: P.skillLevel(save, d.id, 'ult'), blue: P.skillLevel(save, d.id, 'blue') }, a = E.sigPreview(d, st0, sl, cur.rank), b = E.sigPreview(d, st0, sl, nextRank);
+      change = a ? `<p class="gl-ch"><span>${esc(a.label)}</span><b>${sigFmt(a)}</b>${maxed ? '' : ` → <b class="up">${sigFmt(b)}</b>`}</p>
+        <p class="hp-note">Power doesn’t count signature glyphs: this is their exact effect on ${esc(o.ability)}, at its current skill level, before Pal bonuses and enemy defense.</p>` : '<p class="hp-note">Not available in this build yet.</p>';
+    } else {
+      change = `<p class="gl-ch"><span>${esc(STATLABEL[o.stat] || o.stat)}</span><b>${statVal(o.stat, st0[o.stat])}</b>${maxed ? '' : ` → <b class="up">${statVal(o.stat, st1[o.stat])}</b>`}</p>
+        <p class="gl-ch"><span>Power</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>`;
+    }
+    const why = cur.why ? WHY[cur.why](cur) : '';
+    const bg = glyphPic(GLY.backdrop);
+    return `<div class="gl-wrap">${bg ? `<img class="gl-bg" src="${esc(bg)}" alt="" aria-hidden="true" decoding="async">` : ''}
+      <div class="gl-top"><h3 class="hp-h">${esc(nm(d))}’s glyphs</h3><span class="gl-gold"><b class="ic gold">●</b> ${fmt(cur.gold)} Gold</span></div>
+      <div class="gl-arc" role="group" aria-label="Glyphs">${btns}</div>
+      <div class="gl-detail" aria-live="polite">
+        <div class="gl-dh"><img src="${esc(glyphPic(o.icon))}" alt=""><div><h4>${esc(o.name)}</h4><p class="gl-kind">${o.sig ? `Signature · ${esc(o.ability)} · ${esc(nm(d))} only` : `Stat glyph · ${esc(STATLABEL[o.stat] || o.stat)}`}</p>
+          <p class="gl-rank">Rank <b>${cur.rank}</b> / ${cur.cap} ${pips(cur)} · unlocks at hero level ${cur.unlock}</p></div></div>
+        <p class="gl-eff">${esc(glyphEffect(o, d))}</p>${change}
+        <div class="gl-buy"><button class="trainb" id="glBuy" data-hero="${esc(d.id)}" data-glyph="${esc(o.id)}" data-rank="${cur.rank}" ${cur.why ? 'aria-disabled="true"' : ''}
+          aria-label="${maxed ? 'Maximum rank' : `Upgrade ${esc(o.name)} to rank ${cur.rank + 1} for ${fmt(cur.cost)} Gold`}">${maxed ? 'Max rank' : `Upgrade → rank ${cur.rank + 1} · <b class="ic gold">●</b> ${fmt(cur.cost)}`}</button>
+          ${why ? `<p class="gl-why" role="note">${esc(why)}</p>` : ''}</div>
+        <p class="hp-note">Each upgrade is permanent and adds exactly one rank. There’s no reset. Paid with Gold you earn in Story.</p>
+      </div></div>`;
   }
   function heroTabHtml(d, lv) {
     if (heroTab === 'skills') return heroSkills(d, lv);
     if (heroTab === 'stats') return `<h3 class="hp-h">Stats at level ${lv}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(heroPower(d))}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>`;
     if (heroTab === 'gear') return heroGearTab(d);
+    if (heroTab === 'glyphs') return heroGlyphTab(d, lv);
     const t = HTABS.find(x => x[0] === heroTab);
     return `<div class="hp-plan"><span class="soon">Planned</span><h3 class="hp-h">${t[1]}</h3><p>${t[2]}</p><p class="hp-note">Nothing here is for sale. Every upgrade comes from playing.</p></div>`;
   }
@@ -1194,54 +1400,77 @@
         <div class="gcol">${gs.right}</div></div>
       <div class="hp-rank">${stars(gs.g.star)}${full ? (gs.g.star < GD.maxStar ? `<button class="prestige" id="hPrestige">Prestige → ${gs.g.star + 1}★</button>` : '<span class="maxrank">Maximum rank</span>') : `<span class="gcount">Gear ${nFilled}/6 · ${esc(GD.rarity[gs.g.star - 1].name)} set</span>`}</div>
       <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
-        <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button></div>
-      <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in Rift fights` : 'Max level'}</small></div>
+        <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button>${S.PIC[d.id] && S.PIC[d.id].poses && S.PIC[d.id].poses.hurt ? '<button class="hp-try hp-hit" id="hHit" title="Preview the hurt frame">▶ Hit</button>' : ''}</div>
+      <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in fights` : 'Max level'}</small>${heroTrain(d, pr)}</div>
         <div class="hp-pow">⚔<b>${fmt(heroPower(d))}</b><small>Power</small></div></div>`;
     const bg = $('heroShow').querySelector('.hp-bg'); if (bg) bg.addEventListener('error', () => bg.remove());
     $('heroStrip').innerHTML = heroOrder().map(id => `<button class="hs-face${id === heroId ? ' on' : ''}" data-hero="${esc(id)}" aria-label="${esc(nm(heroDef(id)))}"${id === heroId ? ' aria-current="true"' : ''}>${S.svg(id, 'face', true)}<b>${P.heroProgress(save, id).level}</b></button>`).join('');
     $('heroShow').querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
     const cur = $('heroStrip').querySelector('.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
+  // Hero Training Marks: one purchase = one level, through the normal XP path (P.trainHero)
+  function heroTrain(d, pr) {
+    const cost = P.heroTrainCost(pr.level, D), have = P.marksOf(save).hero;
+    return `<span class="hp-train">${markIcon('hero')}<span class="mk-bal" title="${esc(markName('hero'))}: earned from Quests, spent on Hero levels">${esc(markName('hero'))}: <b>${have}</b></span>
+      ${cost == null ? '<em>Max level</em>' : `<button class="trainb" id="hTrain" ${have < cost ? 'aria-disabled="true"' : ''} aria-label="Train ${esc(nm(d))} to level ${pr.level + 1} for ${cost} ${esc(markName('hero'))}. You have ${have}.">Train → Lv ${pr.level + 1} · ${cost}${markIcon('hero')}</button>`}</span>`;
+  }
   function openHero(id) { heroId = id; show('hero'); renderHero(); }
   function stepHero(dir) { const o = heroOrder(), i = o.indexOf(heroId); heroId = o[(i + dir + o.length) % o.length]; renderHero(); }
   $('navHeroes').addEventListener('click', () => { show('heroes'); renderHeroes(); });
 
   // ---- Inventory: browse and inspect owned items (save.inv). Display only: no selling, buying or crafting. ----
+  // Class gear stacks by exact item (class + slot + tier), filterable by class and rarity. Pre-class generic pieces
+  // live in save.legacyInv: listed in their own section, never equippable or spendable (no conversion yet).
   const INV_TABS = [['all', 'All'], ['equipment', 'Equipment']]; // only categories that exist in the game
-  let invTab = 'all', invSel = null;
-  const invIcon = slot => { const u = window.HU_INV && HU_INV.iconUrl(slot); return u ? `<img src="${esc(u)}" alt="" draggable="false">` : `<span class="ii-emoji">${slotDef(slot).icon}</span>`; };
+  let invTab = 'all', invSel = null, invCls = 'all', invRar = 'all';
+  const invIcon = slot => { const u = window.HU_INV && HU_INV.iconUrl(slot); return u ? `<img src="${esc(u)}" alt="" draggable="false">` : `<span class="ii-emoji">${(slotDef(slot) || { icon: '?' }).icon}</span>`; };
   function invItems() {
-    const order = GD.slots.map(x => x.id);
-    return Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && slotDef(parseItem(it).slot))
+    const order = GD.slots.map(x => x.id), cls = P.classIds();
+    return Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && parseItem(it))
       .map(([it, n]) => Object.assign(parseItem(it), { it, n }))
-      .sort((a, b) => b.star - a.star || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
+      .sort((a, b) => b.star - a.star || cls.indexOf(a.cls) - cls.indexOf(b.cls) || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
   }
+  const legacyItems = () => Object.entries(save.legacyInv || {}).filter(([, n]) => n > 0).map(([k, n]) => {
+    const m = /^([a-z]+)-(\d+)$/.exec(k), sd = m && slotDef(m[1]), r = m && GD.rarity[+m[2] - 1];
+    return { k, n, slot: sd ? sd.id : null, label: sd && r ? `${r.name} ${sd.name}` : k, color: r ? r.color : '#888' };
+  });
   function invBonusText(slot, star) { // the actual bonus this piece gives when equipped
     const sd = slotDef(slot);
     if (sd.stat === 'atk') return `Attack +${Math.round(sd.pct * star * 100)}% (Physical or Magic, whichever the hero uses)`;
     return gearBonusText(null, slot, star);
   }
-  function invTile(p, big) {
-    return `<button class="itile${big ? ' big' : ''}${!big && p.it === invSel ? ' sel' : ''}" ${big ? 'tabindex="-1" aria-hidden="true"' : `data-item="${esc(p.it)}" aria-pressed="${p.it === invSel}" aria-label="${esc(itemName(p.it))}, ${p.n}"`} style="--gc:${p.r.color}">
-      ${invIcon(p.slot)}${stars(p.star)}${p.n > 1 || big ? `<b class="iq">×${p.n}</b>` : ''}</button>`;
+  function invTile(q, big) {
+    return `<button class="itile${big ? ' big' : ''}${!big && q.it === invSel ? ' sel' : ''}" ${big ? 'tabindex="-1" aria-hidden="true"' : `data-item="${esc(q.it)}" aria-pressed="${q.it === invSel}" aria-label="${esc(itemName(q.it))}, ${esc(itemKind(q.it))}, ${esc(q.r.name)}, ${q.n}"`} style="--gc:${q.r.color}">
+      ${gearImg(q)}${stars(q.star)}${q.n > 1 || big ? `<b class="iq">×${q.n}</b>` : ''}</button>`;
   }
+  const chip = (attr, val, on, label, n) => `<button class="ichip${on ? ' on' : ''}" ${attr}="${esc(val)}" aria-pressed="${on}">${label}${n != null ? `<i>${n}</i>` : ''}</button>`;
   function renderInv(focus) {
     const bg = window.HU_INV && HU_INV.bgUrl(); if (bg && $('invBg').getAttribute('src') !== bg) $('invBg').src = bg;
-    const items = invItems(); // every item today is equipment, so both tabs list the same things
-    if (!items.some(p => p.it === invSel)) invSel = items.length ? items[0].it : null;
-    $('invTabs').innerHTML = INV_TABS.map(([k, label]) => `<button role="tab" data-itab="${k}" aria-selected="${k === invTab}" class="${k === invTab ? 'on' : ''}">${label}<i>${items.length}</i></button>`).join('');
-    $('invGrid').innerHTML = items.length ? items.map(p => invTile(p)).join('')
-      : '<p class="inv-empty">Your bag is empty. Gear drops from Rift Bosses: 3 pieces a win (more on higher tiers), 1 on a loss.</p>';
-    const p = items.find(x => x.it === invSel);
-    $('invDetail').innerHTML = p ? `${invTile(p, true)}
-      <h3 class="inv-name" style="color:${p.r.color}">${esc(itemName(p.it))}</h3>
-      <p class="inv-rar"><span class="rtag" style="--gc:${p.r.color}">${esc(p.r.name)}</span>${stars(p.star)}</p>
-      <dl class="inv-facts"><dt>Count</dt><dd>${p.n}</dd><dt>Slot</dt><dd>${esc(p.sd.name)}</dd><dt>Bonus</dt><dd>${esc(invBonusText(p.slot, p.star))}</dd></dl>
-      <p class="hp-note">Fits heroes at ${p.star}★ (${esc(p.r.name)} set). Equip it from that hero's page, on the Gear tab.</p>`
+    const all = invItems(), legacy = legacyItems();
+    const items = all.filter(q => (invCls === 'all' || q.cls === invCls) && (invRar === 'all' || q.star === +invRar));
+    if (!items.some(q => q.it === invSel)) invSel = items.length ? items[0].it : null;
+    $('invTabs').innerHTML = INV_TABS.map(([k, label]) => `<button role="tab" data-itab="${k}" aria-selected="${k === invTab}" class="${k === invTab ? 'on' : ''}">${label}<i>${all.length}</i></button>`).join('');
+    const sum = f => all.filter(f).reduce((a, q) => a + q.n, 0);
+    const filters = `<div class="inv-filters" role="group" aria-label="Filter by class">${chip('data-icls', 'all', invCls === 'all', 'All classes')}${P.classIds().map(c => chip('data-icls', c, invCls === c, esc(className(c)), sum(q => q.cls === c))).join('')}</div>
+      <div class="inv-filters" role="group" aria-label="Filter by rarity">${chip('data-irar', 'all', invRar === 'all', 'All rarities')}${GD.rarity.map((r, i) => chip('data-irar', i + 1, invRar === String(i + 1), `<span style="color:${r.color}">${esc(r.name)}</span>`, sum(q => q.star === i + 1))).join('')}</div>`;
+    const legacyHtml = legacy.length ? `<section class="inv-legacy" aria-label="Legacy gear"><h3 class="hp-h">Legacy gear <small>from before class gear</small></h3>
+      <p class="hp-note">These generic pieces have no class, so they can’t be equipped or traded in. They’re kept exactly as they were until a conversion plan is approved.</p>
+      <div class="loot">${legacy.map(x => `<span class="bagi legacy" title="${esc(x.label)} (legacy, not equippable)"><span class="gico" style="--gc:${x.color}">${x.slot ? invIcon(x.slot) : '?'}</span><span class="gname" style="color:${x.color}">${esc(x.label)}</span><b>×${x.n}</b></span>`).join('')}</div>
+      ${backupRaw() ? '<button class="trainb" id="invBackup">Download save backup (before class gear)</button>' : ''}</section>` : '';
+    $('invGrid').innerHTML = filters + (items.length ? items.map(q => invTile(q)).join('')
+      : `<p class="inv-empty">${all.length ? 'Nothing matches these filters.' : 'Your bag is empty. Gear drops in Story missions: each mission’s Gear Drops list shows what it pays.'}</p>`) + legacyHtml;
+    const q = items.find(x => x.it === invSel);
+    const wearers = q ? D.heroes.filter(h => P.classOf(h.id, D) === q.cls) : [];
+    $('invDetail').innerHTML = q ? `${invTile(q, true)}
+      <h3 class="inv-name" style="color:${q.r.color}">${esc(itemName(q.it))}</h3>
+      <p class="inv-rar"><span class="rtag" style="--gc:${q.r.color}">${esc(q.r.name)}</span>${stars(q.star)}</p>
+      <dl class="inv-facts"><dt>Class</dt><dd>${esc(className(q.cls))} (${esc(q.cd.setName)} set)</dd><dt>Slot</dt><dd>${esc(q.sd.name)}</dd><dt>Count</dt><dd>${q.n}</dd><dt>Bonus</dt><dd>${esc(invBonusText(q.slot, q.star))}</dd></dl>
+      <p class="hp-note">${esc(className(q.cls))} heroes only, at ${q.star}★: ${wearers.map(h => `${esc(nm(h))} (${P.gearOf(save, h.id).star}★)`).join(', ')}. Equip it from that hero's page, on the Gear tab.</p>`
       : '<p class="hp-note">Select an item to see what it does.</p>';
     if (focus) { const b = $('invGrid').querySelector('.itile.sel'); if (b) b.focus(); }
   }
-  function openInv() { invTab = 'all'; show('inventory'); renderInv(); }
+  const backupRaw = () => { try { return store && store.getItem(P.BACKUP_KEY); } catch (e) { return null; } };
+  function openInv() { invTab = 'all'; invCls = 'all'; invRar = 'all'; show('inventory'); renderInv(); }
   $('navInv').addEventListener('click', openInv);
 
   // ---- Quests (Expedition Board) -------------------------------------------------------------------
@@ -1261,9 +1490,8 @@
   const QGLYPH = { rift: '◈', forge: '⚒', training: '✦', roles: '◎', pals: '❖', map: '⚑' };
   function questReward(r) {
     if (!r) return '';
-    if (r.kind === 'gear') { const rar = GD.rarity[r.star - 1];
-      return `<span class="q-rew" title="${esc(r.label)}"><span class="q-rico" style="--gc:${rar.color}">${invIcon(r.slot)}</span><span><b>${r.qty}</b> ${esc(rar.name)} ${esc(slotDef(r.slot).name)}</span></span>`; }
-    if (r.kind === 'skillPoints') return `<span class="q-rew"><span class="q-rico sp" aria-hidden="true">✦</span><span><b>${r.qty}</b> skill point${r.qty > 1 ? 's' : ''}</span></span>`;
+    if (r.kind === 'heroMarks' || r.kind === 'palMarks') { const k = r.wallet;
+      return `<span class="q-rew" title="${esc(r.label)}: spent on ${k === 'hero' ? 'Hero' : 'Pal'} levels"><span class="q-rico mk" aria-hidden="true">${markIcon(k)}</span><span><b>${r.qty}</b> ${esc(markName(k))}</span></span>`; }
     return `<span class="q-rew">${esc(r.label)}</span>`;
   }
   function renderQuests() {
@@ -1463,7 +1691,16 @@
   const p2ui = k => P2 && P2.ui[k] ? storyPic(P2.ui[k]) : '';
   const p2icon = (k, alt) => p2ui(k) ? `<img class="p2i" src="${esc(p2ui(k))}" alt="${esc(alt || '')}">` : '';
   const pct = x => `${Math.round(x * 100)}%`;
-  const gearLine = (n, possible) => [n ? `${n} gear piece${n === 1 ? '' : 's'}` : '', ...possible.map(x => `<span class="st-poss">Possible loot: ${pct(x)} chance of a gear piece</span>`)].filter(Boolean).join(' · ') || 'no gear';
+  // Enemy art by id: Phase 2 pack first, then the regional variety pack
+  const foeArt = id => (P2 && P2.enemies[id]) || (VAR && VAR.enemies[id]) || null;
+  let stLoot = null; // the gear tile being inspected (hover, focus or tap)
+  function lootInfo(item, LT) {
+    if (!item) return 'Hover, focus or tap a piece to inspect it.';
+    const x = LT.picks.find(y => y.item === item), q = parseItem(item);
+    const who = D.heroes.filter(h => P.classOf(h.id, D) === q.cls), ready = who.filter(h => P.gearOf(save, h.id).star === LT.star);
+    return `<b style="color:${q.r.color}">${esc(itemName(item))}</b>: ${esc(itemKind(item))}, ${esc(q.r.name)} (${LT.star}★ gear). ${esc(invBonusText(x.slot, LT.star))}. ${pct(x.chance)} of each piece this mission drops.
+      Required class: <b>${esc(className(q.cls))}</b> (${who.map(h => esc(nm(h))).join(', ')}); ${ready.length ? `${ready.length} of them ${ready.length === 1 ? 'is' : 'are'} at ${LT.star}★ now` : `none at ${LT.star}★ yet`}. You don’t need them in your squad to earn it.`;
+  }
   // Story map side panel: a short summary of the selected node. The full mission panel is the dialog below.
   function renderStoryPanel() {
     const mid = stSel, p = SC.parse(mid, D), m = mOf(mid), st = nodeState(mid), best = SC.bestOf(save, mid), cost = SC.costOf(mid, D);
@@ -1484,7 +1721,7 @@
   let stDlg = null, stAsk = null; // stDlg: mission id the panel shows; stAsk: pending Auto Finish confirm { n, seq }
   function openMission(mid) {
     if (nodeState(mid) === 'locked') return;
-    stDlg = mid; stAsk = null; stNote = '';
+    stDlg = mid; stAsk = null; stNote = ''; stLoot = null;
     $('stDlg').hidden = false; document.body.classList.add('dlg-open');
     renderMission();
     $('stDlgBox').focus();
@@ -1511,9 +1748,14 @@
     const p = SC.parse(mid, D), m = mOf(mid), best = SC.bestOf(save, mid), R = SC.rewardsOf(save, mid, D);
     const v = SC.energyView(save, Date.now(), D), short = v.amount < R.cost, fw = SC.finalWave(mid, D);
     const stars = [1, 2, 3].map(i => p2ui('star-earned') ? `<img class="md-star" src="${esc(p2ui(i <= best ? 'star-earned' : 'star-empty'))}" alt="">` : `<span class="md-star">${i <= best ? '★' : '☆'}</span>`).join('');
-    const foes = fw.map(f => { const P = P2 && P2.enemies[f.art];
-      return `<li class="md-foe${f.boss ? ' boss' : ''}">${P ? `<img src="${esc(storyPic(P.portrait))}" alt="">` : ''}${f.boss ? `<span class="md-bb">${p2icon('rift-boss')}BOSS</span>` : ''}
-        <b>${esc(f.name)}</b><i>Lv ${f.level}</i></li>`; }).join('');
+    const foes = fw.map(f => { const P = foeArt(f.art);
+      return `<li class="md-foe${f.boss ? ' boss' : ''}"${f.ability ? ` title="${esc(f.ability)}"` : ''}>${P ? `<img src="${esc(storyPic(P.portrait))}" alt="">` : ''}${f.boss ? `<span class="md-bb">${p2icon('rift-boss')}BOSS</span>` : ''}
+        <b>${esc(f.name)}</b><i>Lv ${f.level}</i>${f.ability ? `<small class="md-ab">${esc(f.ability)}</small>` : ''}</li>`; }).join('');
+    const LT = R.loot, rep = R.repeat, fb = R.firstBonus;
+    const pieces = (n, x, each) => [n ? `${n} gear piece${n === 1 ? '' : 's'}${each || ''}` : '', x ? `<span class="st-poss">Possible loot: ${pct(x)} chance of ${n ? 'one more' : 'a gear piece'}</span>` : ''].filter(Boolean).join(' + ') || 'no gear';
+    const tiles = LT.picks.map(x => { const q = parseItem(x.item);
+      return `<button class="md-loot" data-loot="${x.item}" style="--gc:${q.r.color}" aria-describedby="mdLootInfo" aria-label="${esc(itemName(x.item))}, ${esc(itemKind(x.item))}, ${esc(q.r.name)}, ${pct(x.chance)}">
+        ${gearImg(q)}<b>${esc(itemName(x.item))}</b><span class="md-cls">${esc(itemKind(x.item))}</span><span class="md-rar">${esc(q.r.name)} ${LT.star}★</span><i>${pct(x.chance)}</i></button>`; }).join('');
     let sweep;
     if (!SC.canSweep(save, mid)) sweep = `<p class="hp-note">Auto Finish unlocks here after you win this mission with 3 stars in a fight you play (no hero falls).</p>`;
     else {
@@ -1522,7 +1764,7 @@
       const ask = stAsk && SC.sweepPlan(save, mid, stAsk.n, Date.now(), D);
       sweep = `<div class="st-swrow" role="group" aria-label="Auto Finish amount">${opt(1, 'x1')}${opt(5, 'x5')}${opt('max', 'Max')}</div>
         ${ask && ask.ok ? `<div class="st-confirm" role="group" aria-label="Confirm Auto Finish">Auto Finish <b>${ask.runs}×</b> for <b>⚡${ask.cost}</b> (you have ${ask.have}).
-          Guaranteed: <b>${fmt(ask.gold)} gold</b> and <b>${ask.xp} XP</b> per hero${R.sweep.gear ? `, ${R.sweep.gear * ask.runs} gear` : ''}.${R.sweep.possible ? ` <span class="st-poss">Possible loot: ${pct(R.sweep.possible)} chance of gear each run.</span>` : ''}
+          Guaranteed: <b>${fmt(ask.gold)} gold</b> and <b>${ask.xp} XP</b> per hero${R.sweep.gear ? `, ${R.sweep.gear * ask.runs} gear` : ''}.${R.sweep.possible ? ` <span class="st-poss">Possible loot: ${pct(R.sweep.possible)} chance of a piece each run.</span>` : ''} Gear comes from the Gear Drops above.
           <span class="md-btns"><button class="st-sw go" id="stSwYes">Confirm</button><button class="st-sw" id="stSwNo">Cancel</button></span></div>` : ''}
         <p class="hp-note">Instant repeat with your 3-star squad: no fight, no first-clear rewards, no stars, no quest credit. Per run ⚡${R.cost} → ${fmt(R.sweep.gold)} gold, ${R.sweep.xp} XP per hero.</p>`;
     }
@@ -1536,9 +1778,24 @@
         <p class="hp-note">The last wave of this mission. Waves 1 and 2 come first; nothing heals between them.</p>
         <ul class="md-foes">${foes}</ul>
       </section>
-      <section class="md-rew" aria-label="Rewards">
-        <h4>${R.first ? 'First clear rewards' : 'Rewards per win'}</h4>
-        <p>${p2icon('gold', 'Gold')}<b>${fmt(R.gold)} gold</b>${R.first ? ` <span class="hp-note">(${fmt(R.goldRepeat)} on later wins)</span>` : ''} · ${R.xp} XP per hero · ${gearLine(R.gear, R.possible)}</p>
+      <section class="md-rew" aria-label="Guaranteed rewards">
+        <h4>Guaranteed Rewards <span class="hp-note">every win</span></h4>
+        <p>${p2icon('gold', 'Gold')}<b>${fmt(rep.gold)} gold</b> · <b>${rep.xp} XP</b> per hero</p>
+      </section>
+      ${fb ? `<section class="md-rew md-first" aria-label="First clear bonus">
+        <h4>First Clear Bonus <span class="hp-note">once, on your first win</span></h4>
+        <p>+<b>${fmt(fb.gold)} gold</b> · +<b>${fb.xp} XP</b> per hero${fb.gear || fb.possible ? ` · +${pieces(fb.gear, fb.possible)} from the gear below` : ''}</p>
+      </section>` : ''}
+      <section class="md-rew md-gear" aria-label="Gear drops">
+        <h4>Gear Drops${LT.cls ? ` <small>${esc(className(LT.cls))} · ${esc(classDef(LT.cls).setName)} set</small>` : ''}</h4>
+        <ul class="md-gearlines">
+          <li><b>Guaranteed</b>${rep.gear ? `${rep.gear} piece${rep.gear === 1 ? '' : 's'} every win` : 'none'}</li>
+          <li><b>Possible</b>${rep.possible ? `<span class="st-poss">${pct(rep.possible)} chance of ${rep.gear ? 'one more' : 'a piece'} each win</span>` : 'none'}</li>
+          ${fb ? `<li><b>First Clear</b>${fb.gear || fb.possible ? [fb.gear ? `+${fb.gear} piece${fb.gear === 1 ? '' : 's'}` : '', fb.possible ? `${pct(fb.possible)} chance of one more` : ''].filter(Boolean).join(' + ') + ', once' : 'no extra gear'}</li>` : ''}
+        </ul>
+        <p class="hp-note">Every piece is rolled separately and is one of these ${LT.picks.length}. What drops is set by the mission, not by your squad.</p>
+        <div class="md-loots">${tiles}</div>
+        <p class="md-lootinfo" id="mdLootInfo" role="status">${lootInfo(stLoot && LT.picks.some(x => x.item === stLoot) ? stLoot : null, LT)}</p>
       </section>
       <div class="md-go">
         <p class="md-en">${p2icon('energy', 'Energy')}Cost <b>⚡${R.cost}</b> · You have <b>${v.amount}/${v.cap}</b>${v.full ? '' : ` <i>+1 in ${mmss(v.nextInMs)}</i>`}</p>
@@ -1558,16 +1815,20 @@
     stAsk = null;
     if (!r.ok) { stNote = esc(storyRefusal({ reason: r.reason, need: pl.costEach, have: pl.have })); return renderMission(); }
     save = r.save; P.store(store, save);
-    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${r.drops.length ? `, gear: ${r.drops.map(it => esc(itemName(it))).join(', ')}` : ', no gear this time'}.`;
+    const agg = {}; r.drops.forEach(it => { agg[it] = (agg[it] || 0) + 1; });
+    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${r.drops.length ? `, gear: ${Object.entries(agg).map(([it, n]) => `${esc(itemName(it))}${n > 1 ? ` ×${n}` : ''}`).join(', ')}` : ', no gear this time'}.`;
     renderMission(); energyTick(true);
     const y = $('stDlgBox').querySelector(`[data-sweep="${n}"]`); if (y && !y.disabled) y.focus(); else $('stDlgClose').focus();
   }
+  let stCls = 'all'; // mission list: highlight missions that pay this class's gear
   function renderStoryList() {
     const c = chArt(stCh), l = c.legs[stLeg];
-    $('stList').innerHTML = `<h3 class="hp-h">Leg ${stLeg + 1} missions</h3>` + l.missions.map(m => {
-      const st = nodeState(m.id), best = SC.bestOf(save, m.id);
-      return `<button class="st-row ${st} t-${m.type}${m.id === stSel ? ' sel' : ''}" data-mid="${m.id}"${m.id === stSel ? ' aria-current="true"' : ''}>
-        <span class="st-num">${m.number}</span><span class="st-rt">${esc(missionTitle(m.id))}${m.type !== 'regular' ? ` <span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span>` : ''}</span>
+    // farming route: every mission pays one class's gear; the filter highlights the missions for one class
+    const filt = `<label class="st-cf">Gear for <select id="stClass">${['all', ...P.classIds()].map(c => `<option value="${c}"${c === stCls ? ' selected' : ''}>${c === 'all' ? 'All classes' : esc(className(c))}</option>`).join('')}</select></label>`;
+    $('stList').innerHTML = `<h3 class="hp-h">Leg ${stLeg + 1} missions</h3>${filt}` + l.missions.map(m => {
+      const st = nodeState(m.id), best = SC.bestOf(save, m.id), lc = SC.lootOf(m.id, D).cls, off = stCls !== 'all' && lc !== stCls;
+      return `<button class="st-row ${st} t-${m.type}${m.id === stSel ? ' sel' : ''}${off ? ' off' : ''}" data-mid="${m.id}"${m.id === stSel ? ' aria-current="true"' : ''}>
+        <span class="st-num">${m.number}</span><span class="st-rt">${esc(missionTitle(m.id))}${m.type !== 'regular' ? ` <span class="st-badge t-${m.type}">${ST_TYPE[m.type]}</span>` : ''}${lc ? ` <span class="st-gc">${esc(className(lc))} gear</span>` : ''}</span>
         <span class="st-rs">${st === 'locked' ? '🔒' : best ? starRow(best) : '<em>Next</em>'}</span><span class="st-rc">⚡${SC.costOf(m.id, D)}</span></button>`;
     }).join('');
   }
@@ -1588,12 +1849,14 @@
   $('stLegs').addEventListener('click', e => { const b = e.target.closest('[data-leg]'); if (!b) return; stLeg = +b.dataset.leg;
     const ms = chArt(stCh).legs[stLeg].missions, pick = ms.find(m => nodeState(m.id) === 'current') || ms[0]; selectMission(pick.id, true); scrollToNode(pick.id); });
   $('stMap').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) selectMission(b.dataset.mid, false, true); });
+  $('stList').addEventListener('change', e => { if (e.target.id !== 'stClass') return; stCls = e.target.value; renderStoryList(); const sel2 = $('stClass'); if (sel2) sel2.focus(); });
   $('stList').addEventListener('click', e => { const b = e.target.closest('[data-mid]'); if (b) { scrollToNode(b.dataset.mid); selectMission(b.dataset.mid, true, true); } });
   $('stPanel').addEventListener('click', e => { if (e.target.closest('#stOpen')) openMission(stSel); });
   $('stDlg').addEventListener('click', e => {
     if (e.target === $('stDlg') || e.target.closest('#stDlgClose')) return closeMission();
     if (e.target.closest('#stFight')) { const mid = stDlg; stDlg = null; $('stDlg').hidden = true; document.body.classList.remove('dlg-open');
       storyCtx = { mid, token: null }; tab = 'heroes'; focusId = null; show('squad'); renderSquad(); return; }
+    if (e.target.closest('[data-loot]')) return inspect(e);
     if (e.target.closest('#stSwNo')) { stAsk = null; renderMission(); const b = $('stDlgBox').querySelector('[data-sweep]'); if (b) b.focus(); return; }
     if (e.target.closest('#stSwYes')) { if (stAsk) doSweep(stAsk.n, stAsk.seq); return; }
     const sw = e.target.closest('[data-sweep]'); if (!sw || sw.disabled) return;
@@ -1601,6 +1864,10 @@
     stAsk = { n: sw.dataset.sweep === 'max' ? 'max' : +sw.dataset.sweep, seq: save.story.seq }; stNote = '';
     renderMission(); const y = $('stSwYes'); if (y) y.focus();
   });
+  const inspect = e => { const t = e.target.closest && e.target.closest('[data-loot]'); if (!t || !stDlg) return;
+    stLoot = t.dataset.loot; const LT = SC.lootOf(stDlg, D); $('mdLootInfo').innerHTML = lootInfo(stLoot, LT);
+    $('stDlgBox').querySelectorAll('[data-loot]').forEach(b => b.setAttribute('aria-pressed', b === t)); };
+  $('stDlg').addEventListener('mouseover', inspect); $('stDlg').addEventListener('focusin', inspect);
   $('stDlg').addEventListener('keydown', e => { // keep Tab inside the open panel
     if (e.key !== 'Tab') return;
     const f = [...$('stDlgBox').querySelectorAll('button:not([disabled])')]; if (!f.length) return;
@@ -1644,7 +1911,7 @@
       <p>${rep.win ? `${res.stars} star${res.stars === 1 ? '' : 's'} this time, best ${res.best}.${res.stars < 3 ? ' 3 stars needs a win where nobody falls, even if they get back up.' : ' Auto Finish is open for this mission.'}`
         : 'No stars and no rewards. The Energy for this try stays spent.'}
       ${res.prevBest > res.stars ? ` Your best here stays ${res.prevBest} star${res.prevBest === 1 ? '' : 's'}.` : ''}</p>
-      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero · ${res.drops.length ? `${res.drops.length} gear` : 'no gear this time'}</p>` : ''}`;
+      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero · ${res.drops.length ? `gear: ${res.drops.map(it => esc(itemName(it))).join(', ')}` : 'no gear this time'}</p>` : ''}`;
     resultDetails(rep, res);
     const nxt = res.unlocked || (rep.win && SC.nextId(mid, D));
     $('rNext').hidden = !(rep.win && nxt && SC.isUnlocked(save, nxt, D));
@@ -1660,7 +1927,17 @@
   $('rNext').addEventListener('click', () => { const mid = $('rNext').dataset.mid; storyCtx = null; openStory(mid); });
   $('invClose').addEventListener('click', () => { show('hub'); renderHub(); });
   $('invTabs').addEventListener('click', e => { const t = e.target.closest('[data-itab]'); if (t) { invTab = t.dataset.itab; renderInv(); } });
-  $('invGrid').addEventListener('click', e => { const t = e.target.closest('[data-item]'); if (t) { invSel = t.dataset.item; renderInv(true); } });
+  $('invGrid').addEventListener('click', e => {
+    const t = e.target.closest('[data-item]'); if (t) { invSel = t.dataset.item; renderInv(true); return; }
+    const c = e.target.closest('[data-icls]'), r = e.target.closest('[data-irar]');
+    if (c || r) { if (c) invCls = c.dataset.icls; else invRar = r.dataset.irar; renderInv();
+      const again = $('invGrid').querySelector(c ? `[data-icls="${c.dataset.icls}"]` : `[data-irar="${r.dataset.irar}"]`); if (again) again.focus(); return; }
+    if (e.target.closest('#invBackup')) { // the untouched pre-migration save, as a file the player keeps
+      const raw = backupRaw(); if (!raw) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+      a.download = 'heros-unite-save-before-class-gear.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+  });
   $('invGrid').addEventListener('keydown', e => { // arrow keys move the selection through the grid
     const tiles = [...$('invGrid').querySelectorAll('[data-item]')], i = tiles.findIndex(t => t === document.activeElement); if (i < 0) return;
     const cols = Math.max(1, tiles.filter(t => t.offsetTop === tiles[0].offsetTop).length);
@@ -1677,23 +1954,54 @@
   $('hNext').addEventListener('click', () => stepHero(1));
   $('heroClose').addEventListener('click', () => { show('heroes'); renderHeroes(); });
   $('heroTabs').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; heroTab = b.dataset.htab; renderHero(); const n = $('heroTabs').querySelector(`[data-htab="${heroTab}"]`); if (n) n.focus(); });
-  function tryEquip(slot) {
-    const r = P.equip(save, heroId, slot, D);
-    if (r.ok) { save = r.save; P.store(store, save); toast(`Equipped ${itemName(P.itemId(slot, P.gearOf(save, heroId).star))}.`); renderHero(); return; }
-    const g = P.gearOf(save, heroId);
-    toast(r.reason === 'filled' ? `${itemName(P.itemId(slot, g.star))} is equipped.` : `No ${itemName(P.itemId(slot, g.star))} yet. It drops from Rift Bosses.`);
+  function tryEquip(slot, item) {
+    const r = P.equip(save, heroId, slot, D, item);
+    if (r.ok) { save = r.save; P.store(store, save); toast(`Equipped ${itemName(r.item)}.`); renderHero(); return; }
+    const f = P.fitFor(save, heroId, slot, D), want = f.item ? itemName(f.item) : 'gear';
+    toast(r.reason === 'filled' ? `${want} is equipped.` : r.reason === 'wrong-class' ? `${itemName(item)} is ${itemKind(item)} gear. ${nm(heroDef(heroId))} can’t wear it.`
+      : r.reason === 'wrong-tier' ? `${itemName(item)} needs a ${parseItem(item).star}★ hero.` : r.reason === 'missing' ? `No ${want} yet. It drops in Story missions.` : 'That can’t be equipped.');
   }
   $('heroShow').addEventListener('click', e => {
     const sl = e.target.closest('[data-slot]'); if (sl) return tryEquip(sl.dataset.slot);
+    if (e.target.closest('#hTrain')) {
+      const r = P.trainHero(save, heroId, D), cost = P.heroTrainCost(P.heroProgress(save, heroId).level, D);
+      if (!r.ok) return toast(r.reason === 'no-marks' ? `Training costs ${cost} ${markName('hero')}; you have ${P.marksOf(save).hero}. Claim Quest rewards to earn more.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train right now.');
+      save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} trained to level ${r.level} (−${r.cost} ${markName('hero')}).`);
+      const b = $('hTrain'); if (b) b.focus(); return;
+    }
     if (e.target.closest('#hPrestige')) {
       const r = P.prestige(save, heroId, D); if (!r.ok) return;
       save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} is now ${r.star}★! All stats up.`);
       const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) { st.classList.remove('glow'); void st.offsetWidth; st.classList.add('glow'); }
     }
   });
-  $('heroShow').addEventListener('click', e => { if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); } });
+  $('heroShow').addEventListener('click', e => {
+    if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); }
+    if (e.target.closest('#hHit')) { // the hurt frame at its real hold, same as a confirmed hit in battle
+      const pic = $('heroShow').querySelector('.hp-stage .pic'), def = S.PIC[heroId], st = pic && pic.querySelector('.still');
+      if (!pic || REDUCE || !def.poses || !def.poses.hurt || st.getAnimations().length) return;
+      const [n, ms] = def.poses.hurt, el = poseEl(pic, n); if (!el) return;
+      track(el, [[0, 1], [ms - 0.3, 1], [ms, 0]], ms); track(st, [[0, 0], [ms - 0.3, 0], [ms, 1]], ms);
+    }
+  });
+  let glLock = 0; // one deliberate click: ignore repeats for a moment after a purchase
   $('heroTab').addEventListener('click', e => {
-    const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot);
+    const og = e.target.closest('.gl-opt[data-glyph]');
+    if (og) { glSel = { hero: heroId, id: og.dataset.glyph }; renderHero(); const b = $('heroTab').querySelector(`.gl-opt[data-glyph="${og.dataset.glyph}"]`); if (b) b.focus(); return; }
+    const gb = e.target.closest('#glBuy');
+    if (gb) {
+      if (performance.now() < glLock) return;
+      if (gb.dataset.hero !== heroId) return renderHero(); // a card left over from another hero never spends
+      const r = P.buyGlyph(save, gb.dataset.hero, gb.dataset.glyph, +gb.dataset.rank, D);
+      if (!r.ok) { renderHero(); const i = r.info || P.glyphInfo(save, heroId, gb.dataset.glyph, D);
+        return toast(r.reason === 'stale' ? 'Already upgraded.' : i && WHY[r.reason] ? WHY[r.reason](i) : 'Can’t upgrade that.'); }
+      glLock = performance.now() + 400;
+      save = r.save; P.store(store, save); renderHero();
+      const o = E.glyphProfile(heroDef(heroId)).options.find(x => x.id === gb.dataset.glyph);
+      toast(`${o.name} is now rank ${r.rank} (−${fmt(r.cost)} Gold).`);
+      const again = $('glBuy'); if (again) again.focus(); return;
+    }
+    const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot, eq.dataset.item);
     const b = e.target.closest('[data-up]'); if (!b) return;
     tickSp();
     const r = P.upgradeSkill(save, b.dataset.up, b.dataset.tier, D);

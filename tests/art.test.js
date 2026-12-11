@@ -8,7 +8,10 @@ const D = require('../src/data.js');
 const FR = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'art', 'frames.json'), 'utf8'));
 
 const MAPPING = { 'Knight Reaver': 'stonekin-tank', 'Paladin Jay': 'alien-tank', Andy: 'bruiser', Zora: 'riftkin-mage',
-  Bowflex: 'wild-elf-sharpshooter', Guston: 'undead-disruptor', Kissamee: 'plantfolk-healer', Goober: 'goblin-drummer', Mishi: 'mishi' };
+  Bowflex: 'wild-elf-sharpshooter', Guston: 'undead-disruptor', Kissamee: 'plantfolk-healer', Goober: 'goblin-drummer', Mishi: 'mishi',
+  // roster expansion: bound by id, each to its own pack (Heros-Unite-Roster-Expansion/frames.json)
+  Wickett: 'wickett', Dockjaw: 'dockjaw', Alice: 'alice' };
+const PAL_PACKS = { Jakob: 'jakob', Sizzle: 'sizzle' }; // bonded Pals with battle reaction art
 
 test('each hero, found by name, is bound to the assigned pack', () => {
   for (const [name, pack] of Object.entries(MAPPING)) {
@@ -19,7 +22,12 @@ test('each hero, found by name, is bound to the assigned pack', () => {
     assert.equal(FR.bindings[name].pack, pack);
   }
   assert.equal(S.PIC.rift.pack, 'rift-lord', 'the boss');
-  for (const pal of D.pals) assert.equal(S.PIC[pal.id] && S.PIC[pal.id].pack, undefined, `pal ${pal.id} has no pack`);
+  for (const pal of D.pals) {
+    const want = PAL_PACKS[pal.name];
+    assert.equal(S.PIC[pal.id] && S.PIC[pal.id].pack, want, `pal ${pal.id} pack`);
+    if (want) { assert.equal(FR.bindings[pal.name].id, pal.id); assert.equal(FR.bindings[pal.name].pal, true); assert.ok(pal.bond, pal.id + ' is a bonded Pal'); }
+  }
+  assert.equal(Object.keys(PAL_PACKS).length, D.pals.filter(p => p.bond).length);
 });
 
 test('packs in use follow frames.json: action pose, attack order, holds, and the cut files exist', () => {

@@ -1,0 +1,308 @@
+{
+  "version": 1,
+  "backdrop": "assets/glyphs/glyph-atelier.webp",
+  "defaults": {
+    "rankCap": 5,
+    "ownerLevelBySocket": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "payment": "gold",
+    "suggestedUpgradeCost": [
+      75,
+      125,
+      200,
+      325,
+      500
+    ],
+    "tuningStatus": "proposed"
+  },
+  "common": {
+    "hp": {
+      "name": "Vital Core",
+      "stat": "hp",
+      "step": 0.01,
+      "units": "fraction of baseline max HP",
+      "icon": "assets/glyphs/hp.png"
+    },
+    "armor": {
+      "name": "Ironhide",
+      "stat": "armor",
+      "step": 0.015,
+      "units": "fraction of baseline Armor",
+      "icon": "assets/glyphs/armor.png"
+    },
+    "mdef": {
+      "name": "Spellward",
+      "stat": "mdef",
+      "step": 0.015,
+      "units": "fraction of baseline Magic Defense",
+      "icon": "assets/glyphs/mdef.png"
+    },
+    "patk": {
+      "name": "Force Edge",
+      "stat": "patk",
+      "step": 0.01,
+      "units": "fraction of baseline Physical Attack",
+      "icon": "assets/glyphs/patk.png"
+    },
+    "matk": {
+      "name": "Arcane Spark",
+      "stat": "matk",
+      "step": 0.01,
+      "units": "fraction of baseline Magic Attack",
+      "icon": "assets/glyphs/matk.png"
+    },
+    "apen": {
+      "name": "Armor Break",
+      "stat": "apen",
+      "step": 5,
+      "units": "flat Armor Penetration",
+      "icon": "assets/glyphs/apen.png"
+    },
+    "mpen": {
+      "name": "Prism Pierce",
+      "stat": "mpen",
+      "step": 5,
+      "units": "flat Magic Penetration",
+      "icon": "assets/glyphs/mpen.png"
+    },
+    "crit": {
+      "name": "Keen Strike",
+      "stat": "crit",
+      "step": 0.4,
+      "units": "critical chance percentage points",
+      "icon": "assets/glyphs/crit.png"
+    },
+    "dodge": {
+      "name": "Slipstream",
+      "stat": "dodge",
+      "step": 8,
+      "units": "flat Dodge rating",
+      "icon": "assets/glyphs/dodge.png"
+    }
+  },
+  "heroProfiles": {
+    "taunt": {
+      "name": "Knight Reaver",
+      "role": "Tank",
+      "common": [
+        "hp",
+        "armor",
+        "mdef"
+      ],
+      "signature": {
+        "id": "gatehold",
+        "name": "Gatehold",
+        "ability": "Come and Get It",
+        "hook": "taunt.duration",
+        "step": 0.1,
+        "units": "seconds of taunt",
+        "icon": "assets/glyphs/gatehold.png"
+      }
+    },
+    "warden": {
+      "name": "Paladin Jay",
+      "role": "Tank",
+      "common": [
+        "hp",
+        "mdef",
+        "matk"
+      ],
+      "signature": {
+        "id": "aegis-lattice",
+        "name": "Aegis Lattice",
+        "ability": "Hold the Line",
+        "hook": "barrier.amountScale",
+        "step": 0.02,
+        "units": "fraction more shield",
+        "icon": "assets/glyphs/aegis-lattice.png"
+      }
+    },
+    "anvil": {
+      "name": "Andy",
+      "role": "Bruiser",
+      "common": [
+        "patk",
+        "armor",
+        "hp"
+      ],
+      "signature": {
+        "id": "wardcrack",
+        "name": "Wardcrack",
+        "ability": "Drop the Anvil",
+        "hook": "smash.wardDamageScale",
+        "step": 0.02,
+        "units": "fraction more damage against active wards only",
+        "icon": "assets/glyphs/wardcrack.png"
+      }
+    },
+    "duelist": {
+      "name": "Zora",
+      "role": "Bruiser",
+      "common": [
+        "crit",
+        "dodge",
+        "apen"
+      ],
+      "signature": {
+        "id": "rift-finesse",
+        "name": "Rift Finesse",
+        "ability": "Thousand Cuts",
+        "hook": "flurry.fixedCritChance",
+        "step": 0.005,
+        "units": "critical chance fraction for Thousand Cuts; +0.5 percentage points per rank",
+        "icon": "assets/glyphs/rift-finesse.png"
+      }
+    },
+    "archer": {
+      "name": "Bowflex",
+      "role": "Sharpshooter",
+      "common": [
+        "patk",
+        "apen",
+        "crit"
+      ],
+      "signature": {
+        "id": "pinpoint",
+        "name": "Pinpoint",
+        "ability": "Rift Piercer",
+        "hook": "piercer.damageScale",
+        "step": 0.02,
+        "units": "fraction more Rift Piercer damage",
+        "icon": "assets/glyphs/pinpoint.png"
+      }
+    },
+    "hexer": {
+      "name": "Guston",
+      "role": "Disruptor",
+      "common": [
+        "matk",
+        "hp",
+        "mdef"
+      ],
+      "signature": {
+        "id": "lingering-latch",
+        "name": "Lingering Latch",
+        "ability": "Evil Eye",
+        "hook": "hex.duration",
+        "step": 0.1,
+        "units": "seconds of Evil Eye vulnerability duration",
+        "icon": "assets/glyphs/lingering-latch.png"
+      }
+    },
+    "healer": {
+      "name": "Kissamee",
+      "role": "Healer",
+      "common": [
+        "matk",
+        "hp",
+        "armor"
+      ],
+      "signature": {
+        "id": "brimming-cup",
+        "name": "Brimming Cup",
+        "ability": "Pond Blessing",
+        "hook": "mend.healScale",
+        "step": 0.02,
+        "units": "fraction more initial healing",
+        "icon": "assets/glyphs/brimming-cup.png"
+      }
+    },
+    "drummer": {
+      "name": "Goober",
+      "role": "Support",
+      "common": [
+        "hp",
+        "armor",
+        "dodge"
+      ],
+      "signature": {
+        "id": "encore",
+        "name": "Encore",
+        "ability": "War Beat",
+        "hook": "rally.attackBuffDuration",
+        "step": 0.1,
+        "units": "seconds of the attack buff duration, no change to energy granted",
+        "icon": "assets/glyphs/encore.png"
+      }
+    },
+    "mage": {
+      "name": "Mishi",
+      "role": "Mage",
+      "common": [
+        "matk",
+        "mpen",
+        "dodge"
+      ],
+      "signature": {
+        "id": "pearl-tide",
+        "name": "Pearl Tide",
+        "ability": "Abyssal Tide",
+        "hook": "tide.hitScale",
+        "step": 0.02,
+        "units": "fraction more direct hit damage only",
+        "icon": "assets/glyphs/pearl-tide.png"
+      }
+    },
+    "wickett": {
+      "name": "Wickett",
+      "role": "Healer",
+      "common": [
+        "matk",
+        "hp",
+        "mdef"
+      ],
+      "signature": {
+        "id": "steady-flame",
+        "name": "Steady Flame",
+        "ability": "Keep the Light",
+        "hook": "light.healScale",
+        "step": 0.02,
+        "units": "fraction more triggered heal",
+        "icon": "assets/glyphs/brimming-cup.png",
+        "iconNote": "Placeholder icon: reuses existing glyph art until a dedicated icon is drawn."
+      }
+    },
+    "dockjaw": {
+      "name": "Dockjaw",
+      "role": "Tank",
+      "common": [
+        "hp",
+        "armor",
+        "patk"
+      ],
+      "signature": {
+        "id": "reinforced-hatch",
+        "name": "Reinforced Hatch",
+        "ability": "Hatch Guard",
+        "hook": "hatch.takenCut",
+        "step": 0.01,
+        "units": "less of the transferred hit taken (share of damage)",
+        "icon": "assets/glyphs/gatehold.png",
+        "iconNote": "Placeholder icon: reuses existing glyph art until a dedicated icon is drawn."
+      }
+    },
+    "alice": {
+      "name": "Alice",
+      "role": "Disruptor",
+      "common": [
+        "matk",
+        "dodge",
+        "mpen"
+      ],
+      "signature": {
+        "id": "taut-thread",
+        "name": "Taut Thread",
+        "ability": "Pull the Strings",
+        "hook": "strings.duration",
+        "step": 0.2,
+        "units": "seconds longer the mark waits for an attack",
+        "icon": "assets/glyphs/lingering-latch.png",
+        "iconNote": "Placeholder icon: reuses existing glyph art until a dedicated icon is drawn."
+      }
+    }
+  }
+}

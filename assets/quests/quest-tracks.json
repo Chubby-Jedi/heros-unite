@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_notes": "Seed values: edit freely. Tracks are lifetime, not daily. Targets per track must be nondecreasing; targets above what the current release allows are hidden automatically. renames maps an old track id to a new one so claimed tiers carry over. A track's reward key picks a starterRewards entry (default: 'default').",
+  "_notes": "Seed values: edit freely. Tracks are lifetime, not daily. Targets per track must be nondecreasing; targets above what the current release allows are hidden automatically. renames maps an old track id to a new one so claimed tiers carry over. A track's reward key picks a starterRewards entry (default: 'default'). Rewards are Training Marks only.",
   "renames": {},
   "board": "assets/quests/expedition-board.webp",
   "icons": {
@@ -12,25 +12,19 @@
     "roles": "assets/quests/roles.png"
   },
   "starterRewards": {
+    "_notes": "Quest claims pay Training Marks only: heroMarks (spent on Hero levels) or palMarks (spent on Pal levels). No gear, Energy, Gold or skill points. Quantities are provisional.",
     "default": {
-      "kind": "gear",
-      "quantity": 1,
-      "star": 1,
-      "slotRotation": [
-        "weapon",
-        "helm",
-        "armor",
-        "charm",
-        "gloves",
-        "boots"
-      ]
+      "kind": "heroMarks",
+      "quantity": 2
     },
     "training": {
-      "kind": "skillPoints",
-      "quantity": 1,
-      "blockWhenFull": true
+      "kind": "heroMarks",
+      "quantity": 2
     },
-    "campaignEnergyEnabled": false
+    "pals": {
+      "kind": "palMarks",
+      "quantity": 3
+    }
   },
   "tracks": [
     {
@@ -228,7 +222,8 @@
         45,
         75,
         120
-      ]
+      ],
+      "reward": "pals"
     },
     {
       "id": "pal-partners",
@@ -242,7 +237,8 @@
       "targets": [
         1,
         2
-      ]
+      ],
+      "reward": "pals"
     },
     {
       "id": "trailblazer",

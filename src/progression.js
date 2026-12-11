@@ -3,11 +3,16 @@
   'use strict';
   const NODE = typeof module !== 'undefined' && module.exports;
   const DEFAULT_DATA = NODE ? require('./data.js') : root.HU_DATA;
+  const DEFAULT_CG = NODE ? require('./classgear.js') : root.HU_CLASS_GEAR;
+  const E = NODE ? require('./engine.js') : root.HU_ENGINE; // glyph profiles live with the stat rules
+  const DEFAULT_GLYPHS = NODE ? require('./glyphs.js') : root.HU_GLYPHS;
   const KEY = 'heros-unite-save-v1';
+  // A copy of the raw save from before the class-gear migration, written once and never overwritten.
+  const BACKUP_KEY = 'heros-unite-save-v1-backup-before-class-gear';
 
   function newSave(data) {
     data = data || DEFAULT_DATA;
-    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {}, gold: 0 };
+    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {}, gold: 0, gearV: 2, legacyInv: {}, marks: { hero: 0, pal: 0 }, palLevels: {} };
   }
 
   function heroProgress(save, id) { return save.heroes[id] || { level: 1, xp: 0 }; }
@@ -53,7 +58,8 @@
   function upgradeSkill(save, id, tier, data) {
     data = data || DEFAULT_DATA;
     const K = data.skills;
-    if (!data.heroes.some(h => h.id === id) || !TIERS.includes(tier)) return { ok: false, reason: 'no-such-skill', save };
+    const hd = data.heroes.find(h => h.id === id);
+    if (!hd || !TIERS.includes(tier) || !hd[tier]) return { ok: false, reason: 'no-such-skill', save }; // a kit without that tier
     const lv = skillLevel(save, id, tier);
     if (lv >= K.max) return { ok: false, reason: 'max-level', save };
     if ((save.sp || 0) < K.costPerLevel) return { ok: false, reason: 'no-points', save };
@@ -68,27 +74,68 @@
   }
 
   // ---- Gear and stars ----
-  // Item ids are '<slot>-<star>', e.g. 'helm-2' is the Uncommon helm. save.inv counts unequipped pieces.
-  const itemId = (slot, star) => slot + '-' + star;
+  // Item ids are '<classId>:<slot>:<tier>', e.g. 'bruiser:weapon:1' (a Common Bruiser weapon). Classes come from
+  // assets/class-gear/class-gear-art.json (src/classgear.js); a hero's class is the one whose role is the hero's live
+  // data.js role. save.inv counts unequipped class pieces. Pre-class saves kept generic '<slot>-<star>' pieces: those
+  // move once to save.legacyInv (see migrateGear) and can't be equipped. hero.slots[slot] = the item id worn there.
+  // New gear only comes from Story missions (campaign.js); nothing in this file creates an item.
+  const classIds = cg => Object.keys((cg || DEFAULT_CG).classes);
+  function classOf(heroId, data, cg) {
+    data = data || DEFAULT_DATA; cg = cg || DEFAULT_CG;
+    const h = data.heroes.find(x => x.id === heroId); if (!h) return null;
+    const hit = classIds(cg).filter(c => cg.classes[c].role === h.role);
+    return hit.length === 1 ? hit[0] : null; // no guessing: an unmapped or ambiguous role has no class gear
+  }
+  const itemId = (cls, slot, tier) => cls + ':' + slot + ':' + tier;
+  // { cls, slot, tier } for a valid class item, else null (legacy ids, unknown class/slot, tier out of range).
+  function parseItem(it, data, cg) {
+    data = data || DEFAULT_DATA; cg = cg || DEFAULT_CG;
+    const m = /^([a-z]+):([a-z]+):(\d+)$/.exec(String(it));
+    if (!m || !cg.classes[m[1]] || !data.gear.slots.some(s => s.id === m[2])) return null;
+    const tier = +m[3]; if (!(tier >= 1 && tier <= data.gear.maxStar)) return null;
+    return { cls: m[1], slot: m[2], tier };
+  }
   function gearOf(save, id) {
     const h = save.heroes[id] || {};
     return { star: h.star || 1, slots: Object.assign({}, h.slots) };
   }
   function gearAll(save) { const out = {}; for (const id in save.heroes) out[id] = gearOf(save, id); return out; }
   const isFull = (g, data) => data.gear.slots.every(sl => g.slots[sl.id]);
-  // Put one owned piece of this hero's current tier into an empty slot. Never throws: { ok, reason, save }.
-  function equip(save, id, slot, data) {
+  // The one piece that fits this hero's slot right now, or why nothing can go there.
+  function fitFor(save, id, slot, data, cg) {
     data = data || DEFAULT_DATA;
-    if (!data.heroes.some(h => h.id === id) || !data.gear.slots.some(s => s.id === slot)) return { ok: false, reason: 'no-such-slot', save };
-    const g = gearOf(save, id), item = itemId(slot, g.star);
-    if (g.slots[slot]) return { ok: false, reason: 'filled', save };
-    if (!((save.inv || {})[item] > 0)) return { ok: false, reason: 'missing', save };
+    if (!data.heroes.some(h => h.id === id) || !data.gear.slots.some(s => s.id === slot)) return { reason: 'no-such-slot' };
+    const cls = classOf(id, data, cg); if (!cls) return { reason: 'no-class' };
+    return { item: itemId(cls, slot, gearOf(save, id).star), cls };
+  }
+  // Why `item` can't go on hero `id` (null = it fits): class, slot and tier must all match.
+  function whyNot(save, id, item, data, cg) {
+    data = data || DEFAULT_DATA;
+    const p = parseItem(item, data, cg); if (!p) return 'not-class-gear';
+    const f = fitFor(save, id, p.slot, data, cg); if (f.reason) return f.reason;
+    if (p.cls !== f.cls) return 'wrong-class';
+    if (p.tier !== gearOf(save, id).star) return 'wrong-tier';
+    return null;
+  }
+  // Put one owned piece into an empty slot. item is optional (the UI passes the piece the player picked); it must be
+  // exactly this hero's class, that slot and the hero's current tier. Never throws: { ok, reason, save }.
+  function equip(save, id, slot, data, item, cg) {
+    data = data || DEFAULT_DATA;
+    const f = fitFor(save, id, slot, data, cg); if (f.reason) return { ok: false, reason: f.reason, save };
+    if (item != null) {
+      const p = parseItem(item, data, cg);
+      if (!p) return { ok: false, reason: 'not-class-gear', save };
+      if (p.slot !== slot) return { ok: false, reason: 'wrong-slot', save };
+      const why = whyNot(save, id, item, data, cg); if (why) return { ok: false, reason: why, save };
+    }
+    if (gearOf(save, id).slots[slot]) return { ok: false, reason: 'filled', save };
+    if (!((save.inv || {})[f.item] > 0)) return { ok: false, reason: 'missing', save };
     const next = JSON.parse(JSON.stringify(save)); next.inv = next.inv || {};
-    next.inv[item]--; if (!next.inv[item]) delete next.inv[item];
+    next.inv[f.item]--; if (!next.inv[f.item]) delete next.inv[f.item];
     const h = next.heroes[id] = Object.assign({ level: 1, xp: 0 }, next.heroes[id]);
-    h.slots = Object.assign({}, h.slots, { [slot]: true });
+    h.slots = Object.assign({}, h.slots, { [slot]: f.item });
     noteEquip(next);
-    return { ok: true, save: next };
+    return { ok: true, save: next, item: f.item };
   }
   // All six filled: +1 star and the slots empty for the next, rarer set.
   function prestige(save, id, data) {
@@ -102,25 +149,114 @@
     h.star = g.star + 1; h.slots = {};
     return { ok: true, save: next, star: h.star };
   }
-  // Rift drops: each piece goes to a random hero who fought and is a piece they still need at their star
-  // (an empty slot they don't already have a spare for); if nobody needs anything, a random piece for a random hero.
-  function rollDrops(save, heroIds, count, rng, data) {
-    const out = [], inv = Object.assign({}, save.inv);
-    for (let i = 0; i < count; i++) {
-      const needs = [];
-      for (const id of heroIds) {
-        const g = gearOf(save, id); if (g.star >= data.gear.maxStar && isFull(g, data)) continue;
-        for (const sl of data.gear.slots) { const it = itemId(sl.id, g.star); if (!g.slots[sl.id] && !(inv[it] > 0)) needs.push(it); }
+
+  // ---- Save migration: generic gear -> class gear (once, idempotent) ----
+  // gearV 2 = class gear. Equipped generic pieces are bound to the wearer's class (same slot, same tier: stats don't
+  // move). Unequipped generic stock can't be given a class without guessing, so it moves untouched to save.legacyInv,
+  // shown as a labeled legacy section; it can't be equipped or spent. Nothing is deleted, duplicated or re-rolled.
+  const GEAR_V = 2;
+  const needsGearMigration = s => !!s && !((s.gearV | 0) >= GEAR_V);
+  function migrateGear(save, data, cg) {
+    data = data || DEFAULT_DATA;
+    if (!needsGearMigration(save)) return save;
+    const next = JSON.parse(JSON.stringify(save));
+    for (const id in (next.heroes || {})) {
+      const h = next.heroes[id]; if (!h || !h.slots) continue;
+      const cls = classOf(id, data, cg); if (!cls) continue; // unknown hero: left exactly as it was
+      const star = h.star || 1;
+      for (const sl of data.gear.slots) {
+        const v = h.slots[sl.id]; if (!v) continue;
+        const p = parseItem(v, data, cg);
+        if (!(p && p.cls === cls && p.slot === sl.id && p.tier === star)) h.slots[sl.id] = itemId(cls, sl.id, star);
       }
-      let it;
-      if (needs.length) it = needs[Math.floor(rng() * needs.length)];
-      else {
-        const id = heroIds[Math.floor(rng() * heroIds.length)], g = gearOf(save, id);
-        it = itemId(data.gear.slots[Math.floor(rng() * data.gear.slots.length)].id, g.star);
-      }
-      inv[it] = (inv[it] || 0) + 1; out.push(it);
     }
+    const inv = {}, legacy = Object.assign({}, next.legacyInv);
+    for (const k in (next.inv || {})) {
+      const n = next.inv[k]; if (!(typeof n === 'number' && n > 0)) continue;
+      if (parseItem(k, data, cg)) inv[k] = n; else legacy[k] = (legacy[k] || 0) + n;
+    }
+    next.inv = inv; next.legacyInv = legacy; next.gearV = GEAR_V;
+    return next;
+  }
+
+  // ---- Training marks: quest currency spent on Hero and Pal levels ----
+  // save.marks = { hero, pal }. Only Quest claims add marks (grantMarks); only trainHero / trainPal spend them.
+  // A Hero purchase is one level through the normal XP path (it pays the XP still missing to the next level).
+  // A Pal purchase is one Pal level; Pal levels grow the Pal's passive by data.pals[].growth (see engine palAt).
+  const marksOf = save => { const m = save.marks || {}, n = x => (typeof x === 'number' && isFinite(x) && x > 0 ? Math.floor(x) : 0); return { hero: n(m.hero), pal: n(m.pal) }; };
+  function grantMarks(next, kind, qty) { const m = marksOf(next); m[kind] += Math.max(0, qty | 0); next.marks = m; }
+  const heroTrainCost = (level, data) => { const T = (data || DEFAULT_DATA).training.hero; return level >= (data || DEFAULT_DATA).levels.max ? null : T.costs[level]; };
+  const palLevel = (save, palId, data) => { data = data || DEFAULT_DATA; const v = (save.palLevels || {})[palId] | 0; return Math.min(Math.max(1, v), data.training.pal.max); };
+  function palLevelsOf(save, data) { const out = {}; for (const p of (data || DEFAULT_DATA).pals) out[p.id] = palLevel(save, p.id, data); return out; }
+  const palTrainable = pal => !!(pal && pal.growth && Object.keys(pal.growth).length);
+  const palTrainCost = (level, data) => { const T = (data || DEFAULT_DATA).training.pal; return level >= T.max ? null : T.costs[level]; };
+  function trainHero(save, id, data) {
+    data = data || DEFAULT_DATA;
+    if (!data.heroes.some(h => h.id === id)) return { ok: false, reason: 'no-such-hero', save };
+    const p = heroProgress(save, id), cost = heroTrainCost(p.level, data);
+    if (cost == null) return { ok: false, reason: 'max-level', save };
+    if (!(cost > 0)) return { ok: false, reason: 'bad-cost', save };
+    if (marksOf(save).hero < cost) return { ok: false, reason: 'no-marks', save };
+    const next = JSON.parse(JSON.stringify(save));
+    const m = marksOf(next); m.hero -= cost; next.marks = m;
+    const [g] = grantXp(next, [id], data.levels.xpToNext(p.level) - p.xp, data);
+    return { ok: true, save: next, cost, from: g.from, level: g.to };
+  }
+  function trainPal(save, palId, data) {
+    data = data || DEFAULT_DATA;
+    const pd = data.pals.find(p => p.id === palId);
+    if (!pd) return { ok: false, reason: 'no-such-pal', save };
+    if (!palTrainable(pd)) return { ok: false, reason: 'nothing-to-train', save }; // bonded Pals have no passive to grow
+    const lv = palLevel(save, palId, data), cost = palTrainCost(lv, data);
+    if (cost == null) return { ok: false, reason: 'max-level', save };
+    if (!(cost > 0)) return { ok: false, reason: 'bad-cost', save };
+    if (marksOf(save).pal < cost) return { ok: false, reason: 'no-marks', save };
+    const next = JSON.parse(JSON.stringify(save));
+    const m = marksOf(next); m.pal -= cost; next.marks = m;
+    next.palLevels = Object.assign({}, next.palLevels, { [palId]: lv + 1 });
+    return { ok: true, save: next, cost, from: lv, level: lv + 1 };
+  }
+
+  // ---- Glyphs: per hero, per glyph ranks bought with earned Gold ----
+  // save.glyphs = { heroId: { glyphId: rank } }. Missing = rank 0 (old saves are unchanged). Options, unlock levels,
+  // rank cap and Gold costs come from assets/glyphs/hero-glyphs.json (src/glyphs.js), never from screens.
+  // Option k (0-3: three stat glyphs, then the signature) unlocks at ownerLevelBySocket[k]; rank r -> r+1 costs
+  // suggestedUpgradeCost[r] Gold. Only buyGlyph changes ranks, and only by one.
+  function glyphRanks(save, heroId, data, G) {
+    data = data || DEFAULT_DATA;
+    const d = data.heroes.find(h => h.id === heroId), p = d && E.glyphProfile(d, G), raw = ((save && save.glyphs) || {})[heroId] || {}, out = {};
+    if (!p) return out;
+    for (const o of p.options) { const r = Math.floor(+raw[o.id]); if (r > 0 && isFinite(r)) out[o.id] = Math.min(r, p.cap); }
     return out;
+  }
+  function glyphsAll(save, data, G) { const out = {}; for (const h of (data || DEFAULT_DATA).heroes) { const r = glyphRanks(save, h.id, data, G); if (Object.keys(r).length) out[h.id] = r; } return out; }
+  // Everything the Glyphs tab needs about one option, from the same rules buyGlyph checks.
+  function glyphInfo(save, heroId, glyphId, data, G) {
+    data = data || DEFAULT_DATA; G = G || DEFAULT_GLYPHS;
+    const d = data.heroes.find(h => h.id === heroId), p = d && E.glyphProfile(d, G);
+    if (!p) return null;
+    const k = p.options.findIndex(o => o.id === glyphId); if (k < 0) return null;
+    const o = p.options[k], rank = glyphRanks(save, heroId, data, G)[glyphId] || 0, cap = p.cap;
+    const unlock = G.defaults.ownerLevelBySocket[k], lv = heroProgress(save, heroId).level;
+    const cost = rank < cap ? G.defaults.suggestedUpgradeCost[rank] : null, gold = Number.isFinite(save.gold) && save.gold > 0 ? Math.floor(save.gold) : 0;
+    const why = !o.available ? 'unavailable' : lv < unlock ? 'locked' : rank >= cap ? 'max-rank' : !(Number.isInteger(cost) && cost > 0) ? 'bad-cost' : gold < cost ? 'no-gold' : null;
+    return { hero: heroId, id: glyphId, socket: k, option: o, rank, cap, unlock, level: lv, cost, gold, why };
+  }
+  // One deliberate upgrade. expectRank is the rank the player was looking at: a second click or a stale screen gets
+  // 'stale' and pays nothing. Every rule is re-checked here, right before spending. Never throws: { ok, reason, save }.
+  function buyGlyph(save, heroId, glyphId, expectRank, data, G) {
+    data = data || DEFAULT_DATA;
+    const d = data.heroes.find(h => h.id === heroId);
+    if (!d) return { ok: false, reason: 'no-such-hero', save };
+    const info = glyphInfo(save, heroId, glyphId, data, G);
+    if (!info) return { ok: false, reason: 'not-this-hero', save }; // unknown id, or another hero's signature
+    if (expectRank !== info.rank) return { ok: false, reason: 'stale', save };
+    if (info.why) return { ok: false, reason: info.why, save, info };
+    const next = JSON.parse(JSON.stringify(save));
+    next.gold = info.gold - info.cost;
+    next.glyphs = Object.assign({}, next.glyphs);
+    next.glyphs[heroId] = Object.assign({}, glyphRanks(save, heroId, data, G), { [glyphId]: info.rank + 1 });
+    return { ok: true, save: next, rank: info.rank + 1, cost: info.cost };
   }
 
   // ---- Quest counters (save.quests.stats, see quests.js) ----
@@ -164,19 +300,12 @@
     let unlocked = null;
     if (opts.win && tier >= (next.tierUnlocked | 0) && tier + 1 < tiers.length) { next.tierUnlocked = tier + 1; unlocked = tier + 1; }
     const gains = grantXp(next, opts.heroIds, xp, data);
-    // gear drops (opts.rng: () => [0,1); without one there are no drops, which keeps old callers unchanged)
-    let drops = [];
-    if (opts.rng && data.gear) {
-      const n = opts.win ? data.gear.drops.win + tier : data.gear.drops.loss;
-      drops = rollDrops(next, opts.heroIds, n, opts.rng, data);
-      next.inv = next.inv || {};
-      for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
-    }
+    // Standalone Rift fights pay XP only. Gear comes from Story missions alone (campaign.js).
     const r = next.records[opts.key] || { w: 0, l: 0, best: null };
     if (opts.win) { r.w++; r.best = r.best == null ? opts.time : Math.min(r.best, opts.time); } else r.l++;
     next.records[opts.key] = r;
     if (opts.win) noteWin(next, { rift: true, tier, palId: opts.palId }, data);
-    return { save: next, gains, unlocked, drops };
+    return { save: next, gains, unlocked };
   }
 
   function load(storage) {
@@ -184,6 +313,12 @@
       const raw = storage && storage.getItem(KEY);
       if (!raw) return newSave();
       const s = JSON.parse(raw);
+      if (!s || typeof s !== 'object') return newSave();
+      if (needsGearMigration(s)) {
+        // keep the untouched original first; the migrated save is only written by the next store()
+        try { if (!storage.getItem(BACKUP_KEY)) storage.setItem(BACKUP_KEY, raw); } catch (e) { /* full storage: migrate anyway, nothing is lost */ }
+        return migrateGear(Object.assign(newSave(), s, { gearV: s.gearV | 0 }));
+      }
       return Object.assign(newSave(), s);
     } catch (e) { return newSave(); }
   }
@@ -192,7 +327,9 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { KEY, TIERS, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill, itemId, gearOf, gearAll, equip, prestige, rollDrops, grantXp, noteWin };
+  const api = { palTrainable, KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
+    classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear,
+    glyphRanks, glyphsAll, glyphInfo, buyGlyph, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

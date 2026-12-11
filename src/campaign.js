@@ -146,26 +146,42 @@
   const mix = h => { h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16; return h >>> 0; };
   // Displayed enemy level: chapter, +1 per later third of the chapter, +1 for the named boss. Shown, not a stat input.
   const levelOf = (p, boss) => p.ch + Math.floor((p.m - 1) / 15) + (boss ? 1 : 0);
+  // Regional families: chapter -> family (data.campaign.waves.chapterFamily); templates use role tokens (see data.js).
+  const BASE = { b1: 'mossguard', b2: 'thorn-hound', b3: 'shardbow' };
+  const familyOf = (p, W) => (W.families && W.chapterFamily ? W.families[W.chapterFamily[p.ch - 1]] || null : null);
+  const isSupport = (id, W) => { const R = W.roster[id]; return !!(R && (R.heal || (R.guard && R.guard.ally))); };
+  const isBolt = (id, W) => !!(W.roster[id] && W.roster[id].bolt);
+  const opening = (p) => p.ch === 1 && p.m <= 5 && p.kind === 'normal';
+  // The mission's three waves of enemy ids, before sizing. Fixed by the mission id (and leg): replays, the 3-star run,
+  // Auto Finish and the panel preview all see the same lineup.
   function waveSetOf(p, mid, W) {
-    if (p.kind !== 'normal') return W.sets[p.kind][hashOf(mid) % W.sets[p.kind].length];
-    const pool = p.ch === 1 && p.m <= 5 ? W.sets.opening : W.sets.normal;
-    return pool[hashOf(mid) % pool.length];
+    if (opening(p)) return W.sets.opening[hashOf(mid) % W.sets.opening.length];
+    const F = familyOf(p, W);
+    if (!F || !W.templates) {
+      const pool = p.kind === 'normal' ? W.sets.normal : W.sets[p.kind];
+      return pool[hashOf(mid) % pool.length];
+    }
+    const list = W.templates[p.kind], leg = Math.floor((p.m - 1) / 15);
+    const set = list[(hashOf(mid) + leg) % list.length].map(w => w.map(t => (t === 'BOSS' ? t : BASE[t] || F[t])));
+    const E = W.escort;
+    if (p.kind === 'normal' && E && p.ch >= E.fromChapter && mix(hashOf(`${mid}/escort`)) % E.every === 0) set[1] = set[1].concat(W.families[F.escort].D);
+    return set;
   }
-  // Size each wave of the template: a count from the chapter's [min, max] band (fixed per mission), trimming from the
-  // end (never the boss) or adding from W.fill. The template's own number of regular enemies is that wave's stat
-  // budget, so a bigger wave has weaker members and a smaller one stronger: returns [{ ids, share }] per wave.
+  // Size each wave: a count from the chapter's [min, max] band (fixed per mission), trimming from the end (never the
+  // boss) or adding from the family's own members. A wave keeps its template's stat budget, so a bigger wave has weaker
+  // members. Caps: one healer/shield-caster per wave; in early chapters one bolt-caster per wave. Returns [{ ids, share }].
   function sizedWaves(p, mid, W) {
     const set = waveSetOf(p, mid, W);
-    if (!W.sizes || (p.ch === 1 && p.m <= 5 && p.kind === 'normal')) return set.map(ids => ({ ids: ids.slice(), share: 1 }));
-    const band = W.sizes.filter(b => p.ch >= b.from).pop().w;
+    if (!W.sizes || opening(p)) return set.map(ids => ({ ids: ids.slice(), share: 1 }));
+    const F = familyOf(p, W), band = W.sizes.filter(b => p.ch >= b.from).pop().w;
+    const fill = F ? [F.T, F.D, F.E, F.S, 'thorn-hound', 'mossguard'] : W.fill;
+    const tank = F ? F.T : 'mossguard';
+    const ok = (ids, e) => !(isSupport(e, W) && ids.some(x => isSupport(x, W))) && !(p.ch <= (W.earlyCalm || 0) && isBolt(e, W) && ids.some(x => isBolt(x, W)));
     return set.map((tpl, wi) => {
       const h = mix(hashOf(`${mid}/w${wi + 1}`)), [lo, hi] = band[wi], n = Math.max(lo, Math.min(hi, lo + h % (hi - lo + 1)));
-      const ids = tpl.slice();
-      for (let k = 0; ids.length < n; k++) {
-        let e = W.fill[mix(hashOf(`${mid}/w${wi + 1}/${k}`)) % W.fill.length];
-        if (e === 'lantern-imp' && ids.includes('lantern-imp')) e = 'thorn-hound';
-        ids.push(e);
-      }
+      const ids = [];
+      for (const e of tpl) ids.push(e === 'BOSS' || ok(ids, e) ? e : tank);
+      for (let k = 0; ids.length < n; k++) { const e = fill[mix(hashOf(`${mid}/w${wi + 1}/${k}`)) % fill.length]; ids.push(ok(ids, e) ? e : tank); }
       while (ids.length > n && ids.some(x => x !== 'BOSS')) ids.splice(ids.lastIndexOf(ids.filter(x => x !== 'BOSS').pop()), 1);
       const budget = tpl.filter(x => x !== 'BOSS').length, regs = ids.filter(x => x !== 'BOSS').length;
       return { ids, share: regs ? budget / regs : 1 };
@@ -198,7 +214,11 @@
           armor: round(W.unit.def * (R.def || 1)) + defAdd, mdef: round(W.unit.def * (R.def || 1)) + defAdd,
           aspd: R.aspd, dmg: R.dmg, targets: R.targets,
           bolt: R.bolt ? Object.assign({}, R.bolt) : null, heal: R.heal ? Object.assign({}, R.heal) : null,
-          enrage: Object.assign({}, W.enrage), ward: null, mark: null,
+          guard: R.guard ? Object.assign({}, R.guard) : null,
+          // a telegraphed heavy hit on a back-row hero: hit x this enemy's own (scaled) attack, exact damage
+          mark: R.mark ? { times: R.mark.times.slice(), windup: R.mark.windup, slamDmg: round(W.unit.atk * R.atk * sc('dmg') * k * R.mark.hit) } : null,
+          ability: R.ability || null,
+          enrage: Object.assign({}, W.enrage), ward: null,
         };
       }),
     }));
@@ -207,7 +227,7 @@
   // What the mission panel shows for the final wave: built from encounter(), never from separate data.
   function finalWave(mid, data) {
     const e = encounter(mid, data); if (!e) return null;
-    return e.waves[e.waves.length - 1].enemies.map(f => ({ eid: f.eid, art: f.art, name: f.name, level: f.level, boss: !!f.boss }));
+    return e.waves[e.waves.length - 1].enemies.map(f => ({ eid: f.eid, art: f.art, name: f.name, level: f.level, boss: !!f.boss, ability: f.ability || null }));
   }
 
   // ---- Gold: earned in missions only, scaled by chapter and mission ------------------------------
@@ -218,6 +238,38 @@
     const repeat = (G.base + G.perChapter * (p.ch - 1) + G.perStep * Math.floor((p.m - 1) / G.everyMissions)) * (p.kind === 'normal' ? 1 : G.bossMult);
     return which === 'first' ? round(repeat * G.firstClearMult) : repeat;
   }
+  // ---- Loot: which items a Story win can drop ---------------------------------------------------------
+  // One immutable table per mission: { id, star, cls, total, picks: [{ cls, slot, item, weight, chance }] }. Every gear
+  // piece a win (or Auto Finish run) rolls is one weighted pick from it; the panel shows the same picks and chances.
+  // Items are class gear ('<class>:<slot>:<tier>'). Each regular table is one class and one slot group; any 14 missions
+  // in a row of a chapter cover all 7 classes x 6 slots at that chapter's tier, so every class/slot is farmable from
+  // chapter 1 mission 14 onward, whoever is in your lineup. Story is the only source of new gear in the game.
+  function lootOf(mid, data) {
+    const L = cfgOf(data).loot, p = parse(mid, data); if (!p || !L) return null;
+    const o = (L.overrides || {})[mid] || null;
+    const star = (o && o.star) || L.bands.find(b => p.ch <= b.lastChapter).star;
+    const classes = P.classIds(), groups = L.groups, nT = classes.length * groups.length;
+    let picks;
+    if (o && o.picks) picks = o.picks.map(([cls, slot, weight]) => ({ cls, slot, weight }));
+    else {
+      const i = p.m - 1, t = (i + L.chapterShift * (p.ch - 1)) % nT, cls = classes[Math.floor(t / groups.length)];
+      const g = groups[t % groups.length], r = (Math.floor(i / nT) + p.ch - 1) % g.length; // who gets the big weight rotates
+      picks = L.weights.map((weight, k) => ({ cls, slot: L.slots[g[(k + r) % g.length]], weight }));
+    }
+    picks = picks.filter(x => P.parseItem(P.itemId(x.cls, x.slot, star), data)); // a bad override entry drops nothing
+    const total = picks.reduce((a, x) => a + x.weight, 0);
+    const one = new Set(picks.map(x => x.cls)).size === 1 ? picks[0].cls : null;
+    return Object.freeze({ id: mid, star, cls: one, total, picks: Object.freeze(picks.map(x => Object.freeze({ cls: x.cls, slot: x.slot, item: P.itemId(x.cls, x.slot, star), weight: x.weight, chance: x.weight / total }))) });
+  }
+  function rollLoot(table, n, rng) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let r = rng() * table.total, pick = table.picks[table.picks.length - 1];
+      for (const x of table.picks) { if (r < x.weight) { pick = x; break; } r -= x.weight; }
+      out.push(pick.item);
+    }
+    return out;
+  }
   // Everything the mission panel lists as rewards for the NEXT win, from the same numbers settlement uses.
   // gear: guaranteed whole pieces; possible: chance (0-1) of one more piece ("Possible loot").
   function rewardsOf(save, mid, data) {
@@ -227,7 +279,11 @@
     return { first, gold: goldFor(mid, 'repeat', data) + (first ? goldFor(mid, 'first', data) : 0), goldRepeat: goldFor(mid, 'repeat', data),
       xp: R.xp + (first ? F.xp : 0), gear: Math.floor(R.drops) + (first ? Math.floor(F.drops) : 0),
       possible: [frac(R.drops), first ? frac(F.drops) : 0].filter(x => x > 0), cost: costOf(mid, data),
-      sweep: { gold: goldFor(mid, 'repeat', data), xp: R.xp, gear: Math.floor(R.drops), possible: frac(R.drops) } };
+      sweep: { gold: goldFor(mid, 'repeat', data), xp: R.xp, gear: Math.floor(R.drops), possible: frac(R.drops) },
+      // the same numbers split for the panel: what every win pays, and the one-time first-clear extra (null once cleared)
+      repeat: { gold: goldFor(mid, 'repeat', data), xp: R.xp, gear: Math.floor(R.drops), possible: frac(R.drops) },
+      firstBonus: first ? { gold: goldFor(mid, 'first', data), xp: F.xp, gear: Math.floor(F.drops), possible: frac(F.drops) } : null,
+      loot: lootOf(mid, data) };
   }
   const addGold = (save, n) => { save.gold = (fin(save.gold) && save.gold > 0 ? Math.floor(save.gold) : 0) + n; };
 
@@ -272,7 +328,7 @@
     } else { xp = C.rewards.loss.xp; gold = 0; }
     addGold(next, gold);
     const gains = P.grantXp(next, result.heroIds, xp, data);
-    const drops = dropN ? P.rollDrops(next, result.heroIds, dropN, rng, data) : [];
+    const drops = dropN ? rollLoot(lootOf(mid, data), dropN, rng) : []; // played wins only (dropN is 0 on a loss)
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
     if (result.win) P.noteWin(next, { palId: result.palId }, data); // quest credit: played wins only (never sweeps)
@@ -315,14 +371,15 @@
     st.seq++;
     const gains = P.grantXp(next, plan.heroIds, plan.xp, data);
     addGold(next, plan.gold);
-    let dropN = 0; for (let i = 0; i < plan.runs; i++) dropN += rollCount(plan.dropsEach, rng);
-    const drops = dropN ? P.rollDrops(next, plan.heroIds, dropN, rng, data) : [];
+    // each run rolls its own count, then each piece is a pick from the mission's loot table (the panel's table)
+    const table = lootOf(mid, data), drops = [];
+    for (let i = 0; i < plan.runs; i++) drops.push(...rollLoot(table, rollCount(plan.dropsEach, rng), rng));
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
     return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp, gold: plan.gold };
   }
 
   const api = { id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,
-    canSweep, starsFor, fallenCount, goldFor, rewardsOf, encounter, finalWave, bossBlock, startFight, settleFight, abandon, sweepPlan, sweep };
+    canSweep, starsFor, fallenCount, goldFor, rewardsOf, lootOf, rollLoot, encounter, finalWave, bossBlock, startFight, settleFight, abandon, sweepPlan, sweep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HU_CAMPAIGN = api;
 })(typeof window !== 'undefined' ? window : globalThis);

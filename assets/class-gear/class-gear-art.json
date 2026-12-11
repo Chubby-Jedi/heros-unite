@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "currencyNamesProposed": true,
+  "classes": {
+    "tank": {
+      "role": "Tank",
+      "setName": "Ironbastion",
+      "pieces": {
+        "weapon": {
+          "name": "Bastion Shield",
+          "icon": "assets/class-gear/tank-weapon.png"
+        },
+        "helm": {
+          "name": "Bastion Helm",
+          "icon": "assets/class-gear/tank-helm.png"
+        },
+        "armor": {
+          "name": "Bulwark Plate",
+          "icon": "assets/class-gear/tank-armor.png"
+        },
+        "charm": {
+          "name": "Tower Seal",
+          "icon": "assets/class-gear/tank-charm.png"
+        },
+        "gloves": {
+          "name": "Iron Gauntlets",
+          "icon": "assets/class-gear/tank-gloves.png"
+        },
+        "boots": {
+          "name": "Gateguard Boots",
+          "icon": "assets/class-gear/tank-boots.png"
+        }
+      }
+    },
+    "bruiser": {
+      "role": "Bruiser",
+      "setName": "Cindermaul",
+      "pieces": {
+        "weapon": {
+          "name": "Quarry Maul",
+          "icon": "assets/class-gear/bruiser-weapon.png"
+        },
+        "helm": {
+          "name": "Cinder Helm",
+          "icon": "assets/class-gear/bruiser-helm.png"
+        },
+        "armor": {
+          "name": "Scrap Brigandine",
+          "icon": "assets/class-gear/bruiser-armor.png"
+        },
+        "charm": {
+          "name": "Emberfang Talisman",
+          "icon": "assets/class-gear/bruiser-charm.png"
+        },
+        "gloves": {
+          "name": "Knuckle Wraps",
+          "icon": "assets/class-gear/bruiser-gloves.png"
+        },
+        "boots": {
+          "name": "Quarry Boots",
+          "icon": "assets/class-gear/bruiser-boots.png"
+        }
+      }
+    },
+    "mage": {
+      "role": "Mage",
+      "setName": "Astralweave",
+      "pieces": {
+        "weapon": {
+          "name": "Astral Staff",
+          "icon": "assets/class-gear/mage-weapon.png"
+        },
+        "helm": {
+          "name": "Starweave Hood",
+          "icon": "assets/class-gear/mage-helm.png"
+        },
+        "armor": {
+          "name": "Astralweave Robe",
+          "icon": "assets/class-gear/mage-armor.png"
+        },
+        "charm": {
+          "name": "Orrery Pendant",
+          "icon": "assets/class-gear/mage-charm.png"
+        },
+        "gloves": {
+          "name": "Spellthread Gloves",
+          "icon": "assets/class-gear/mage-gloves.png"
+        },
+        "boots": {
+          "name": "Starstep Boots",
+          "icon": "assets/class-gear/mage-boots.png"
+        }
+      }
+    },
+    "sharpshooter": {
+      "role": "Sharpshooter",
+      "setName": "Windstalker",
+      "pieces": {
+        "weapon": {
+          "name": "Windstalker Bow",
+          "icon": "assets/class-gear/sharpshooter-weapon.png"
+        },
+        "helm": {
+          "name": "Trailwatch Hood",
+          "icon": "assets/class-gear/sharpshooter-helm.png"
+        },
+        "armor": {
+          "name": "Ranger Coat",
+          "icon": "assets/class-gear/sharpshooter-armor.png"
+        },
+        "charm": {
+          "name": "Fletch Charm",
+          "icon": "assets/class-gear/sharpshooter-charm.png"
+        },
+        "gloves": {
+          "name": "Bowhand Gloves",
+          "icon": "assets/class-gear/sharpshooter-gloves.png"
+        },
+        "boots": {
+          "name": "Quietstep Boots",
+          "icon": "assets/class-gear/sharpshooter-boots.png"
+        }
+      }
+    },
+    "healer": {
+      "role": "Healer",
+      "setName": "Bloomward",
+      "pieces": {
+        "weapon": {
+          "name": "Bloomward Staff",
+          "icon": "assets/class-gear/healer-weapon.png"
+        },
+        "helm": {
+          "name": "Jadeleaf Hood",
+          "icon": "assets/class-gear/healer-helm.png"
+        },
+        "armor": {
+          "name": "Apothecary Mantle",
+          "icon": "assets/class-gear/healer-armor.png"
+        },
+        "charm": {
+          "name": "Rosepearl Pendant",
+          "icon": "assets/class-gear/healer-charm.png"
+        },
+        "gloves": {
+          "name": "Greenstitch Gloves",
+          "icon": "assets/class-gear/healer-gloves.png"
+        },
+        "boots": {
+          "name": "Meadowwalk Boots",
+          "icon": "assets/class-gear/healer-boots.png"
+        }
+      }
+    },
+    "support": {
+      "role": "Support",
+      "setName": "Rallycraft",
+      "pieces": {
+        "weapon": {
+          "name": "Signal Drums",
+          "icon": "assets/class-gear/support-weapon.png"
+        },
+        "helm": {
+          "name": "Signal Cap",
+          "icon": "assets/class-gear/support-helm.png"
+        },
+        "armor": {
+          "name": "Rally Vest",
+          "icon": "assets/class-gear/support-armor.png"
+        },
+        "charm": {
+          "name": "Signal Whistle",
+          "icon": "assets/class-gear/support-charm.png"
+        },
+        "gloves": {
+          "name": "Cadence Gloves",
+          "icon": "assets/class-gear/support-gloves.png"
+        },
+        "boots": {
+          "name": "Courier Boots",
+          "icon": "assets/class-gear/support-boots.png"
+        }
+      }
+    },
+    "disruptor": {
+      "role": "Disruptor",
+      "setName": "Veilhook",
+      "pieces": {
+        "weapon": {
+          "name": "Veilhook",
+          "icon": "assets/class-gear/disruptor-weapon.png"
+        },
+        "helm": {
+          "name": "Latchkeeper Cowl",
+          "icon": "assets/class-gear/disruptor-helm.png"
+        },
+        "armor": {
+          "name": "Unbound Coat",
+          "icon": "assets/class-gear/disruptor-armor.png"
+        },
+        "charm": {
+          "name": "Broken Lock",
+          "icon": "assets/class-gear/disruptor-charm.png"
+        },
+        "gloves": {
+          "name": "Trapwire Gloves",
+          "icon": "assets/class-gear/disruptor-gloves.png"
+        },
+        "boots": {
+          "name": "Shadowstep Boots",
+          "icon": "assets/class-gear/disruptor-boots.png"
+        }
+      }
+    }
+  },
+  "currencies": {
+    "heroTrainingMarks": {
+      "name": "Hero Training Marks",
+      "icon": "assets/quest-currencies/hero-training-mark.png"
+    },
+    "palTrainingMarks": {
+      "name": "Pal Training Marks",
+      "icon": "assets/quest-currencies/pal-training-mark.png"
+    }
+  }
+}
