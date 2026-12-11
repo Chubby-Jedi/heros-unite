@@ -1022,6 +1022,7 @@ body.dlg-open{overflow:hidden}
   .town .sign.open{font-size:15px;min-height:36px;padding:2px 10px 2px 4px}
   .town .sign .sgi{width:26px;height:26px}
   .town .l-arena{left:70%!important;top:40%!important}.town .l-forge{left:78%!important;top:53%!important}
+  .town .l-merch{left:30%!important;top:66%!important} /* phones: open ground below the Guild Hall */
 }
 
 /* ---- Arena ---- */
@@ -1474,3 +1475,53 @@ body.dlg-open{overflow:hidden}
 .ob-done{font:800 13px Nunito,sans-serif;color:#8fe3b0}
 .ob-row{display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:700px){.ob-wrap{margin:40px 10px 10px;padding:14px}.ob-wrap .ribbon{font-size:20px;padding:6px 18px}.ob-team{grid-template-columns:repeat(2,minmax(0,1fr))}.ob-banner{top:2%;font-size:14px;padding:8px 12px;white-space:nowrap}}
+
+/* ---- Town Merchant ---- */
+.l-merch .sgi{width:30px;height:30px;object-fit:contain;vertical-align:middle;margin-right:4px;border-radius:6px}
+.mc-head .mc-sub{margin:2px 0 0;font:700 13px Nunito,sans-serif;color:#cfd3ee}
+.mc-clock{display:grid;grid-template-columns:auto auto;align-items:end;column-gap:14px;padding:8px 14px;border-radius:12px;border:1px solid #9df0c055;background:#0e1a24e6;min-width:210px}
+.mc-clock small{grid-column:1/3;font:800 11px Nunito,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#9df0c0}
+.mc-clock b{font:800 24px/1.1 ui-monospace,Menlo,Consolas,monospace;color:#fff;font-variant-numeric:tabular-nums}
+.mc-clock span{font:800 10px Nunito,sans-serif;color:#b8bed8;letter-spacing:.5px}
+.mc-wallet{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.mc-coin{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:8px 12px;border-radius:12px;border:1px solid #ffffff2a;background:#141a33e8}
+.mc-coin>:first-child{grid-row:1/3}.mc-coin small{font:800 10px Nunito,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#e9c46a}
+.mc-coin b{font:800 18px Nunito,sans-serif;color:#fff;font-variant-numeric:tabular-nums}
+.mc-coin.mc-room{grid-template-columns:1fr}.mc-coin.mc-room small{color:#9fd8ff}
+.mc-ci{display:inline-grid;place-items:center;width:22px;height:22px;font-size:18px}.mc-coin .mk-ico,.mc-coin .vs-i{width:26px;height:26px}
+.mc-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mc-tabs{display:flex;gap:8px}
+.mc-tab{min-height:44px;padding:0 22px;border-radius:12px;border:2px solid #4a5280;background:#1a2040e8;color:#cfd3ee;font:800 16px Nunito,sans-serif;cursor:pointer}
+.mc-tab.on{border-color:#9df0c0;background:#1d3a3ae8;color:#fff}
+.mc-tab:focus-visible,.mc-btn:focus-visible,#mcBack:focus-visible,.mc-qb button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.mc-rule{margin:0;font:800 14px Nunito,sans-serif;color:#9df0c0}
+.mc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mc-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:2px solid #3a4468;background:#121830ee;box-shadow:0 4px 12px #0007}
+.mc-card.on{border-color:#ffe36a}.mc-card.sold{opacity:.72}.mc-card.limit .mc-ic{filter:saturate(.5)}
+.mc-ct{display:flex;gap:12px;align-items:flex-start}.mc-ct h3{margin:0;font:400 21px/1.1 "Lilita One",system-ui,sans-serif;color:#fff}
+.mc-ic{width:84px;height:84px;flex:none;border-radius:12px;object-fit:cover;background:#0a0e1e;border:1px solid #ffffff22}.mc-ic.gear{object-fit:contain;padding:6px}
+.mc-eff{margin:4px 0 0;font:800 14px Nunito,sans-serif;color:#9df0c0}.mc-k{margin:4px 0 0;font:700 12px Nunito,sans-serif;color:#b8bed8}
+.mc-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin-top:auto;border-radius:10px;border:0;background:linear-gradient(#f2cf86,#d6a95a);color:#2a1a08;font:800 16px Nunito,sans-serif;cursor:pointer}
+.mc-btn span{font-weight:800}.mc-btn .mc-ci{width:auto;font-size:14px}.mc-btn .mk-ico{width:20px;height:20px}.mc-btn .vs-i{width:20px;height:20px}
+.mc-btn.no{background:#3a3f5c;color:#d8dcf0;cursor:not-allowed}.mc-btn.sold{background:#262b45;color:#aab0cc;border:1px solid #ffffff22}
+.mc-why{margin:0;min-height:1em;font:700 12px Nunito,sans-serif;color:#ffcf9a}.mc-why:empty{display:none}.mc-why.bad{font-size:14px}
+.mc-empty{padding:22px;border-radius:14px;border:1px dashed #ffffff44;background:#121830e6;color:#dfe3f8;font:700 15px Nunito,sans-serif;text-align:center}.mc-empty b{font-size:18px;color:#fff}.mc-empty.warn{border-color:#ffb07a;color:#ffd0a8;padding:10px;text-align:left}
+.mc-confirm{padding:12px 16px;background:#1c2040}.mc-confirm:focus{outline:3px solid #ffe36a;outline-offset:2px}
+.mc-confirm h3{margin:0 0 6px;font:400 22px "Lilita One",system-ui,sans-serif;color:#fff}
+.mc-q{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mc-q li{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:#0e1326cc;border:1px solid #ffffff1c}
+.mc-q span{font:800 10px Nunito,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#e9c46a}.mc-q b{font:800 16px Nunito,sans-serif;color:#fff}.mc-q small{font:700 12px Nunito,sans-serif;color:#b8bed8}
+.mc-q .mk-ico,.mc-q .vs-i{width:18px;height:18px;vertical-align:middle}
+.mc-qb{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.mc-notes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mc-notes p{margin:0;padding:10px 14px;border-radius:12px;border:1px solid #ffffff22;background:#121830e6;font:700 13px Nunito,sans-serif;color:#cfd3ee}
+.mc-notes b{display:block;font:800 11px Nunito,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#e9c46a;margin-bottom:3px}
+@media(max-width:900px){.mc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+  .mc-head{flex-wrap:wrap}.mc-head .ar-crest{width:42px;height:42px}.mc-clock{width:100%;min-width:0}
+  .mc-wallet{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mc-grid,.mc-notes,.mc-q{grid-template-columns:minmax(0,1fr)}
+  .mc-tabs{width:100%}.mc-tab{flex:1;padding:0 8px;font-size:15px}
+  .mc-ic{width:64px;height:64px}.mc-ct h3{font-size:19px}
+  .mc-confirm{position:sticky;bottom:8px;z-index:5}.mc-q li{flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:8px;padding:6px 8px}
+}

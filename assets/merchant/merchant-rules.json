@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "tuningStatus": "playtest-defaults",
+  "rotation": {
+    "timezone": "UTC",
+    "period": "day",
+    "resetAt": "00:00",
+    "paidRefresh": false,
+    "isLocalPreview": true,
+    "preferChangedOfferFromPreviousDay": true
+  },
+  "art": {
+    "backdrop": "assets/merchant/merchant-hall.webp",
+    "townIcon": "assets/merchant/merchant-crest.webp"
+  },
+  "currencies": {
+    "gold": {
+      "label": "Gold",
+      "source": "Story Mode"
+    },
+    "heroMarks": {
+      "label": "Hero Training Marks",
+      "source": "Quests"
+    },
+    "palMarks": {
+      "label": "Pal Training Marks",
+      "source": "Quests"
+    },
+    "veilstones": {
+      "label": "Veilstones",
+      "source": "Outworld",
+      "requiresFeature": "outworld"
+    }
+  },
+  "supplies": {
+    "maxPurchasesPerOfferPerDay": 1,
+    "maxEnergyFromMerchantPerDay": 50,
+    "slots": [
+      {
+        "slot": "stamina",
+        "candidates": [
+          "spark-draft",
+          "trail-draft"
+        ]
+      },
+      {
+        "slot": "training",
+        "candidates": [
+          "trail-drills",
+          "vanguard-drills",
+          "pal-field-kit",
+          "pal-supply-satchel"
+        ]
+      },
+      {
+        "slot": "study",
+        "candidates": [
+          "focused-practice",
+          "quick-study"
+        ]
+      },
+      {
+        "slot": "hero-exchange",
+        "candidates": [
+          "camp-refill",
+          "camp-notes"
+        ]
+      },
+      {
+        "slot": "pal-exchange",
+        "candidates": [
+          "trail-companion",
+          "practice-treats"
+        ]
+      },
+      {
+        "slot": "outworld-exchange",
+        "requiresFeature": "outworld",
+        "candidates": [
+          "rift-tonic",
+          "rift-study"
+        ]
+      }
+    ],
+    "catalog": [
+      {
+        "id": "spark-draft",
+        "name": "Spark Draft",
+        "tender": {
+          "currency": "gold",
+          "price": 320
+        },
+        "reward": {
+          "kind": "energy",
+          "quantity": 20
+        },
+        "asset": "assets/merchant/spark-draft.webp"
+      },
+      {
+        "id": "trail-draft",
+        "name": "Trail Draft",
+        "tender": {
+          "currency": "gold",
+          "price": 550
+        },
+        "reward": {
+          "kind": "energy",
+          "quantity": 30
+        },
+        "asset": "assets/merchant/spark-draft.webp"
+      },
+      {
+        "id": "trail-drills",
+        "name": "Trail Drills",
+        "tender": {
+          "currency": "gold",
+          "price": 240
+        },
+        "reward": {
+          "kind": "heroMarks",
+          "quantity": 8
+        },
+        "asset": "assets/merchant/hero-training.webp"
+      },
+      {
+        "id": "vanguard-drills",
+        "name": "Vanguard Drills",
+        "tender": {
+          "currency": "gold",
+          "price": 440
+        },
+        "reward": {
+          "kind": "heroMarks",
+          "quantity": 14
+        },
+        "asset": "assets/merchant/hero-training.webp"
+      },
+      {
+        "id": "pal-field-kit",
+        "name": "Pal Field Kit",
+        "tender": {
+          "currency": "gold",
+          "price": 210
+        },
+        "reward": {
+          "kind": "palMarks",
+          "quantity": 7
+        },
+        "asset": "assets/merchant/pal-training.webp"
+      },
+      {
+        "id": "pal-supply-satchel",
+        "name": "Pal Supply Satchel",
+        "tender": {
+          "currency": "gold",
+          "price": 380
+        },
+        "reward": {
+          "kind": "palMarks",
+          "quantity": 12
+        },
+        "asset": "assets/merchant/pal-training.webp"
+      },
+      {
+        "id": "focused-practice",
+        "name": "Focused Practice",
+        "tender": {
+          "currency": "gold",
+          "price": 400
+        },
+        "reward": {
+          "kind": "skillPoints",
+          "quantity": 3
+        },
+        "asset": "assets/merchant/focus-scroll.webp"
+      },
+      {
+        "id": "quick-study",
+        "name": "Quick Study",
+        "tender": {
+          "currency": "gold",
+          "price": 690
+        },
+        "reward": {
+          "kind": "skillPoints",
+          "quantity": 5
+        },
+        "asset": "assets/merchant/focus-scroll.webp"
+      },
+      {
+        "id": "camp-refill",
+        "name": "Camp Refill",
+        "tender": {
+          "currency": "heroMarks",
+          "price": 15
+        },
+        "reward": {
+          "kind": "energy",
+          "quantity": 15
+        },
+        "asset": "assets/merchant/spark-draft.webp"
+      },
+      {
+        "id": "camp-notes",
+        "name": "Camp Notes",
+        "tender": {
+          "currency": "heroMarks",
+          "price": 22
+        },
+        "reward": {
+          "kind": "skillPoints",
+          "quantity": 4
+        },
+        "asset": "assets/merchant/focus-scroll.webp"
+      },
+      {
+        "id": "trail-companion",
+        "name": "Trail Companion",
+        "tender": {
+          "currency": "palMarks",
+          "price": 14
+        },
+        "reward": {
+          "kind": "energy",
+          "quantity": 15
+        },
+        "asset": "assets/merchant/spark-draft.webp"
+      },
+      {
+        "id": "practice-treats",
+        "name": "Practice Treats",
+        "tender": {
+          "currency": "palMarks",
+          "price": 21
+        },
+        "reward": {
+          "kind": "skillPoints",
+          "quantity": 4
+        },
+        "asset": "assets/merchant/focus-scroll.webp"
+      },
+      {
+        "id": "rift-tonic",
+        "name": "Rift Tonic",
+        "tender": {
+          "currency": "veilstones",
+          "price": 12
+        },
+        "reward": {
+          "kind": "energy",
+          "quantity": 25
+        },
+        "asset": "assets/merchant/rift-tonic.webp"
+      },
+      {
+        "id": "rift-study",
+        "name": "Rift Study",
+        "tender": {
+          "currency": "veilstones",
+          "price": 17
+        },
+        "reward": {
+          "kind": "skillPoints",
+          "quantity": 5
+        },
+        "asset": "assets/merchant/focus-scroll.webp"
+      }
+    ]
+  },
+  "quartermaster": {
+    "offerCountMax": 6,
+    "maxGearPurchasesPerDay": 1,
+    "tender": "gold",
+    "maxGearTier": 2,
+    "priceByTier": {
+      "1": 450,
+      "2": 950
+    },
+    "quantity": 1,
+    "inventoryKeyPattern": "<class>:<slot>:<tier>",
+    "poolRequiresActualClearedStoryDrop": true,
+    "requiresOwnedClassAtOpening": true
+  }
+}

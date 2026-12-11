@@ -207,8 +207,9 @@
 
     // Gear: six slots around each hero. Fill all six to Prestige: the hero's Prestige tier (portrait border) goes up one,
     // the slots empty, and the next set is a rarer tier with bigger bonuses. Prestige is gear only: it never touches Soul
-    // Stars (src/soulforge.js), and Soul Stars never change it. Every piece is class gear (class-gear-art.json) and only drops in Story missions
-    // (never sold, crafted or paid by quests; standalone Rift fights pay XP only).
+    // Stars (src/soulforge.js), and Soul Stars never change it. Every piece is class gear (class-gear-art.json) from Story and limited Merchant stock:
+    // Story missions drop it; the Merchant's Quartermaster re-sells a few Common/Uncommon pieces those cleared missions already
+    // drop, for earned Gold, one a day (src/merchant.js). Never crafted or paid by quests; standalone Rift fights pay XP only.
     gear: {
       maxPrestige: 6,
       prestigeBonus: 0.1, // every Prestige tier above Common: all stats +10% (more than a full set adds, so Prestige is always a step up)

@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD, MC = window.HU_MERCHANT;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -55,7 +55,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'onboard', 'outworld', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'onboard', 'outworld', 'merchant', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -1550,7 +1550,7 @@
       <li>Reward: ${OW.rules().rewards.winBase} Veilstones at rank 1, +${OW.WIN_PER_RANK} per rank, up to ${OW.rules().rewards.winCap}. Difficulty keeps rising after the reward caps.</li>
       <li>A loss, a timeout, giving up or a reload costs nothing and changes nothing. No Energy, no entry fee, no paid retries.</li>
       <li>Heroes fight with their Story builds: level, skills, gear, Glyphs, Soul Stars and skins. Relics stay Story/Rift only; no Pal.</li>
-      <li>Veilstones level hero Skins (hero page → Skins). They aren’t sold and buy nothing else.</li></ul>`;
+      <li>Veilstones level hero Skins (hero page → Skins), their main use. They aren’t sold. The Town Merchant’s Rift slot also takes a few for Energy or Skill Points.</li></ul>`;
   }
   function owPick(id) {
     const b = owSel.boss, line = owLineup(b), i = line.indexOf(id);
@@ -2236,6 +2236,156 @@
     } finally { sfBusy = false; }
   }
   $('goSoul').addEventListener('click', openSoulforge);
+
+  // ---------------- Town Merchant (merchant.js): earned currency only, new stock at 00:00 UTC ----------------
+  // The day's board is minted on the first open of a UTC day and stored; after that only funds and caps update.
+  const mcPic = src => (src && window.HU_MERCHANT_PICS && HU_MERCHANT_PICS[src]) || src;
+  let mcSel = { stall: 'supplies' }, mcQuote = null, mcLock = 0, mcTimer = null, mcErr = null;
+  const MC_CUR = {
+    gold: { name: 'Gold', src: 'Gold comes from Story wins.', icon: () => '<b class="ic gold mc-ci">●</b>' },
+    heroMarks: { name: () => markName('hero'), src: 'Hero Training Marks come from Quests.', icon: () => markIcon('hero') },
+    palMarks: { name: () => markName('pal'), src: 'Pal Training Marks come from Quests.', icon: () => markIcon('pal') },
+    veilstones: { name: 'Veilstones', src: 'Veilstones come from Outworld boss wins.', icon: () => veil('mc-ci vs-i') },
+  };
+  const curName = c => { const x = MC_CUR[c]; return typeof x.name === 'function' ? x.name() : x.name; };
+  const MC_REWARD = { energy: 'Story Energy', skillPoints: 'Skill Points', heroMarks: () => markName('hero'), palMarks: () => markName('pal') };
+  const rewardName = k => { const x = MC_REWARD[k]; return typeof x === 'function' ? x() : x; };
+  const hms = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = t % 60; return [h, m, s2].map(x => String(x).padStart(2, '0')).join(':'); };
+  // Adopt the latest stored save, then mint today's board if this is the first open of the UTC day. A failed write keeps
+  // showing the board but says so: nothing can be bought until it saves.
+  function mcBoard() {
+    const base = diskSave() || save, r = MC.open(base, Date.now(), { data: D });
+    if (!r.ok) { mcErr = 'The device clock can’t be read, so no stock is shown. Nothing was changed.'; return null; }
+    if (r.changed) { if (!P.store(store, r.save)) { mcErr = 'Couldn’t save today’s stock. Free up browser storage, then reopen the Merchant.'; save = r.save; return r.board; } mcQuote = null; }
+    mcErr = null; save = r.save; return r.board;
+  }
+  function openMerchant() {
+    pgCtx = null; running = false; mcQuote = null;
+    const bg = $('mcBg'); if (!bg.getAttribute('src')) bg.src = mcPic(MC.RULES.art.backdrop);
+    $('mcCrest').src = mcPic(MC.RULES.art.townIcon);
+    show('merchant'); renderMerchant(); $('mcBack').focus({ preventScroll: true });
+    clearInterval(mcTimer); mcTimer = setInterval(mcTick, 1000);
+  }
+  function mcTick() {
+    if ($('merchant').hidden) { clearInterval(mcTimer); mcTimer = null; return; }
+    const st = MC.stateOf(save), key = MC.dayKey(Date.now());
+    if (st && st.day && key && key > st.day.key) { renderMerchant(); toast('New stock is in. Anything you hadn’t confirmed was not bought.'); return; }
+    mcClock();
+  }
+  function mcClock() {
+    const ms = MC.msToRollover(Date.now()), st = MC.stateOf(save), back = st && st.day && MC.dayKey(Date.now()) < st.day.key;
+    $('mcClock').innerHTML = ms == null ? '<small>New stock</small><b>—</b><span>Clock unavailable</span>'
+      : `<small>${back ? 'Clock set back: today’s stock stays' : 'New stock in'}</small><b>${hms(ms)}</b><span>00:00 UTC daily</span>`;
+    $('mcClock').setAttribute('aria-label', ms == null ? 'New stock time unavailable' : `New stock in ${hms(ms)}, at 00:00 UTC`);
+  }
+  function mcWhy(i) {
+    const L = i.listing, cn = curName(i.currency), q = L.reward ? L.reward.quantity : 1, rm = i.rooms;
+    switch (i.why) {
+      case 'sold': return i.gear ? 'Sold out: you bought this one today.' : 'Sold out today. New stock at 00:00 UTC.';
+      case 'gear-limit': return 'Daily gear limit reached: 1 gear purchase a day.';
+      case 'energy-cap': return `Merchant Energy is capped at ${MC.RULES.supplies.maxEnergyFromMerchantPerDay} a day (${i.capLeft} left today), so +${q} won’t fit.`;
+      case 'energy-room': return `Energy is ${fmt(rm.energy)} / ${fmt(rm.energyCap)}: no room for +${q}.`;
+      case 'sp-room': return `Skill Points are ${rm.sp} / ${rm.spCap}: no room for +${q}. Spend some on the hero pages first.`;
+      case 'no-funds': return `Needs ${fmt(i.cost)} ${cn}; you have ${fmt(i.balance)}. ${MC_CUR[i.currency].src}`;
+      case 'no-outworld': return 'Veilstones aren’t available in this build.';
+      case 'bad-balance': return `Your ${cn} balance can’t be read, so nothing can be spent.`;
+      case 'unsupported': case 'mismatch': return 'This listing no longer matches this version of the game, so it can’t be bought. Nothing is charged.';
+      default: return '';
+    }
+  }
+  const mcEffect = L => L.reward ? `+${fmt(L.reward.quantity)} ${rewardName(L.reward.kind)}` : `${L.className} · ${L.rarity}`;
+  function mcCard(board, L, gear) {
+    const offer = gear ? 'qm:' + L.sku : L.offer, i = MC.offerInfo(save, board, offer, Date.now(), { data: D });
+    const icon = gear ? gearPic(L.icon) : mcPic(L.asset), on = mcQuote && mcQuote.offer === offer;
+    const state = i.why === 'sold' ? 'sold' : i.why === 'gear-limit' ? 'limit' : i.why ? 'blocked' : 'ok';
+    const price = `${fmt(L.tender.price)} ${MC_CUR[L.tender.currency].icon()} <span>${esc(curName(L.tender.currency))}</span>`;
+    const btn = state === 'sold' ? `<span class="mc-btn sold" aria-hidden="true">Sold out · ${price}</span>`
+      : `<button class="mc-btn${state === 'ok' ? '' : ' no'}" data-mcbuy="${esc(offer)}" ${state === 'ok' ? '' : 'aria-disabled="true"'} aria-describedby="mcw-${esc(offer.replace(/[^a-z0-9]/gi, '-'))}">Buy · ${price}</button>`;
+    return `<article class="mc-card ${state}${on ? ' on' : ''}" aria-label="${esc(L.name)}: ${esc(mcEffect(L))} for ${fmt(L.tender.price)} ${esc(curName(L.tender.currency))}${state === 'sold' ? ', sold out' : ''}">
+      <div class="mc-ct"><img class="mc-ic${gear ? ' gear' : ''}" src="${esc(icon)}" alt="" draggable="false"><div><h3>${esc(L.name)}</h3>
+        <p class="mc-eff">${esc(mcEffect(L))}</p><p class="mc-k">${gear ? `${esc(L.className)} ${esc(D.gear.slots.find(x => x.id === L.slot).name)} · 1 piece for your bag` : 'Granted immediately'}</p></div></div>
+      ${btn}<p class="mc-why" id="mcw-${esc(offer.replace(/[^a-z0-9]/gi, '-'))}">${esc(mcWhy(i))}</p></article>`;
+  }
+  function renderMerchant() {
+    const board = mcBoard(), now = Date.now(), w = MC.wallet(save), rm = MC.rooms(save, now, D);
+    mcClock();
+    $('mcWallet').innerHTML = Object.keys(w).map(c => `<span class="mc-coin">${MC_CUR[c].icon()}<small>${esc(curName(c))}</small><b>${fmt(w[c])}</b></span>`).join('')
+      + `<span class="mc-coin mc-room"><small>Story Energy</small><b>${fmt(rm.energy)} / ${fmt(rm.energyCap)}</b></span><span class="mc-coin mc-room"><small>Skill Points</small><b>${rm.sp} / ${rm.spCap}</b></span>`;
+    for (const t of document.querySelectorAll('.mc-tab')) { const on = t.dataset.stall === mcSel.stall; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; t.classList.toggle('on', on); }
+    $('mcPanel').setAttribute('aria-labelledby', mcSel.stall === 'supplies' ? 'mcTabSup' : 'mcTabQm');
+    const Q = MC.RULES.quartermaster, E = MC.RULES.supplies.maxEnergyFromMerchantPerDay;
+    if (!board) { $('mcPanel').innerHTML = `<p class="mc-empty">${esc(mcErr)}</p>`; $('mcRule').textContent = ''; $('mcConfirm').hidden = true; return; }
+    const left = board.gearBought ? 0 : Q.maxGearPurchasesPerDay;
+    $('mcRule').textContent = mcSel.stall === 'supplies' ? `One purchase per listed offer. Merchant Energy today: ${board.energy || 0} / ${E}.` : `1 gear purchase allowed per day. Remaining today: ${left}.`;
+    const err = mcErr ? `<p class="mc-empty warn">${esc(mcErr)}</p>` : '';
+    if (mcSel.stall === 'supplies') $('mcPanel').innerHTML = err + `<div class="mc-grid">${board.supplies.map(L => mcCard(board, L, false)).join('')}</div>`;
+    else $('mcPanel').innerHTML = err + (board.gear.length ? `<div class="mc-grid">${board.gear.map(L => mcCard(board, L, true)).join('')}</div>`
+      : `<div class="mc-empty"><b>Nothing on the Quartermaster’s shelf today.</b><p>${esc(board.gearEmpty ? board.gearEmpty.text : '')}</p><p class="mc-k">Stock is set when the day’s board opens, so a mission you clear now shows up from the next 00:00 UTC.</p></div>`);
+    $('mcNotes').innerHTML = mcSel.stall === 'supplies'
+      ? '<p><b>Boosts apply immediately</b>No paid refreshes. Sold items return only if they’re stocked again on another day.</p><p><b>Earned currency only</b>Gold comes from Story, Marks from Quests, Veilstones from Outworld. Nothing here pays Gold or Veilstones back.</p>'
+      : `<p><b>Story gear stays the main source</b>The Quartermaster only stocks ${esc(D.gear.rarity[0].name)} and ${esc(D.gear.rarity[Q.maxGearTier - 1].name)} class pieces that Story missions you’ve cleared already drop, for classes you have a hero of. Pieces go to your bag; equip them on the hero page as usual.</p><p><b>Earned currency only</b>Gold comes from Story. Gear can’t be sold back.</p>`;
+    mcConfirmRender(board);
+  }
+  // The checkout review: exactly what will be spent and received, from this board's revision. Compact on purpose.
+  function mcConfirmRender(board) {
+    const box = $('mcConfirm');
+    if (!mcQuote || !board || mcQuote.rev !== board.rev) { box.hidden = true; box.innerHTML = ''; mcQuote = null; return; }
+    const i = MC.offerInfo(save, board, mcQuote.offer, Date.now(), { data: D }), L = i.listing, cn = curName(i.currency), rm = i.rooms;
+    let gets = '';
+    if (i.gear) gets = `<li><span>You get</span><b>1 × ${esc(L.rarity)} ${esc(L.name)}</b><small>${esc(L.className)} only · into your bag</small></li>`;
+    else { const k = L.reward.kind, q = L.reward.quantity;
+      const now2 = k === 'energy' ? [rm.energy, rm.energyCap] : k === 'skillPoints' ? [rm.sp, rm.spCap] : [P.marksOf(save)[k === 'heroMarks' ? 'hero' : 'pal'], null];
+      gets = `<li><span>You get</span><b>+${fmt(q)} ${esc(rewardName(k))}</b><small>${fmt(now2[0])} → ${fmt(now2[0] + q)}${now2[1] ? ` of ${fmt(now2[1])}` : ''}</small></li>`; }
+    box.hidden = false;
+    box.innerHTML = `<h3 id="mcConfH">Confirm: ${esc(L.name)}</h3>
+      <ul class="mc-q"><li><span>Stall</span><b>${mcQuote.stall === 'supplies' ? 'Town Supplies' : 'Quartermaster'}</b><small>Stock for ${esc(board.key)} (UTC)</small></li>${gets}
+        <li><span>You pay</span><b>${fmt(i.cost)} ${MC_CUR[i.currency].icon()} ${esc(cn)}</b><small>${i.balance == null ? '—' : `${fmt(i.balance)} → ${fmt(i.after)}`} · ${esc(MC_CUR[i.currency].src)}</small></li></ul>
+      ${i.why ? `<p class="mc-why bad">${esc(mcWhy(i))}</p>` : ''}
+      <div class="mc-qb"><button class="ar-btn main" id="mcOk" ${i.why ? 'disabled' : ''}>Confirm · ${fmt(i.cost)} ${esc(cn)}</button><button class="ar-btn ghost" id="mcNo">Cancel</button></div>`;
+  }
+  function mcPick(offer) {
+    const board = mcBoard(); if (!board) return renderMerchant();
+    const i = MC.offerInfo(save, board, offer, Date.now(), { data: D });
+    if (!i) { renderMerchant(); return toast('That offer changed. Here is the current stock.'); }
+    if (i.why) { renderMerchant(); return toast(mcWhy(i)); } // low funds, no room or capped: said before any confirmation
+    mcQuote = MC.quoteFor(board, offer); renderMerchant();
+    $('mcConfirm').focus({ preventScroll: false }); $('mcConfirm').scrollIntoView({ block: 'nearest' });
+  }
+  const MC_FAIL = { stale: 'That offer changed since you opened it. Here is the current stock; nothing was spent.', 'new-day': 'New stock arrived at 00:00 UTC. Nothing was spent.',
+    tender: 'That currency isn’t accepted here. Nothing was spent.', amount: 'That amount isn’t valid. Nothing was spent.', clock: 'The device clock can’t be read. Nothing was spent.' };
+  function mcConfirmBuy() {
+    if (performance.now() < mcLock || !mcQuote) return; // a double click spends once
+    mcLock = performance.now() + 600;
+    const q = mcQuote, now = Date.now(), base = diskSave() || save; // the latest stored save: another tab may have spent
+    const o = MC.open(base, now, { data: D });
+    if (!o.ok || o.changed) { mcQuote = null; if (o.ok && P.store(store, o.save)) save = o.save; renderMerchant(); return toast(MC_FAIL[o.ok ? 'new-day' : 'clock']); }
+    const r = MC.buy(base, q, now, { data: D });
+    if (!r.ok) { save = base; mcQuote = null; renderMerchant(); return toast(MC_FAIL[r.reason] || (r.info ? mcWhy(r.info) : 'Can’t buy that. Nothing was spent.')); }
+    if (!P.store(store, r.save)) { save = base; renderMerchant(); return toast('Couldn’t save, so nothing was spent and nothing was added. Free up browser storage and try again.'); }
+    save = r.save; mcQuote = null; renderMerchant();
+    const got = r.granted.item ? `1 ${itemName(r.granted.item)} (in your bag)` : `+${fmt(r.granted.quantity)} ${rewardName(r.granted.kind)}`;
+    $('mcLive').textContent = ''; $('mcLive').textContent = `Bought ${r.listing.name}: ${got}. Spent ${fmt(r.cost)} ${curName(r.currency)}, ${fmt(MC.balanceOf(save, r.currency))} left.`;
+    toast(`${r.listing.name}: ${got} (−${fmt(r.cost)} ${curName(r.currency)}).`);
+    const card = document.querySelector(`[data-mcbuy="${CSS.escape(q.offer)}"]`) || document.querySelector('.mc-card .mc-btn:not(.sold)');
+    (card || $('mcTabSup')).focus({ preventScroll: true });
+  }
+  $('goMerchant').addEventListener('click', openMerchant);
+  $('mcBack').addEventListener('click', () => { clearInterval(mcTimer); mcTimer = null; goHub(); });
+  $('merchant').addEventListener('click', e => {
+    const t = e.target.closest('.mc-tab'); if (t) { mcSel.stall = t.dataset.stall; mcQuote = null; renderMerchant(); return $(t.id).focus(); }
+    const b = e.target.closest('[data-mcbuy]'); if (b) return mcPick(b.dataset.mcbuy);
+    if (e.target.closest('#mcOk')) return mcConfirmBuy();
+    if (e.target.closest('#mcNo')) { const off = mcQuote && mcQuote.offer; mcQuote = null; renderMerchant(); const c = off && document.querySelector(`[data-mcbuy="${CSS.escape(off)}"]`); return c && c.focus(); }
+  });
+  document.addEventListener('keydown', e => { // Esc = Back to Town from anywhere on the Merchant screen (a confirm closes first)
+    if (e.key !== 'Escape' || $('merchant').hidden || e.defaultPrevented) return;
+    e.preventDefault(); clearInterval(mcTimer); mcTimer = null; goHub();
+  });
+  $('merchant').addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('.mc-tab');
+    if (t && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); mcSel.stall = mcSel.stall === 'supplies' ? 'quartermaster' : 'supplies'; mcQuote = null; renderMerchant(); $(mcSel.stall === 'supplies' ? 'mcTabSup' : 'mcTabQm').focus(); return; }
+    if (e.key === 'Escape' && mcQuote) { e.preventDefault(); e.stopPropagation(); const off = mcQuote.offer; mcQuote = null; renderMerchant(); const c = document.querySelector(`[data-mcbuy="${CSS.escape(off)}"]`); if (c) c.focus(); return; }
+  });
   $('sfBack').addEventListener('click', () => { sfHideReveal(); show('hub'); renderHub(); });
   $('sfPulls').addEventListener('click', e => { const b = e.target.closest('[data-pull]'); if (b) doPull(b); });
   $('sfReveal').addEventListener('click', sfHideReveal);

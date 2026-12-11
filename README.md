@@ -2,7 +2,7 @@
 
 An original browser squad RPG. You pick five heroes and a pal, set your formation, and take on a rift boss. Basic attacks are automatic. You decide when each hero's ultimate fires.
 
-No shop, no paid power, no stamina timers. v0.1 is built to answer one question: **is this fight fun enough that you want to hit Retry with a different lineup?**
+Earned currency only, no paid power, no stamina timers. v0.1 is built to answer one question: **is this fight fun enough that you want to hit Retry with a different lineup?**
 
 ## Play it
 
@@ -176,6 +176,31 @@ The **Relics** tab on each hero's page holds three relics, upgraded with Gold fr
 - Dev only: `index.html?dev=outworld` adds a practice toggle that fights any boss with any five owned heroes. It has no attempt,
   no rank and no rewards.
 
+## Town Merchant
+
+The **Merchant** sign in town opens one screen with two stalls. It takes only currencies you earn in play: Gold (Story),
+Hero and Pal Training Marks (Quests) and Veilstones (Outworld). No cash, gems, ads, bundles or paid refreshes.
+
+- **New stock every day at 00:00 UTC.** The countdown runs to the next UTC midnight, wherever you are. The first time you
+  open the Merchant on a UTC day, that day's stock is drawn from a seeded shuffle (a per-save seed made once, a separate
+  stream per stall and slot) and saved. Reloading, switching tabs, clearing missions, earning Gold or recruiting a hero
+  never changes it; only funds and caps update. Sold cards stay visible as Sold Out. Setting the device clock back keeps
+  the stock you already have and refills nothing. This is a local save on the device clock, so it isn't server-enforced.
+- **Town Supplies:** one offer per slot (Energy draft, training bundle and Skill Point pack for Gold; a Hero Marks swap, a Pal
+  Marks swap and a Veilstone swap), each buyable once a day. Rewards land immediately: Story Energy (its regen timer keeps
+  running, never above 500), Training Marks, or Skill Points (never above 24). If the full amount won't fit, nothing is
+  charged. Merchant Energy is capped at 50 a day across all slots. Nothing pays Gold or Veilstones, and nothing pays back
+  the currency it costs.
+- **Quartermaster:** up to six different existing class pieces (Common or Uncommon), drawn only from what Story missions you've
+  cleared can drop, for classes you have a hero of. One gear purchase a day in total; after it, the other offers stay listed as
+  "Daily gear limit reached". A bought piece goes to your bag (equip it as usual). Story stays the main gear source. With
+  nothing cleared the stall says "Clear a Story mission to open this stall." Gear can't be sold back.
+- **Buying:** pick an offer, check the confirmation (stall, day, exact reward, cost, balance before and after), confirm. The
+  game re-reads the stored save first, refuses a stale or changed offer (and shows the current stock), spends once, grants
+  once and writes both together. If the save can't be written, nothing is spent.
+- Prices and rewards are first-playtest numbers in `assets/merchant/merchant-rules.json`; run `node tools/merchant.js`
+  after editing it.
+
 ## Awakening
 
 Hero page → **Awakening** (it replaces the old Runes placeholder). Every hero has one 20-node path over 5 pages:
@@ -297,6 +322,7 @@ src/engine.js       combat rules: no DOM, runs in browser and Node
 src/progression.js  XP, levels, records, save/load
 src/awakening.js    Awakening track, purchases and v1 migration (rules in src/awrules.js, generated)
 src/onboarding.js   proposed new-player prologue and one-time shard grant
+src/merchant.js     Town Merchant daily boards, quotes and purchases (rules in src/mrules.js, generated)
 assets/art/         painted art: <pic>.webp full-body fighters (560x760) and <pic>-face.webp portraits (192px)
 src/sprites.js      picks the painted art when it exists; the old SVG drawings stay as a fallback
 src/ui.js           squad select, battle board, result screen
