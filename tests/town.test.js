@@ -30,3 +30,13 @@ test('existing game routes and wallet hooks still live in the Town markup', () =
     assert(hub.includes('id="' + id + '"'), 'Missing status hook ' + id);
   }
 });
+
+test('Town opens with a player profile, not a duplicate title block', () => {
+  const hub = html.match(/<section id="hub"[\s\S]*?<\/section>/)?.[0];
+  assert(hub);
+  assert.doesNotMatch(hub, /class="cliff-title"|<h2>Cliffside Town<\/h2>/);
+  assert.match(hub, /<section id="hub" class="screen" aria-label="Town">/);
+  for (const id of ['hubProfile', 'hubAvatar', 'hubName', 'hubLv']) {
+    assert(hub.includes('id="' + id + '"'), 'Missing profile hook ' + id);
+  }
+});

@@ -121,10 +121,10 @@ test('the browse/preview code paths never write the save; only the confirm does'
 
 test('Town: the Cliffside Guild Hall landmark is live and keeps its place in the painting', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const sign = /<button[^>]*id="goGuild"[^>]*>([^<]*)<\/button>/.exec(html);
-  assert.ok(sign); assert.match(sign[0], /cliff-link cliff-guild/); assert.strictEqual(sign[1], 'Guild Hall');
+  const sign = /<button[^>]*id="goGuild"[^>]*>([\s\S]*?)<\/button>/.exec(html);
+  assert.ok(sign); assert.match(sign[0], /cliff-link cliff-guild/); assert.match(sign[1], /<span class="cliff-label">Guild Hall<\/span>/);
   assert.ok(!/disabled/.test(sign[0]));
-  assert.match(fs.readFileSync(path.join(root, 'src/town-cliffside.css'), 'utf8'), /\.cliff-guild\{--mark-x:72%;--mark-y:23\.7%\}/);
+  assert.match(fs.readFileSync(path.join(root, 'src/town-cliffside.css'), 'utf8'), /\.cliff-guild\{--mark-x:72%;--mark-y:23\.7%;/);
 });
 
 test('guild art: every path the layout names exists', () => {
