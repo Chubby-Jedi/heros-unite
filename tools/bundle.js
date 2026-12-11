@@ -37,8 +37,10 @@ const gearPics = {};
 for (const dir of ['class-gear', 'quest-currencies']) for (const f of walk(path.join(root, 'assets', dir))) { const m = /\.(webp|png)$/.exec(f); if (m) gearPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
 // Glyph art: inlined, keyed by its path in hero-glyphs.json
 const glyphPics = {};
+const profilePics = {};
+for (const f of walk(path.join(root, 'assets', 'profile'))) { const m = /\.(webp|png)$/.exec(f); if (m) profilePics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
 for (const f of walk(path.join(root, 'assets', 'glyphs'))) { const m = /\.(webp|png)$/.exec(f); if (m) glyphPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
-html = html.replace(/<script src=/, () => `<script>window.HU_GLYPH_PICS=${JSON.stringify(glyphPics)};window.HU_GEAR_PICS=${JSON.stringify(gearPics)};window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);
+html = html.replace(/<script src=/, () => `<script>window.HU_PROFILE_PICS=${JSON.stringify(profilePics)};window.HU_GLYPH_PICS=${JSON.stringify(glyphPics)};window.HU_GEAR_PICS=${JSON.stringify(gearPics)};window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);
 html = html.replace(/<script src="([^"]+)"><\/script>/g,
   (_, f) => `<script>\n${fs.readFileSync(path.join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script')}\n</script>`);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });

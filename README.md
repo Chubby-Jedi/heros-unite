@@ -87,6 +87,10 @@ What each ability does (with live numbers) is on the picker: hover or tap an abi
 
 Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor.
 
+## Player profile
+
+Click or press Enter on the portrait in the top-left of town. The profile shows your name, avatar and frame over the Town Overlook banner. Below that are Highest hero level, Missions cleared, Stars earned and Current chapter (the chapter of the next playable Story mission). It is cosmetic only: no stats, purchases, energy, unlocks or quests are involved. Choices live in `save.profile` (`{ v: 1, name, avatar, frame }`, written only once you change something). A save without it shows Chubbyjedi, follows the squad leader's headshot (Knight Reaver with no lineup) and uses the Town-Forged frame. Names are trimmed, 1 to 24 characters, any Unicode except control characters. The avatar is `leader` or a hero id; the frame is `town-forged`, `riftglass` or `trail-laurels`. Invalid stored values fall back one field at a time. The helpers are `profileOf` / `setProfile` / `checkName` in `src/progression.js`, plus `profileProgress` in `src/campaign.js`. Art is in `assets/profile/`, and `tests/profile.test.js` covers it.
+
 ## Tuning
 
 Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.

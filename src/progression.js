@@ -308,6 +308,42 @@
     return { save: next, gains, unlocked };
   }
 
+  // ---- Player profile (cosmetic) ----------------------------------------------------------------
+  // save.profile = { v: 1, name, avatar, frame }. avatar is 'leader' (follow the squad leader) or a hero id.
+  // Missing or invalid fields fall back one by one, so old saves show Chubbyjedi / squad leader / Town-Forged.
+  const PROFILE_V = 1;
+  const BAD_NAME_CHARS = /[\p{Cc}\u2028\u2029]/u; // control characters and line/paragraph separators
+  function checkName(raw, data) {
+    data = data || DEFAULT_DATA;
+    if (typeof raw !== 'string') return { ok: false, reason: 'not-text' };
+    const name = raw.trim(), n = Array.from(name).length;
+    if (!n) return { ok: false, reason: 'empty' };
+    if (n > data.profile.nameMax) return { ok: false, reason: 'too-long' };
+    if (BAD_NAME_CHARS.test(name)) return { ok: false, reason: 'bad-chars' };
+    return { ok: true, name };
+  }
+  const frameOk = (id, data) => data.profile.frames.some(f => f.id === id);
+  const avatarOk = (id, data) => id === 'leader' || data.heroes.some(h => h.id === id);
+  function profileOf(save, data) {
+    data = data || DEFAULT_DATA;
+    const p = save && save.profile && typeof save.profile === 'object' ? save.profile : {};
+    const nm = checkName(p.name, data);
+    return {
+      name: nm.ok ? nm.name : data.profile.defaultName,
+      avatar: avatarOk(p.avatar, data) ? p.avatar : 'leader',
+      frame: frameOk(p.frame, data) ? p.frame : data.profile.defaultFrame,
+    };
+  }
+  // patch: any of { name, avatar, frame }. Never throws: { ok, reason, save }. Touches save.profile only.
+  function setProfile(save, patch, data) {
+    data = data || DEFAULT_DATA;
+    const cur = profileOf(save, data), next = Object.assign({}, cur);
+    if ('name' in patch) { const c = checkName(patch.name, data); if (!c.ok) return { ok: false, reason: c.reason, save }; next.name = c.name; }
+    if ('avatar' in patch) { if (!avatarOk(patch.avatar, data)) return { ok: false, reason: 'no-such-avatar', save }; next.avatar = patch.avatar; }
+    if ('frame' in patch) { if (!frameOk(patch.frame, data)) return { ok: false, reason: 'no-such-frame', save }; next.frame = patch.frame; }
+    return { ok: true, save: Object.assign({}, save, { profile: Object.assign({ v: PROFILE_V }, next) }) };
+  }
+
   function load(storage) {
     try {
       const raw = storage && storage.getItem(KEY);
@@ -327,7 +363,7 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { palTrainable, KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
+  const api = { palTrainable, profileOf, setProfile, checkName, PROFILE_V, KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
     classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear,
     glyphRanks, glyphsAll, glyphInfo, buyGlyph, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
   if (NODE) module.exports = api;

@@ -103,6 +103,12 @@
     let cur = id(1, 1);
     for (;;) { const n = nextId(cur, data); if (!n || !isUnlocked(save, n, data)) return cur; cur = n; }
   }
+  // Player profile numbers: missions with 1+ stars, the best stars summed once per mission, and the chapter
+  // of the next playable mission (the frontier; the last chapter once everything is cleared).
+  function profileProgress(save, data, now) {
+    const n = normalize(save, now || 0, data), best = Object.values(n.story.best);
+    return { cleared: best.length, stars: best.reduce((a, b) => a + b, 0), chapter: parse(frontier(n, data), data).ch };
+  }
   const canSweep = (save, mid) => bestOf(save, mid) === 3 && !!(save.story && save.story.lineup[mid] && save.story.lineup[mid].length);
   // fallen = how many DISTINCT deployed heroes fell during the run (a hero who falls twice counts once).
   function starsFor(win, fallen, data) {
@@ -379,7 +385,7 @@
     return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp, gold: plan.gold };
   }
 
-  const api = { id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,
+  const api = { profileProgress, id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,
     canSweep, starsFor, fallenCount, goldFor, rewardsOf, lootOf, rollLoot, encounter, finalWave, bossBlock, startFight, settleFight, abandon, sweepPlan, sweep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HU_CAMPAIGN = api;
 })(typeof window !== 'undefined' ? window : globalThis);

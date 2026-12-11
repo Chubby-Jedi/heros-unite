@@ -84,7 +84,7 @@
       </video>
 
       <!-- player plate -->
-      <div class="plate"><div class="avatar" id="hubAvatar"></div><div class="pname">Chubbyjedi</div><div class="plv" id="hubLv">Lv 1</div></div>
+      <button class="plate" id="hubProfile" type="button" aria-haspopup="dialog" aria-label="Open player profile"><span class="pframe" id="hubAvatar"></span><span class="pname" id="hubName">Chubbyjedi</span><span class="plv" id="hubLv">Lv 1</span></button>
       <!-- currencies: earned only, so there is no "+" to buy more -->
       <div class="purse" title="Earned in play only. Never sold.">
         <span class="coin off"><b class="ic gem">◆</b> Gems <i>soon</i></span>
@@ -322,6 +322,27 @@
   </section>
 </main>
 
+    <!-- Player profile: cosmetic only. Opened from the town portrait; native modal dialog (Escape closes it). -->
+    <dialog class="prof" id="profDlg" aria-labelledby="profName">
+      <div class="prof-xbar"><button class="prof-x" id="profClose" type="button" aria-label="Close player profile">✕</button></div>
+      <div class="prof-banner" id="profBanner">
+        <div class="prof-id"><span class="pframe big" id="profAvatar"></span>
+          <div class="prof-idt"><p class="prof-kick">Heros Unite / Player profile</p><h2 id="profName">Chubbyjedi</h2><p class="prof-av" id="profAvNote"></p></div></div>
+      </div>
+      <div class="prof-body">
+        <div class="prof-acts">
+          <button type="button" id="profEditName" aria-expanded="false" aria-controls="profPanel">Edit name</button>
+          <button type="button" id="profEditAv" aria-expanded="false" aria-controls="profPanel">Change avatar</button>
+          <button type="button" id="profEditFrame" aria-controls="profFrames">Change frame</button>
+        </div>
+        <div class="prof-panel" id="profPanel" hidden></div>
+        <h3 class="prof-h">Campaign progress</h3>
+        <div class="prof-stats" id="profStats"></div>
+        <h3 class="prof-h" id="profFrameH">Frame</h3>
+        <div class="prof-frames" id="profFrames" role="group" aria-labelledby="profFrameH"></div>
+        <p class="prof-foot">Cosmetic only. Frames are free and never change stats.</p>
+      </div>
+    </dialog>
 <script src="src/data.js"></script>
 <script src="src/glyphs.js"></script>
 <script src="src/engine.js"></script>
