@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -36,8 +36,13 @@
   let amResolved = null;
   if (save.armies.pending) { const r = AM.settleSeries(save, save.armies.pending.id, { data: D, at: Date.now() }); if (r.ok) { save = r.save; amResolved = r.entry; } }
   if (amResolved) setTimeout(() => toast(`Armies series vs ${amResolved.rivalName} was settled: ${amResolved.result} ${amResolved.score}. See the Series log.`), 900);
+  // Outworld: add/repair save.outworld and save.skins. A fight left open (reload, closed tab) closes with no change:
+  // the rank stays where it was and nothing is paid.
+  save = OW.normalize(save);
+  if (save.outworld.attempt) { save = OW.abandon(save).save; setTimeout(() => toast('An Outworld fight was interrupted. Its rank and Veilstones are unchanged.'), 1100); }
   P.store(store, save);
   let storyCtx = null; // { mid, token } while the team screen / battle / result belong to a Story mission
+  let owCtx = null; // { attempt, dev } while the battle / result belong to an Outworld fight
   let spNextIn = 0;
   function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
   tickSp();
@@ -49,7 +54,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'outworld', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -90,15 +95,16 @@
   const glyphsOf = id => P.glyphRanks(save, id, D);
   // Relics count only for owned heroes, as in battle. relics: undefined = the saved ranks, null = none (Arena/Armies).
   const relicsOf = id => (SF.owns(save, id, D) ? P.relicRanks(save, id, D) : {});
-  const statsOf = (d, lv, glyphs, relics) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 }, relics === undefined ? relicsOf(d.id) : relics);
+  // skin: undefined = the equipped skin's saved bonus (owned heroes), null = none (Arena/Armies). Same call as battle.
+  const statsOf = (d, lv, glyphs, relics, skin) => E.skinStats(E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 }, relics === undefined ? relicsOf(d.id) : relics), skin === undefined ? OW.skinBonus(save, d.id, D) : skin);
   // sk: skill levels above 1, summed over the kit (default: read from the save)
   function powerOf(d, st, sk) {
     const atk = d.dmg === 'phys' ? st.patk : st.matk;
     if (sk == null) sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
-  // pvp: without relics (Arena and Armies fight without them)
-  function heroPower(d, pvp) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level, undefined, pvp ? null : undefined)); }
+  // pvp: without relics or skins (Arena and Armies fight without them)
+  function heroPower(d, pvp) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level, undefined, pvp ? null : undefined, pvp ? null : undefined)); }
 
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
@@ -397,7 +403,12 @@
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     const palBond = bondOf(); if (palBond) save.lastBond = palBond;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), relics: P.relicsForBattle(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
+    owCtx = null;
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), relics: P.relicsForBattle(save, D), skins: OW.skinsForBattle(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
+    beginBattle();
+  }
+  // The battle screen for whatever B is (Story, Rift or Outworld)
+  function beginBattle() {
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -419,8 +430,12 @@
     render();
   }
 
+  // Outworld has no rows: five spots in picked order (display only; the fight itself runs in stable id order)
+  const OW_SPOTS = [{ x: 50, y: 15, far: false }, { x: 34.5, y: 27, far: true }, { x: 38.5, y: 4, far: false }, { x: 19.5, y: 27, far: true }, { x: 23.5, y: 4, far: false }];
+  const keyOf = h => (B && B.ow ? h.pick : h.slot); // the 1-5 key and label a hero shows
   function heroPlacement() {
     const out = {};
+    if (B.ow) { B.heroes.forEach(h => { out[h.slot] = OW_SPOTS[h.pick] || OW_SPOTS[0]; }); return out; }
     for (const r of D.rules.rows) {
       const hs = B.heroes.filter(h => h.row === r);
       hs.forEach((h, i) => {
@@ -433,12 +448,12 @@
 
   function buildArena() {
     const pos = heroPlacement();
-    const lanes = D.rules.rows.filter(r => B.heroes.some(h => h.row === r))
+    const lanes = B.ow ? '' : D.rules.rows.filter(r => B.heroes.some(h => h.row === r))
       .map(r => `<span class="lane" style="left:${ROW_X[r] - 4}%;bottom:1%">${cap(r)}</span>`).join('');
     const heroes = B.heroes.map(h => {
       const p = pos[h.slot];
       return `<div class="unit hero${p.far ? ' far' : ''}" id="u${h.slot}" data-slot="${h.slot}" style="left:${p.x}%;bottom:${p.y}%;z-index:${p.far ? 10 : 20}" title="${esc(h.name)}: ${esc(h.ult.name)}">
-        <span class="ukey">${h.slot + 1}</span>
+        <span class="ukey">${keyOf(h) + 1}</span>
         <div class="mark">${RETICLE}<span class="mt"></span></div>
         <div class="uhp"><i class="f"></i><i class="sh"></i></div><div class="uen"><i></i></div>
         <div class="body"><div class="idle" style="animation-delay:-${(h.slot * 0.47).toFixed(2)}s">
@@ -447,22 +462,27 @@
     }).join('');
     $('units').innerHTML = lanes + heroes + '<div id="foes"></div>';
     // Story fights stand on the chapter's battlefield (by chapter id from story-phase2-art.json); the Rift keeps its sky
-    const ar = storyCtx && P2 ? P2.arenas['ch' + String(SC.parse(storyCtx.mid, D).ch).padStart(2, '0')] : null;
+    const owB = B.ow ? OW.bossDef(B.ow.boss) : null; // Outworld: each boss stands on its own battlefield (boss not baked in)
+    const ar = owB ? { path: owB.arenaAsset, ow: true } : storyCtx && P2 ? P2.arenas['ch' + String(SC.parse(storyCtx.mid, D).ch).padStart(2, '0')] : null;
     $('arenaArt').hidden = !ar; $('arena').querySelector('svg.bg').style.display = ar ? 'none' : '';
-    if (ar) { $('arenaArt').src = storyPic(ar.path); $('arenaArt').alt = ''; }
+    if (ar) { $('arenaArt').src = ar.ow ? owPic(ar.path) : storyPic(ar.path); $('arenaArt').alt = ''; }
+    $('arena').classList.toggle('ow', !!owB); $('arena').dataset.owk = owB ? owB.mechanic.kind : '';
     $('fx').innerHTML = '';
     $('bossHud').innerHTML = `<div class="bname">${B.multi ? '<span class="wavec" id="bWave"></span>' : ''}<span id="bName">${esc(B.boss.name)}</span><span class="chips" id="bChips"></span></div>
       <div class="bar hp"><i class="f" id="bHp"></i><span class="t" id="bHpT"></span></div>
       <div class="bar ward" id="bWard" hidden><i id="bWardI"></i><span class="t" id="bWardT"></span></div>
       <div class="next" id="bNext"></div>`;
-    $('herobar').innerHTML = B.heroes.map(h => `
-      <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="${esc(h.name)}: fire ${esc(h.ult.name)} (key ${h.slot + 1})" title="${esc(h.ult.name)}: ${esc(h.ult.text)}">
-        <span class="key">${h.slot + 1}</span>${card(h.id, { lv: P.heroProgress(save, h.id).level, label: h.name, role: heroDef(h.id).role })}
+    $('herobar').innerHTML = B.heroes.slice().sort((a, b) => keyOf(a) - keyOf(b)).map(h => `
+      <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="${esc(h.name)}: fire ${esc(h.ult.name)} (key ${keyOf(h) + 1})" title="${esc(h.ult.name)}: ${esc(h.ult.text)}">
+        <span class="key">${keyOf(h) + 1}</span>${card(h.id, { lv: P.heroProgress(save, h.id).level, label: h.name, role: heroDef(h.id).role })}
         <span class="rdy"></span><span class="chips"></span>
         <span class="cds"><span class="cdp g${h.green ? '' : ' none'}"><i></i></span><span class="cdp b${h.blue ? '' : ' none'}"><i></i></span></span>
         <span class="bars"><span class="bar hp"><i class="f"></i><i class="sh"></i><span class="t"></span></span><span class="bar en"><i class="f"></i></span></span>
       </button>`).join('');
-    $('palBadge').innerHTML = card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
+    $('palBadge').hidden = !!B.ow; $('braceBtn').hidden = !(B.ow && B.ow.M.kind === 'anchor_slam');
+    $('battleHint').textContent = B.ow ? `Click a hero or press 1–5 to fire their ult when it says READY.${B.ow.M.kind === 'anchor_slam' ? ' Press B (or Brace) in the last moment before Anchor Slam lands.' : ''} Space pauses.`
+      : 'Click a hero or press 1–5 to fire their ult when it says READY. Space pauses (you can still fire while paused).';
+    $('palBadge').innerHTML = B.ow ? '' : card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
     $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}${B.bondId ? ` Bonded to ${heroDef(B.bondId) ? nm(heroDef(B.bondId)) : B.bondId}.` : ''}`;
     if (B.bondId) $('palBadge').querySelector('.pbn').textContent = `${nm(B.pal)} → ${nm(heroDef(B.bondId))}`;
     refs = {
@@ -484,6 +504,9 @@
     refs.foesWave = B.wave;
     const pos = FOE_POS[Math.min(5, B.enemies.length)] || FOE_POS[5];
     $('foes').innerHTML = B.enemies.map((e, i) => {
+      if (B.ow) { const ob = OW.bossDef(B.ow.boss), air = ob.mechanic.kind === 'static_dive';
+        return `<div class="unit boss foe owf k-${ob.mechanic.kind}" id="uF-${e.eid}" style="left:${air ? 78 : 77}%;bottom:${air ? 22 : 2}%" title="${esc(e.name)} · Rank ${fmt(B.ow.rank)}">
+        <div class="body"><div class="idle"><img class="ow-art" src="${esc(owPic(ob.bossAsset))}" alt="${esc(e.name)}" draggable="false"><span class="ow-shell" aria-hidden="true"></span></div></div></div>`; }
       if (!B.multi) return `<div class="unit boss foe" id="uF-${e.eid}" style="left:80%;bottom:3%">
         <div class="body"><div class="idle">${S.svg('rift')}<div class="ward">${WARD_CRACKS}</div><div class="stars">✦ ✧ ✦</div></div></div></div>`;
       const [x, y] = pos[i] || [80, 3], rig = e.art === 'krylex', P = foeArt(e.art);
@@ -511,6 +534,7 @@
       else if (r.reason === 'hero-down') toast(`${h.name} is down and can't act.`);
       else if (r.reason === 'between-waves') toast('Between waves: ults fire again when the next wave arrives.');
       else if (r.reason === 'no-target') toast(`${h.ult.name} needs an enemy it can mark (no bosses). Energy kept.`);
+      else if (r.reason === 'battle-over') toast('The fight is over.');
       return;
     }
     drain(); render();
@@ -523,7 +547,7 @@
   const isFoe = id => id === 'boss' || !!(refs && refs.foes && refs.foes[id]);
   const foeOf = id => id === 'boss' ? B.boss : B.enemies.find(e => e.eid === id);
   // Which rig/pose set an id animates with: Krylex keeps his animated rig, painted story enemies have none
-  const artKey = id => { if (!isFoe(id)) return id; const f = foeOf(id); return !B.multi || (f && f.art === 'krylex') ? 'rift' : null; };
+  const artKey = id => { if (!isFoe(id)) return id; if (B.ow) return null; const f = foeOf(id); return !B.multi || (f && f.art === 'krylex') ? 'rift' : null; };
   const unitEl = id => isFoe(id) ? foeRef(id)?.u : refs.heroes[B.heroes.findIndex(h => h.id === id)]?.u;
   const bodyOf = id => isFoe(id) ? foeRef(id)?.body : refs.heroes[B.heroes.findIndex(h => h.id === id)]?.body;
   function centerOf(id, yFrac) {
@@ -1015,6 +1039,17 @@
           else if (ev.fx === 'guard-up') { const t = centerOf(ev.target || fs); if (t) ring(t.x, t.y, '#6be0cc', t.w * 1.2, 650); }
           else if (ev.fx === 'guard-break' && bc) { burst(bc.x, bc.y, '#bff6ee', bc.w, 450);
           } else if (ev.fx === 'enrage' && bc) { ring(bc.x, bc.y, '#ff2d55', bc.w * 1.4, 900); shake(6); }
+          // Outworld tells and their outcomes (cosmetic; the HUD text carries the same information)
+          else if (ev.fx === 'fracture-up' && bc) { ring(bc.x, bc.y, '#d6adff', bc.w * 1.2, 700); floater('boss', 'Fracture Guard', 'skn blue'); }
+          else if (ev.fx === 'fracture-break' && bc) { burst(bc.x, bc.y, '#f1dcff', bc.w * 1.1, 600); shake(8); floater('boss', 'Guard broken!', 'skn'); }
+          else if (ev.fx === 'verdict') { if (bc) ring(bc.x, bc.y, '#b77bff', bc.w * 1.6, 600); B.heroes.forEach(h => { const t = h.alive && centerOf(h.id); if (t) burst(t.x, t.y, '#b77bff', t.w * 1.1, 520); }); shake(10); }
+          else if (ev.fx === 'anchor-windup') { move('boss', [{ transform: 'none' }, { transform: 'translateY(-8%) rotate(-5deg)', offset: 0.5 }, { transform: 'translateY(-6%) rotate(-4deg)' }], 600, { fill: 'forwards' }); }
+          else if (ev.fx === 'anchor-slam') { move('boss', [{ transform: 'translateY(-6%) rotate(-4deg)' }, { transform: 'translateY(3%) rotate(3deg) scale(1.04,.96)', offset: 0.35 }, { transform: 'none' }], 520);
+            B.heroes.forEach(h => { const t = h.alive && centerOf(h.id); if (t) burst(t.x, t.y + t.w * 0.25, ev.braced ? '#9fd8ff' : '#ffbf80', t.w * 1.3, 520); }); shake(ev.braced ? 6 : 16); }
+          else if (ev.fx === 'brace') { B.heroes.forEach(h => { const t = h.alive && centerOf(h.id); if (t) ring(t.x, t.y, '#9fd8ff', t.w * 1.1, 500); }); }
+          else if (ev.fx === 'dive-mark') { (ev.targets || []).forEach(id => { const t = centerOf(id); if (t) ring(t.x, t.y, '#9eece9', t.w * 1.4, 700); }); if (bc) ring(bc.x, bc.y, '#9eece9', bc.w, 600); }
+          else if (ev.fx === 'dive-cancel' && bc) { burst(bc.x, bc.y, '#e9fffe', bc.w, 520); move('boss', [{ transform: 'none' }, { transform: 'translateY(30%) rotate(10deg)', offset: 0.4 }, { transform: 'translateY(22%) rotate(6deg)' }], 500); floater('boss', 'Grounded!', 'skn'); }
+          else if (ev.fx === 'dive') { const t0 = (ev.targets || [])[0]; if (t0) bossLeap('boss', t0); (ev.targets || []).forEach(id => { const t = centerOf(id); if (t) setTimeout(() => { if (refs) burst(t.x, t.y, '#9eece9', t.w * 1.3, 500); }, dur(430)); }); }
           // roster expansion
           else if (ev.fx === 'light-mark') { const t = centerOf(ev.target); if (t) { ring(t.x, t.y, '#ffd36b', t.w * 1.6, 700); burst(t.x, t.y - t.w * 0.2, '#fff1b8', t.w * 0.9, 520); } floater(ev.target, 'Keep the Light', 'skn'); }
           else if (ev.fx === 'light-heal') { const t = centerOf(ev.target); if (t) { burst(t.x, t.y, '#ffe08a', t.w * 0.7, 380); ring(t.x, t.y, '#ffd36b', t.w * 0.8, 380); } }
@@ -1069,6 +1104,7 @@
     if (b.guard) chips.push(`<span class="st bad">Guard ${fmt(b.guard.hp)} · ${Math.max(0, b.guard.left).toFixed(1)}s</span>`);
     if (b.enraged) chips.push('<span class="st bad">Enraged</span>');
     $('bChips').innerHTML = chips.join('');
+    if (B.ow) return renderOw(b);
     const nextWard = C.ward && C.ward.times ? C.ward.times[M.nextWard] : null, nextMark = C.mark && C.mark.times ? C.mark.times[M.nextMark] : null;
     const nexts = [], who = B.multi && M !== b ? `${M.name}: ` : '';
     if (B.transition > 0) nexts.push(`Wave ${B.wave + 1} of ${B.waves} in ${B.transition.toFixed(1)}s`);
@@ -1105,6 +1141,10 @@
       $('wbBar').style.width = (100 * (1 - B.transition / (B.transitionSecs || 2))) + '%';
     } else if (!wb.hidden) wb.hidden = true;
 
+    renderUnits(marked, mk);
+  }
+  // Hero cards and units (all modes). marked/mk: the hero under a slam mark and the mark, if any.
+  function renderUnits(marked, mk, dive) {
     B.heroes.forEach((h, i) => {
       const r = refs.heroes[i], c = r.c, u = r.u;
       const hpF = h.hp / h.maxHp, shF = Math.min(1 - hpF, h.shield / h.maxHp);
@@ -1115,17 +1155,18 @@
       bar(r.en, h.energy / 100); bar(r.uen, h.energy / 100);
       r.cdg.style.height = (h.alive && h.green ? 100 * (1 - Math.max(0, h.cd.green) / h.green.cd) : 0) + '%';
       r.cdb.style.height = (h.alive && h.blue ? 100 * (1 - Math.max(0, h.cd.blue) / h.blue.cd) : 0) + '%';
-      const ready = h.alive && h.energy >= 100, isMarked = !!(marked && marked === h);
+      const ready = h.alive && h.energy >= 100, isMarked = !!(marked && marked === h) || !!(dive && dive.targets.includes(h.id) && h.alive);
       c.classList.toggle('ready', ready); u.classList.toggle('ready', ready);
       c.classList.toggle('down', !h.alive); u.classList.toggle('dead', !h.alive);
       c.classList.toggle('marked', isMarked); u.classList.toggle('marked', isMarked);
-      if (isMarked) r.mt.textContent = `MARKED ${Math.max(0, mk.left).toFixed(1)}s`;
+      if (isMarked) r.mt.textContent = dive ? `DIVE ${Math.max(0, dive.left).toFixed(1)}s` : `MARKED ${Math.max(0, mk.left).toFixed(1)}s`;
       u.classList.toggle('show-bubble', h.shield > 0); u.classList.toggle('show-taunt', h.tauntT > 0);
       u.classList.toggle('show-burn', h.burnT > 0); u.classList.toggle('show-buff', h.buffT > 0); u.classList.toggle('show-coral', h.coral > 0);
       u.classList.toggle('show-light', h.lightT > 0); u.classList.toggle('show-hatch', h.hatchT > 0);
       r.rdy.textContent = !h.alive ? 'Down' : ready ? 'READY' : `${Math.floor(h.energy)}/100`;
       const st = [];
-      if (isMarked) st.push(`<span class="st bad">◎ Marked</span>`);
+      if (isMarked) st.push(`<span class="st bad">◎ ${dive ? 'Dive target' : 'Marked'}</span>`);
+      if (B.ow && B.ow.braceT > 0 && B.ow.tell && B.ow.tell.braced && h.alive) st.push('<span class="st info">Braced</span>');
       if (h.tauntT > 0) st.push('<span class="st info">Taunting</span>');
       if (h.shield > 0) st.push(`<span class="st info">Shield ${fmt(h.shield)}</span>`);
       if (h.burnT > 0) st.push('<span class="st bad">Burn</span>');
@@ -1184,6 +1225,10 @@
   $('retreatBtn').addEventListener('click', () => $('quitBtn').click());
   $('quitBtn').addEventListener('click', () => {
     running = false;
+    if (owCtx) { // giving up an Outworld fight: the attempt closes, rank and Veilstones stay as they were
+      if (!owCtx.dev) { const r = OW.abandon(save, owCtx.attempt.id); if (r.ok) { save = r.save; P.store(store, save); } }
+      owCtx = null; toast('Gave up. Rank and Veilstones unchanged.'); return openOutworld();
+    }
     if (storyCtx && storyCtx.token) { // giving up a Story mission: Energy stays spent, no stars, no rewards
       const r = SC.abandon(save, storyCtx.token); save = r.save; storyCtx.token = null; P.store(store, save);
       toast('Mission abandoned. The Energy stays spent.');
@@ -1196,7 +1241,8 @@
   document.addEventListener('keydown', e => {
     if ($('battle').hidden) return;
     if (e.key === 'Enter' && B && B.transition > 0 && !e.target.closest('button')) { e.preventDefault(); skipWave(); }
-    else if (e.key >= '1' && e.key <= '5') { e.preventDefault(); fire(+e.key - 1); }
+    else if (e.key >= '1' && e.key <= '5') { e.preventDefault(); const h = B && B.ow ? B.heroes.find(x => x.pick === +e.key - 1) : null; fire(h ? h.slot : +e.key - 1); }
+    else if ((e.key === 'b' || e.key === 'B') && B && B.ow) { e.preventDefault(); doBrace(); }
     else if (e.key === ' ') { e.preventDefault(); togglePause(); }
   });
 
@@ -1205,6 +1251,7 @@
     if (!B.over || !$('result').hidden || $('battle').hidden) return;
     running = false;
     const rep = E.analyze(B);
+    if (owCtx) return owEnd(rep);
     if (storyCtx) return storyEnd(rep);
     $('rStory').hidden = true; $('rNext').hidden = true; $('rMap').hidden = true;
     $('rSame').textContent = 'Retry same seed'; $('rNew').textContent = 'Retry new seed';
@@ -1243,9 +1290,9 @@
     // standalone Rift fights pay XP only: gear comes from Story missions
   }
 
-  $('rSame').addEventListener('click', () => startBattle(B.seed));
-  $('rNew').addEventListener('click', () => startBattle());
-  $('rChange').addEventListener('click', () => { show('squad'); renderSquad(); });
+  $('rSame').addEventListener('click', () => (owCtx ? owStart(owCtx.dev, B.seed) : startBattle(B.seed)));
+  $('rNew').addEventListener('click', () => (owCtx ? owStart(owCtx.dev) : startBattle()));
+  $('rChange').addEventListener('click', () => { if (owCtx) { owCtx = null; return openOutworld(); } show('squad'); renderSquad(); });
 
   // ---- Town hub --------------------------------------------------------------------------
   const QUIPS = ['The rift is open again. Someone left it on.', 'Krylex has four eyes and all of them are on you.',
@@ -1260,6 +1307,7 @@
     $('hubLv').textContent = 'Lv ' + topLevel();
     $('townQuip').textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
     $('hubGold').textContent = fmt(save.gold || 0);
+    $('hubVeil').textContent = fmt(OW.veilstones(save));
     energyTick(true);
     questBadge(); sfBadge();
   }
@@ -1347,6 +1395,253 @@
   });
   function goHub() { running = false; storyCtx = null; qReturn = null; show('hub'); renderHub(); }
   $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
+  // ---------------- Outworld: three ranked bosses (outworld.js rules, engine.js fight) ----------------
+  // Art: inlined by the bundle (HU_OW_PICS, keyed by path), else the files under assets/outworld/
+  const owPic = src => (src && window.HU_OW_PICS && HU_OW_PICS[src]) || src;
+  const OW_DEV = /[?&]dev=outworld\b/.test(location.search); // dev-only practice: any owned heroes, no attempt, no rank, no rewards
+  const OW_MECH = {
+    guard_break: (M, b) => `<b>Fracture Guard</b> every ${M.interval}s (first at ${M.first}s): a barrier worth ${Math.round(M.guardBaseHpFraction * 1000) / 10}% of its max HP for ${M.windup}s, and it stops attacking while it holds. Break it with any damage, physical or magic, and Verdict is cancelled and it staggers for ${M.breakStagger}s. If it holds, <b>Verdict</b> hits every hero for ${M.verdictAtkMult}× its attack (magic). Its normal attacks are magic.`,
+    anchor_slam: M => `<b>Anchor Slam</b> every ${M.interval}s (first at ${M.first}s), with a ${M.windup}s windup. Press <b>Brace</b> (B) during the windup: the squad is guarded for ${M.braceWindow}s, and if that guard is still up when the anchor lands everyone takes ${Math.round(M.slamIfBracedMult * 100)}% instead of ${M.slamAtkMult}× its attack (physical, can’t be dodged). Press too early and the guard runs out first. Brace then needs ${M.braceCooldown}s to come back. Its normal attacks are physical.`,
+    static_dive: M => `<b>Static Dive</b> every ${M.interval}s (first at ${M.first}s): it lights up two heroes, then dives on them ${M.windup}s later for ${M.diveAtkMult}× its attack each (magic). The first <b>damaging ultimate</b> that lands during the windup cancels the whole dive and grounds it for ${M.stagger}s. Heals, basics and skills don’t. Every hero can hit it the whole time. Its normal attacks are magic.`,
+  };
+  const OW_TELL = { guard_break: 'Fracture Guard', anchor_slam: 'Anchor Slam', static_dive: 'Static Dive' };
+  const MAIN_ICON = { str: '✊', agi: '➶', int: '✦' };
+  const owSel = { boss: null, lineups: {}, dev: false, busy: false };
+  const owLast = () => (save.outworld && save.outworld.last && typeof save.outworld.last === 'object' ? save.outworld.last : {});
+  function owLineup(bossId) {
+    if (!owSel.lineups[bossId]) { const l = owLast()[bossId]; owSel.lineups[bossId] = Array.isArray(l) ? l.slice(0, E.OW_SIZE) : []; }
+    // only owned heroes that match (or, in dev practice, any owned hero) stay picked
+    const ok = id => SF.owns(save, id, D) && (owSel.dev || OW.matching(bossId, D).some(h => h.id === id));
+    owSel.lineups[bossId] = owSel.lineups[bossId].filter((id, i, a) => typeof id === 'string' && ok(id) && a.indexOf(id) === i);
+    return owSel.lineups[bossId];
+  }
+  function openOutworld() {
+    owCtx = null; running = false;
+    if (!owSel.boss) { const ids = OW.bossIds(); owSel.boss = ids.find(id => OW.status(save, id, D).playable) || 'stormkite'; }
+    show('outworld'); renderOutworld();
+  }
+  const veil = cls => `<img class="${cls || 'vs-i'}" src="${esc(owPic(OW.rules().rewards.icon))}" alt="">`;
+  function renderOutworld() {
+    const ids = OW.bossIds(), cur = OW.status(save, owSel.boss, D), b = cur.boss, M = b.mechanic, at = OW.bossAt(b.id, cur.rank);
+    $('owBg').src = owPic(b.arenaAsset);
+    $('owBal').innerHTML = `${veil()}<span><b>${fmt(OW.veilstones(save))}</b> Veilstones</span>`;
+    $('owBosses').innerHTML = ids.map(id => { const st = OW.status(save, id, D), x = st.boss, on = id === owSel.boss;
+      const state = st.top ? 'Top rank reached' : st.playable ? 'Ready' : st.rosterShort ? `Roster has ${st.matching} of ${st.size}` : `Own ${st.owned} of ${st.size}`;
+      return `<button class="ow-card${on ? ' on' : ''}${st.playable ? '' : ' locked'}" data-owboss="${esc(id)}" aria-pressed="${on}" style="--ac:${esc(x.accent)}"
+        aria-label="${esc(x.name)}. Rank ${fmt(st.rank)}. Only ${st.requiresName} heroes. ${esc(state)}.">
+        <img src="${esc(owPic(x.cardAsset))}" alt="" draggable="false">
+        <span class="ow-ct"><b>${esc(x.name)}</b><small>${esc(x.arena)}</small>
+        <span class="ow-tags"><em class="ow-rank">Rank ${fmt(st.rank)}</em><em class="ow-req m-${st.requires}">${MAIN_ICON[st.requires]} Only ${st.requiresName} heroes</em></span>
+        <span class="ow-state${st.playable ? ' ok' : ''}">${st.playable ? '' : '🔒 '}${esc(state)}</span></span></button>`; }).join('');
+    const pool = owSel.dev ? D.heroes.map(h => ({ id: h.id, owned: SF.owns(save, h.id, D) })) : cur.heroes;
+    const line = owLineup(b.id), full = line.length === E.OW_SIZE;
+    const why = cur.top ? 'Top rank reached.' : owSel.dev ? (full ? '' : `Pick ${E.OW_SIZE - line.length} more.`)
+      : cur.rosterShort ? `The live roster has only ${cur.matching} ${cur.requiresName} hero${cur.matching === 1 ? '' : 'es'}; this fight needs ${cur.size}. It opens when ${cur.rosterShort} more join${cur.rosterShort === 1 ? 's' : ''} the roster.`
+      : cur.missing ? `You own ${cur.owned} of the ${cur.size} ${cur.requiresName} heroes this fight needs. Unlock ${cur.missing} more with Soul Shards.`
+      : full ? '' : `Pick ${E.OW_SIZE - line.length} more ${cur.requiresName} hero${E.OW_SIZE - line.length === 1 ? '' : 'es'}.`;
+    const slots = Array.from({ length: E.OW_SIZE }, (_, i) => { const id = line[i];
+      return id ? `<button class="ow-slot" data-owrm="${esc(id)}" aria-label="Remove ${esc(nm(heroDef(id)))} (slot ${i + 1})">${card(id, { lv: P.heroProgress(save, id).level, small: true })}<i aria-hidden="true">${i + 1}</i></button>`
+        : `<span class="ow-slot empty" aria-hidden="true"><i>${i + 1}</i></span>`; }).join('');
+    const roster = pool.map(h => { const d = heroDef(h.id), on = line.includes(h.id);
+      if (!h.owned) return `<button class="ow-hero locked" disabled aria-label="${esc(nm(d))}, locked: unlock with Soul Shards">${card(h.id, { small: true })}<span class="ow-hn">${esc(nm(d))}</span><span class="ow-lk">🔒 Locked</span></button>`;
+      return `<button class="ow-hero${on ? ' on' : ''}" data-owpick="${esc(h.id)}" aria-pressed="${on}" ${!on && full ? 'aria-disabled="true"' : ''} aria-label="${esc(nm(d))}, level ${P.heroProgress(save, h.id).level}${on ? ', picked' : ''}">${card(h.id, { lv: P.heroProgress(save, h.id).level, small: true, picked: on })}<span class="ow-hn">${esc(nm(d))}</span><span class="ow-mn">${MAIN_ICON[d.main]} ${E.MAIN_NAME[d.main]}</span></button>`; }).join('');
+    const can = !owSel.busy && full && (owSel.dev ? !cur.top : cur.playable);
+    $('owDetail').style.setProperty('--ac', b.accent);
+    $('owDetail').innerHTML = `<div class="ow-dh"><img class="ow-face" src="${esc(owPic(b.bossAsset))}" alt=""><div>
+        <h3 class="ar-h" id="owBossH">${esc(b.name)}</h3><p class="ow-sub">${esc(b.arena)} · ${esc(b.tag)}</p>
+        <p class="ow-req big m-${cur.requires}">${MAIN_ICON[cur.requires]} Only ${cur.requiresName} heroes</p></div></div>
+      <dl class="ow-facts"><div><dt>Fight</dt><dd>Rank ${fmt(cur.rank)}</dd></div><div><dt>Best defeated</dt><dd>${cur.best ? 'Rank ' + fmt(cur.best) : 'None yet'}</dd></div>
+        <div><dt>Win reward</dt><dd>${veil()} ${cur.top ? '—' : '+' + fmt(cur.reward)} Veilstones</dd></div><div><dt>Time limit</dt><dd>${OW.rules().progression.timerSeconds}s</dd></div></dl>
+      <p class="ow-nums">At rank ${fmt(cur.rank)}: ${fmt(at.hp)} HP · ${fmt(at.patk)} attack (${at.dmg === 'magic' ? 'magic' : 'physical'}) · ${fmt(at.armor)} armor · ${fmt(at.mdef)} magic defense. Each rank adds HP and attack; defense stays the same.</p>
+      <p class="ow-mech">${OW_MECH[M.kind](M, b)}</p>
+      <div class="ow-team"><div class="ow-th"><h4>${owSel.dev ? 'Dev practice lineup' : 'Your lineup'}</h4><span class="ow-count" id="owCount"><b>${line.length}/${E.OW_SIZE}</b> selected</span></div>
+        <div class="ow-slots" role="group" aria-label="Picked heroes">${slots}</div>
+        <p class="ow-own">${owSel.dev ? 'Dev practice: any owned hero, no rank, no Veilstones, nothing saved.' : `Owned ${cur.requiresName} heroes: <b>${cur.owned}</b> of ${cur.matching} in the roster (needs ${cur.size}). Five different heroes, no rows, no Pal.`}</p>
+        <div class="ow-roster" role="group" aria-label="${owSel.dev ? 'Owned heroes' : `${cur.requiresName} heroes`}">${roster || '<p class="hp-note">No matching heroes.</p>'}</div>
+        ${!owSel.dev && (cur.missing || cur.rosterShort) ? `<p class="ow-links"><button class="ar-btn" id="owToHeroes">Heroes</button><button class="ar-btn" id="owToSoul">Soulforge</button></p>` : ''}
+        <div class="ow-go"><button class="tobattle" id="owStart" ${can ? '' : 'aria-disabled="true"'} aria-describedby="owWhy">${owSel.dev ? 'Dev practice' : `Fight rank ${fmt(cur.rank)}`}</button>
+          <p class="gl-why" id="owWhy" ${why ? 'role="note"' : 'hidden'}>${esc(why)}</p>
+          ${OW_DEV ? `<label class="ow-dev"><input type="checkbox" id="owDevT" ${owSel.dev ? 'checked' : ''}> Dev practice (no rank, no rewards)</label>` : ''}</div></div>`;
+    $('owRules').innerHTML = `<ul><li>Each boss keeps its own rank. A win at the rank on offer pays Veilstones and moves that boss up one rank; nothing else changes.</li>
+      <li>Reward: ${OW.rules().rewards.winBase} Veilstones at rank 1, +${OW.WIN_PER_RANK} per rank, up to ${OW.rules().rewards.winCap}. Difficulty keeps rising after the reward caps.</li>
+      <li>A loss, a timeout, giving up or a reload costs nothing and changes nothing. No Energy, no entry fee, no paid retries.</li>
+      <li>Heroes fight with their Story builds: level, skills, gear, Glyphs, Soul Stars and skins. Relics stay Story/Rift only; no Pal.</li>
+      <li>Veilstones level hero Skins (hero page → Skins). They aren’t sold and buy nothing else.</li></ul>`;
+  }
+  function owPick(id) {
+    const b = owSel.boss, line = owLineup(b), i = line.indexOf(id);
+    if (i >= 0) line.splice(i, 1);
+    else {
+      const d = heroDef(id), st = OW.status(save, b, D);
+      if (!d || !SF.owns(save, id, D)) return toast('That hero is locked.');
+      if (!owSel.dev && d.main !== st.requires) return toast(`Only ${st.requiresName} heroes can fight ${st.boss.name}.`);
+      if (line.length >= E.OW_SIZE) return toast(`Five heroes already picked. Remove one first.`);
+      line.push(id);
+    }
+    if (!owSel.dev) save.outworld = Object.assign({}, save.outworld, { last: Object.assign({}, owLast(), { [b]: line.slice() }) });
+    renderOutworld(); P.store(store, save);
+    const n = $('owDetail').querySelector(`[data-owpick="${CSS.escape(id)}"]`); if (n) n.focus();
+  }
+  // Start: the attempt (fresh id, rank on offer, lineup and seed) is stored first; a refused start changes nothing.
+  function owStart(dev, seed) {
+    const bossId = owCtx && owCtx.attempt ? owCtx.attempt.boss : owSel.boss;
+    owSel.boss = bossId;
+    const line = owLineup(bossId).slice();
+    let attempt;
+    if (dev) {
+      if (!OW_DEV) return;
+      const st = OW.status(save, bossId, D);
+      if (line.length !== E.OW_SIZE) { openOutworld(); return toast(`Pick ${E.OW_SIZE} heroes.`); }
+      attempt = { id: null, boss: bossId, rank: st.rank, lineup: line, seed: seed != null ? seed : Math.floor(Math.random() * 2 ** 31) };
+    } else {
+      const disk = diskSave(); if (disk) save = disk; // another tab may have won this rank already
+      const r = OW.startAttempt(save, bossId, line, { data: D, seed, at: Date.now() });
+      if (!r.ok) { openOutworld(); return toast(r.reason === 'bad-team' ? r.errors[0] : r.reason === 'top-rank' ? 'Top rank reached.' : 'Can’t start that fight.'); }
+      if (!P.store(store, r.save)) { openOutworld(); return toast('Couldn’t save, so the fight didn’t start. Free up browser storage and try again.'); }
+      save = r.save; attempt = r.attempt;
+    }
+    const opts = OW.battleOpts(save, attempt, D);
+    if (dev) opts.outworld.requires = null; // dev practice only: any owned heroes
+    storyCtx = null; owCtx = { attempt, dev: !!dev };
+    B = E.createBattle(opts);
+    beginBattle();
+  }
+  // The fight is over: settle once, against the stored save as it is now (another tab may have moved on).
+  function owEnd(rep) {
+    const a = owCtx.attempt, o = rep.ow;
+    let res = null, note = '';
+    if (owCtx.dev) note = 'Dev practice: no rank change, no Veilstones, nothing saved.';
+    else {
+      const base = diskSave() || save;
+      const r = OW.settle(base, a.id, { win: rep.win, endReason: o.endReason, boss: o.boss, rank: o.rank }, { at: Date.now() });
+      if (r.ok && P.store(store, r.save)) { save = r.save; res = r; }
+      else if (r.ok) note = 'Couldn’t save the result, so it wasn’t recorded. Free up browser storage. Rank and Veilstones are unchanged.';
+      else { save = base; note = 'This fight was already settled (another tab or a repeat), so it pays nothing more.'; }
+      if (res) note = res.paid ? `Rank ${fmt(res.rank)} cleared! +${fmt(res.paid)} Veilstones (now ${fmt(OW.veilstones(save))}). Next: rank ${fmt(res.next)}.`
+        : res.reason === 'stale' ? 'This rank was already cleared elsewhere, so this win pays nothing.' : 'No rank change. Losses cost nothing.';
+    }
+    const bdef = OW.bossDef(a.boss);
+    $('rStory').hidden = true; $('rNext').hidden = true; $('rMap').hidden = true;
+    $('rSame').textContent = 'Same seed'; $('rNew').textContent = res && res.paid ? `Fight rank ${fmt(res.next)}` : 'Fight again'; $('rChange').textContent = 'Outworld';
+    $('rTitle').textContent = rep.win ? 'Victory' : 'Defeat';
+    $('rTitle').parentElement.classList.toggle('loss', !rep.win);
+    $('rHead').textContent = `${bdef.name}, rank ${fmt(a.rank)}. ${rep.headline}`;
+    $('rUnlock').hidden = false; $('rUnlock').textContent = note;
+    $('rTipLabel').textContent = rep.win ? 'What went right' : 'What would have changed it';
+    $('rTip').textContent = rep.tip;
+    resultDetails(rep, { gains: [] });
+    $('rXp').innerHTML = '<p class="hp-note">Outworld pays Veilstones only: no XP, Gold, gear or shards.</p>';
+    $('rSeed').textContent = `Seed ${B.seed}. "Same seed" replays the same dice rolls if nothing about your heroes changed.`;
+    show('result');
+    $('rSame').focus();
+  }
+  function doBrace() {
+    if (!B || !B.ow || !running || B.over) return;
+    const r = E.brace(B);
+    if (!r.ok) toast(r.reason === 'no-windup' ? 'Nothing to brace for yet: wait for the anchor to rise.' : r.reason === 'cooldown' ? `Brace is recovering: ${r.left.toFixed(1)}s.` : r.reason === 'already' ? 'Already braced for this slam.' : 'Can’t brace now.');
+    drain(); render();
+  }
+  $('braceBtn').addEventListener('click', doBrace);
+  // HUD for an Outworld fight: the boss bar, its one mechanic, and the hero cards
+  function renderOw(b) {
+    const st = E.owStatus(B), T = st.tell, M = B.ow.M, name = OW_TELL[M.kind];
+    const chips = [];
+    if (b.staggerT > 0) chips.push(`<span class="st good">${M.kind === 'static_dive' ? 'Grounded' : 'Staggered'} ${b.staggerT.toFixed(1)}s</span>`);
+    if (b.hexT > 0) chips.push(`<span class="st good">Hexed +${Math.round(100 * b.hexVuln)}% ${b.hexT.toFixed(1)}s</span>`);
+    if (b.underT > 0) chips.push(`<span class="st good">Undertow ${b.underT.toFixed(1)}s</span>`);
+    if (b.tideT > 0) chips.push(`<span class="st good">Abyssal Tide ${b.tideT.toFixed(1)}s</span>`);
+    $('bChips').innerHTML = `<span class="st info">Rank ${fmt(B.ow.rank)}</span>` + chips.join('');
+    $('bWard').hidden = !st.fracture;
+    if (st.fracture) { bar($('bWardI'), st.fracture.hp / st.fracture.max); $('bWardT').textContent = `Fracture Guard ${fmt(st.fracture.hp)} · ${Math.max(0, T ? T.left : 0).toFixed(1)}s left`; }
+    const brace = M.kind === 'anchor_slam' ? (st.braceCd > 0 ? ` · Brace back in ${st.braceCd.toFixed(1)}s` : ' · Brace ready') : '';
+    $('bNext').textContent = T ? `${name} incoming${brace}` : `Coming up: ${name} in ${st.nextIn.toFixed(1)}s${brace} · ${Math.max(0, B.waveSecs - B.waveT).toFixed(0)}s left`;
+    const fu = refs.foes.boss && refs.foes.boss.u;
+    if (fu) { fu.classList.toggle('windup', !!T); fu.classList.toggle('fractured', !!st.fracture); }
+    refs.arena.classList.toggle('ow-tell', !!T);
+    const co = $('callout'), dive = T && T.kind === 'static_dive' ? T : null;
+    if (T && T.kind === 'guard_break') { co.className = 'callout warn'; co.textContent = `FRACTURE GUARD: break ${fmt(st.fracture ? st.fracture.hp : 0)} in ${Math.max(0, T.left).toFixed(1)}s or Verdict hits everyone. Any damage type works.`; }
+    else if (T && T.kind === 'anchor_slam') { co.className = 'callout warn'; co.textContent = T.braced ? `BRACED: Anchor Slam in ${Math.max(0, T.left).toFixed(1)}s. Guard ${st.braceT > 0 ? st.braceT.toFixed(1) + 's left' : 'ran out'}.`
+      : `ANCHOR SLAM in ${Math.max(0, T.left).toFixed(1)}s: press Brace (B) in the last ${M.braceWindow}s.${st.braceCd > 0 ? ` Brace is recovering (${st.braceCd.toFixed(1)}s).` : ''}`; }
+    else if (dive) { co.className = 'callout warn'; co.textContent = `STATIC DIVE on ${dive.targets.map(id => (B.heroes.find(h => h.id === id) || {}).name).join(' and ')} in ${Math.max(0, dive.left).toFixed(1)}s: land a damaging ult to knock it down.`; }
+    else if (b.staggerT > 0) { co.className = 'callout good'; co.textContent = `${M.kind === 'static_dive' ? 'Grounded' : 'Staggered'}: it can’t attack for ${b.staggerT.toFixed(1)}s.`; }
+    else if (paused) { co.className = 'callout plain'; co.textContent = 'Paused. You can still fire ults.'; }
+    else if (B.time < 2.5) { co.className = 'callout plain'; co.textContent = `Rank ${fmt(B.ow.rank)}. ${OW.bossDef(B.ow.boss).tag}`; }
+    else co.className = 'callout';
+    const bb = $('braceBtn');
+    if (!bb.hidden) {
+      const ok = !!T && !T.braced && !(st.braceCd > 0);
+      bb.setAttribute('aria-disabled', ok ? 'false' : 'true'); bb.classList.toggle('hot', ok);
+      bb.textContent = T && T.braced ? 'Braced' : st.braceCd > 0 ? `Brace ${st.braceCd.toFixed(0)}s` : 'Brace (B)';
+    }
+    renderUnits(null, null, dive);
+  }
+  $('owBack').addEventListener('click', goHub);
+  $('navOutworld').addEventListener('click', openOutworld);
+  $('owBosses').addEventListener('click', e => { const c = e.target.closest('[data-owboss]'); if (!c) return; owSel.boss = c.dataset.owboss; renderOutworld(); const n = $('owBosses').querySelector(`[data-owboss="${c.dataset.owboss}"]`); if (n) n.focus(); });
+  $('owDetail').addEventListener('click', e => {
+    const pk = e.target.closest('[data-owpick]'); if (pk) return owPick(pk.dataset.owpick);
+    const rm = e.target.closest('[data-owrm]'); if (rm) { owPick(rm.dataset.owrm); const f = $('owDetail').querySelector('.ow-slot') || $('owStart'); if (f) f.focus(); return; }
+    if (e.target.closest('#owToHeroes')) { show('heroes'); return renderHeroes(); }
+    if (e.target.closest('#owToSoul')) return openSoulforge();
+    if (e.target.closest('#owStart')) {
+      const st = OW.status(save, owSel.boss, D), line = owLineup(owSel.boss);
+      if (owSel.dev) return owStart(true);
+      if (!st.playable || line.length !== E.OW_SIZE) return toast($('owWhy').textContent || 'Not ready.');
+      return owStart(false);
+    }
+  });
+  $('owDetail').addEventListener('change', e => { if (e.target.id === 'owDevT') { owSel.dev = e.target.checked; renderOutworld(); const t = $('owDevT'); if (t) t.focus(); } });
+
+  // ---- Skins tab: the Default Skin (the hero's approved art), levelled with Veilstones -------------------
+  let skLock = 0;
+  const SK_WHY = {
+    'not-owned': () => 'Unlock this hero first. Until then this is a preview: nothing can be spent.',
+    'max-level': () => 'Maximum level.', 'skin-locked': () => 'This skin isn’t unlocked.', 'bad-cost': () => 'Not available: cost data is invalid.',
+    'no-veilstones': i => `Needs ${fmt(i.cost)} Veilstones; you have ${fmt(i.balance)}. Win Outworld boss fights to earn more.`,
+  };
+  const skLv = i => `<span class="sk-lv" role="img" aria-label="Skin level ${i.level} of ${i.max}"><b>Lv ${i.level}</b>${Array.from({ length: i.max }, (_, k) => `<i class="${k < i.level ? 'on' : ''}"></i>`).join('')}</span>`;
+  const skPct = v => `${Math.round(v * 1000) / 10}%`;
+  function heroSkinTab(d, lv) {
+    const defs = OW.skinDefs(d.id, D), cur = OW.skinInfo(save, d.id, defs[0].skinId, D), maxed = cur.level >= cur.max, lab = STATLABEL[cur.stat] || cur.stat;
+    const st0 = statsOf(d, lv), base = statsOf(d, lv, undefined, undefined, null);
+    const st1 = statsOf(d, lv, undefined, undefined, cur.owned && !maxed ? { stat: cur.stat, pct: cur.nextPct } : OW.skinBonus(save, d.id, D));
+    const cards = defs.map(k => { const i = OW.skinInfo(save, d.id, k.skinId, D);
+      return `<div class="sk-card on${i.owned ? '' : ' locked'}"><span class="sk-pic">${S.svg(d.id, 'face', true)}</span><span class="rl-ct"><small>${k.isDefault ? 'Owned with the hero' : 'Skin'}</small><b>${esc(k.name)}</b>
+        <span class="rl-cs">${skLv(i)}${i.owned ? (i.equipped ? '<em>Equipped</em>' : '') : '<em>Hero locked · preview</em>'}</span></span></div>`; }).join('');
+    const why = cur.why ? SK_WHY[cur.why](cur) : '';
+    return `<div class="rl-wrap sk-wrap"><div class="gl-top"><h3 class="hp-h">${esc(nm(d))}’s skins</h3><span class="gl-gold">${veil()} ${fmt(cur.balance)} Veilstones</span></div>
+      <div class="rl-grid"><div class="rl-cards" role="group" aria-label="${esc(nm(d))}’s skins">${cards}</div>
+      <div class="gl-detail rl-detail sk-detail">
+        <div class="gl-dh sk-dh"><span class="sk-body">${S.svg(d.id)}</span><div><h4>${esc(cur.skin.name)}</h4><p class="gl-kind">${esc(nm(d))}’s own look · no separate purchase</p>
+          <p class="gl-rank">${skLv(cur)}</p></div></div>
+        <p class="gl-kind">Bonus stat: <b>${esc(lab)}</b>${cur.skin.fallbackStat ? ' (default until this hero’s skin stat is set)' : ''} · +${skPct(OW.skinPct(1))} of ${esc(nm(d))}’s ${esc(lab)} per level, ${skPct(OW.skinPct(cur.max))} at level ${cur.max}.</p>
+        <p class="gl-ch"><span>Current bonus</span><b>+${skPct(cur.owned ? cur.pct : 0)} ${esc(lab)}</b> <small class="sk-x">(${statVal(cur.stat, base[cur.stat])} → ${statVal(cur.stat, st0[cur.stat])})</small></p>
+        ${maxed ? '' : `<p class="gl-ch"><span>Next level</span><b>${statVal(cur.stat, st0[cur.stat])}</b> → <b class="up">${statVal(cur.stat, st1[cur.stat])}</b> <small class="sk-x">(+${skPct(cur.nextPct - cur.pct)} ${esc(lab)}${st1[cur.stat] === st0[cur.stat] ? ', rounds to no visible change at this stat' : ''}${cur.owned ? '' : ', preview'})</small></p>`}
+        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>
+        <p class="rl-modes">Skin bonuses work in Outworld, Story and the Rift. Arena and Armies ignore them. Only the equipped skin counts.</p>
+        <div class="gl-buy"><button class="trainb" id="skBuy" data-hero="${esc(d.id)}" data-skin="${esc(cur.skinId)}" data-level="${cur.level}" ${cur.why ? 'aria-disabled="true"' : ''} aria-describedby="skWhy"
+          aria-label="${maxed ? `${esc(cur.skin.name)}: maximum level` : `Level ${esc(cur.skin.name)} to ${cur.level + 1} for ${fmt(cur.cost)} Veilstones. You have ${fmt(cur.balance)}.`}">${maxed ? 'Max level' : `Level up → ${cur.level + 1} · ${veil()} ${fmt(cur.cost)}`}</button>
+          <button class="ar-btn" id="skEarn">Earn in Outworld</button>
+          <p class="gl-why" id="skWhy" ${why ? 'role="note"' : 'hidden'}>${esc(why)}</p></div>
+        <p class="hp-note">One level per purchase, permanent. Veilstones come only from Outworld boss wins; they’re never sold. Skins don’t change Soul Stars, Prestige, Glyphs or Relics.</p>
+      </div></div></div>`;
+  }
+  function buySkinClick(b) {
+    if (performance.now() < skLock) return; // a double click spends once
+    if (b.dataset.hero !== heroId) return renderHero();
+    const disk = diskSave(); // another tab spent Veilstones or levelled a skin: adopt it and ask again
+    if (disk && (OW.veilstones(disk) !== OW.veilstones(save) || JSON.stringify(disk.skins || null) !== JSON.stringify(save.skins || null))) { save = disk; renderHero(); return toast('Updated from another tab. Check the skin and try again.'); }
+    const r = OW.buySkin(save, b.dataset.hero, b.dataset.skin, +b.dataset.level, D);
+    if (!r.ok) { renderHero(); const i = r.info || OW.skinInfo(save, heroId, b.dataset.skin, D); return toast(r.reason === 'stale' ? 'Already levelled.' : i && SK_WHY[r.reason] ? SK_WHY[r.reason](i) : 'Can’t level that.'); }
+    skLock = performance.now() + 400;
+    const prev = save; save = r.save;
+    if (!P.store(store, save)) { save = prev; renderHero(); return toast('Couldn’t save, so nothing was spent. Free up browser storage and try again.'); }
+    renderHero();
+    $('rlLive').textContent = ''; $('rlLive').textContent = `Default Skin is now level ${r.level}. Spent ${fmt(r.cost)} Veilstones, ${fmt(OW.veilstones(save))} left.`;
+    toast(`Default Skin → level ${r.level} (−${fmt(r.cost)} Veilstones).`);
+    const again = $('skBuy'); if (again) again.focus();
+  }
+
   // ---------------- Hero pages ----------------
   // Tabs: each is a way to make one hero stronger. Only Skills and Stats exist so far; the others describe the
   // planned system (earned only, nothing sold) so it can be agreed before it's built.
@@ -1356,7 +1651,7 @@
     ['glyphs', 'Glyphs'],
     ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
     ['relic', 'Relics'],
-    ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
+    ['skins', 'Skins'],
   ];
   // ---- Gear UI ----
   // Items are class gear '<class>:<slot>:<tier>' (P.parseItem). Art: one base icon per class/slot from
@@ -1607,8 +1902,9 @@
     if (heroTab === 'skills') return heroSkills(d, lv);
     if (heroTab === 'stats') { const pve = heroPower(d), pvp = heroPower(d, true);
       return `<h3 class="hp-h">Stats at level ${lv}${pve !== pvp ? ' <small class="rl-pve">PvE</small>' : ''}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(pve)}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>
-        ${pve !== pvp ? `<p class="hp-note">PvE numbers: these include ${esc(nm(d))}’s class relics, which work in Story and the Rift only. In Arena and Armies relics are off (Power there: ${fmt(pvp)}). Signature relics aren’t counted in Power.</p>` : ''}`; }
+        ${pve !== pvp ? `<p class="hp-note">PvE numbers: these include ${esc(nm(d))}’s class relics (Story and the Rift) and skin bonus (Story, the Rift and Outworld). In Arena and Armies both are off (Power there: ${fmt(pvp)}). Signature relics aren’t counted in Power.</p>` : ''}`; }
     if (heroTab === 'relic') return heroRelicTab(d, lv);
+    if (heroTab === 'skins') return heroSkinTab(d, lv);
     if (heroTab === 'gear') return heroGearTab(d);
     if (heroTab === 'glyphs') return heroGlyphTab(d, lv);
     const t = HTABS.find(x => x[0] === heroTab);
@@ -1660,7 +1956,7 @@
   // the whole stored save, with the same load-time repairs as startup; null when storage can't be read
   function diskSave() {
     if (!store) return null;
-    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return AM.normalize(AR.normalize(Q.normalize(s, D))); } catch (e) { return null; }
+    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return OW.normalize(AM.normalize(AR.normalize(Q.normalize(s, D)))); } catch (e) { return null; }
   }
   // Another tab changed the souls block since this screen drew: adopt the stored save and refuse this request.
   function sfFresh() {
@@ -1773,6 +2069,7 @@
     save = disk;
     if (!$('armies').hidden) renderArmies(); else if (!$('armySetup').hidden || !$('armyResult').hidden) { /* keep the draft / the shown ledger */ }
     else if (!$('arenaLobby').hidden) renderArena(); else if (!$('arenaSetup').hidden) { /* keep the draft; Start/Save checks freshness */ }
+    else if (!$('outworld').hidden) renderOutworld();
     else if (!$('soulforge').hidden) renderSoulforge(); else if (!$('hero').hidden) renderHero(); else if (!$('heroes').hidden) renderHeroes(); else if (!$('hub').hidden) renderHub();
     sfBadge();
   });
@@ -2877,6 +3174,8 @@
       const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) { st.classList.remove('glow'); void st.offsetWidth; st.classList.add('glow'); }
       return;
     }
+    const skb = e.target.closest('#skBuy'); if (skb) return buySkinClick(skb);
+    if (e.target.closest('#skEarn')) return openOutworld();
     const og = e.target.closest('.gl-opt[data-glyph]');
     if (og) { glSel = { hero: heroId, id: og.dataset.glyph }; renderHero(); const b = $('heroTab').querySelector(`.gl-opt[data-glyph="${og.dataset.glyph}"]`); if (b) b.focus(); return; }
     const gb = e.target.closest('#glBuy');

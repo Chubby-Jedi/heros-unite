@@ -148,6 +148,34 @@ The **Relics** tab on each hero's page holds three relics, upgraded with Gold fr
 - Rules live in `assets/relics/relic-rules.json`; run `node tools/relics.js` after editing it. Saves keep only the ranks
   you've bought (`save.relics[heroId][relicId]`).
 
+## Outworld and Skins
+
+**Outworld** (the Veilstone button in the town's bottom bar) holds three ranked bosses (`src/outworld.js`, fight in `src/engine.js`):
+
+| Boss | Battlefield | Only these heroes | Mechanic |
+|---|---|---|---|
+| The Glass Archivist | Prismatic Archive | Strength | **Fracture Guard**: break the barrier (any damage type) inside 4s, or **Verdict** hits the whole party |
+| The Anchorback | The Wreckfield | Agility | **Anchor Slam**: press **Brace** (B) in the last 0.9s and the party takes half |
+| The Stormkite | Thunder Shelf | Intelligence | **Static Dive** marks two heroes; the first damaging ult that lands cancels it and grounds the boss |
+
+- **Lineups:** exactly five different owned heroes whose data `main` matches. There are no rows and no Pal. The fight runs in
+  stable hero-id order, so the picked order only sets the display and the 1–5 keys.
+- **Live roster today:** 4 Strength, 2 Agility, 6 Intelligence heroes. Only the Stormkite can be fought. The other two stay locked
+  until the roster has five heroes of their attribute.
+- **Ranks:** each boss keeps its own best rank, and the fight on offer is best + 1. HP and attack grow by 8% / 4.5% of base per rank
+  up to rank 25, then a quarter as fast. Defense and attack speed stay the same. The time limit is 90s.
+- **Rewards:** a real win at the rank on offer pays `min(50, 12 + 2 × (rank − 1))` Veilstones and moves that boss up one rank,
+  in one save update. Losses, timeouts, giving up or reloading cost nothing and change nothing. Each attempt has an id and an
+  expected rank, so a repeat or a stale tab can't pay twice. A tie at the same instant goes to the boss (the engine's
+  existing rule). The daily reserve in the rules file is off and isn't built.
+- **Skins** (hero page → Skins): every owned hero has their Default Skin at level 0. Levels 1–10 cost 6, 10, 14, 20, 28, 38, 50,
+  65, 82, 100 Veilstones, and each level adds 0.5% to one stat (5% at level 10), applied after every other stat source. Only the
+  equipped skin counts. Skins work in Outworld, Story and the Rift, never Arena or Armies.
+- Nothing is sold. Relics keep their Story/Rift scope (off in Outworld). Rules and tuning live in
+  `assets/outworld/outworld-rules.json`; run `node tools/outworld.js` after editing it.
+- Dev only: `index.html?dev=outworld` adds a practice toggle that fights any boss with any five owned heroes. It has no attempt,
+  no rank and no rewards.
+
 ## Tuning
 
 Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
