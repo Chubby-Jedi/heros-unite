@@ -191,6 +191,7 @@
         <div class="ar-titles"><small>Heros Unite</small><h2 id="arTitle">Arena</h2></div>
         <span class="ar-mode" id="arMode"></span>
       </header>
+      <nav class="ar-tabs" aria-label="Arena modes"><button class="ar-tab on" aria-current="page">Arena</button><button class="ar-tab" id="arToArmies">Armies</button></nav>
       <div class="ar-row"><h3 class="ar-h">Choose an opponent</h3>
         <div class="ar-acts"><button class="ar-btn" id="arLogBtn" aria-haspopup="dialog">Battle log</button><button class="ar-btn" id="arRefresh">Refresh rivals</button></div></div>
       <ul class="ar-rivals" id="arRivals" aria-label="Opponents"></ul>
@@ -216,11 +217,58 @@
     </div>
   </section>
 
+  <!-- Armies: three squads a side, best of three (Practice ladder). Lobby, the squad editor, the series result. -->
+  <section id="armies" class="screen ar-screen am-screen" hidden aria-labelledby="amTitle">
+    <img class="ar-bg" id="amBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="ar-wrap">
+      <header class="ar-head">
+        <button class="ar-btn ghost" id="amTown">‹ Town</button>
+        <img class="ar-crest" id="amCrest" alt="" aria-hidden="true">
+        <div class="ar-titles"><small>Heros Unite</small><h2 id="amTitle">Arena</h2></div>
+        <span class="ar-mode">Armies · Practice ladder</span>
+      </header>
+      <nav class="ar-tabs" aria-label="Arena modes"><button class="ar-tab" id="amToArena">Arena</button><button class="ar-tab on" aria-current="page">Armies</button></nav>
+      <section class="ar-panel am-ladder" id="amLadder" aria-labelledby="amLadderH"></section>
+      <section class="ar-panel am-def" id="amDef" aria-labelledby="amDefH"></section>
+      <section class="am-find" id="amFind" hidden aria-labelledby="amFindH"></section>
+      <details class="ar-rules"><summary>How Armies series work</summary><div id="amRules"></div></details>
+    </div>
+  </section>
+
+  <section id="armySetup" class="screen ar-screen am-screen" hidden aria-labelledby="ksTitle">
+    <img class="ar-bg" id="ksBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="ar-wrap">
+      <header class="ar-head">
+        <button class="ar-btn ghost" id="ksTown">‹ Town</button>
+        <img class="ar-crest" id="ksCrest" alt="" aria-hidden="true">
+        <div class="ar-titles"><small>Heros Unite</small><h2 id="ksTitle">Armies</h2></div>
+        <span class="ar-mode" id="ksMode"></span>
+      </header>
+      <section class="ar-panel ks-top" id="ksTop"></section>
+      <section class="ks-pairs" id="ksPairs" aria-label="Squads"></section>
+      <section class="ar-panel ks-edit" id="ksEdit" aria-labelledby="ksEditH"></section>
+      <section class="ar-panel ks-foot" id="ksFoot"></section>
+    </div>
+  </section>
+
+  <section id="armyResult" class="screen ar-screen am-screen" hidden aria-labelledby="krTitle">
+    <img class="ar-bg" id="krBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="ar-wrap">
+      <header class="ar-head">
+        <img class="ar-crest" id="krCrest" alt="" aria-hidden="true">
+        <div class="ar-titles"><small>Armies · Practice</small><h2 id="krTitle">Series result</h2></div>
+        <span class="ar-mode" id="krMode"></span>
+      </header>
+      <section class="ar-panel kr-body" id="krBody"></section>
+    </div>
+  </section>
+
   <!-- Arena fight: both squads on auto -->
   <section id="arenaFight" class="screen" hidden aria-label="Arena battle">
     <div class="af-stage" id="afStage">
       <img class="af-bg" id="afBg" alt="" aria-hidden="true" decoding="async" draggable="false">
       <div class="af-hud"><span class="af-name" id="afYou">Your attack</span><span class="af-clock" id="afClock">0s</span><span class="af-name r" id="afThem"></span></div>
+      <div class="af-series" id="afSeries" hidden></div>
       <div class="af-field"><div class="af-side s0" id="afSide0"></div><div class="af-side s1" id="afSide1"></div></div>
       <div class="af-call" id="afCall" aria-live="polite"></div>
       <div class="af-ctrl"><button class="ar-btn" id="afSpeed" aria-label="Battle speed">Speed 1×</button><button class="ar-btn" id="afSkip">Skip to result</button></div>
@@ -231,6 +279,11 @@
   <dialog class="ar-dlg" id="arLog" aria-labelledby="arLogH">
     <div class="ar-dlg-h"><h3 id="arLogH">Battle log</h3><button class="ar-btn ghost" id="arLogClose" aria-label="Close battle log">✕</button></div>
     <div id="arLogBody"></div>
+  </dialog>
+
+  <dialog class="ar-dlg" id="amLog" aria-labelledby="amLogH">
+    <div class="ar-dlg-h"><h3 id="amLogH">Series log</h3><button class="ar-btn ghost" id="amLogClose" aria-label="Close series log">✕</button></div>
+    <div id="amLogBody"></div>
   </dialog>
 
   <!-- Inventory: browse what you own and inspect it. No selling, buying or crafting. -->
@@ -428,6 +481,7 @@
 <script src="src/invart.js"></script>
 <script src="src/campaign.js"></script>
 <script src="src/arena.js"></script>
+<script src="src/armies.js"></script>
 <script src="src/storyart.js"></script>
 <script src="src/storyp2.js"></script>
 <script src="src/storyvariety.js"></script>

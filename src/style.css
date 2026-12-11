@@ -1165,3 +1165,100 @@ body.dlg-open{overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.af-fl{animation-duration:.01s}.au-bars b{transition:none}}
 .af-ctrl[hidden]{display:none}
+/* Arena mode tabs (single Arena / Armies) */
+.ar-tabs{display:flex;gap:6px}
+.ar-tab{min-height:42px;padding:0 20px;border-radius:10px 10px 4px 4px;border:2px solid #5a608a;background:#151935e8;color:#c8cce8;font:400 18px "Lilita One",system-ui,sans-serif;cursor:pointer}
+.ar-tab.on{border-color:#c9a45a;background:#1c2040;color:#ffd84a;cursor:default}
+.ar-tab:focus-visible{outline:3px solid #ffe36a;outline-offset:2px}
+/* Armies */
+.am-lad{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.am-of{font-size:16px;color:#c8cce8}
+.am-win{margin:4px 0;font:400 20px/1.15 "Lilita One",system-ui,sans-serif;color:#ffd84a}
+.am-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.am-rungs{list-style:none;display:flex;gap:4px;margin:10px 0 0;padding:0}
+.am-rungs li{flex:1;min-width:0;text-align:center;padding:3px 0;border-radius:6px;background:#151935;border:1px solid #3a3f6a;font:800 12px Nunito,sans-serif;color:#8a90c0}
+.am-rungs li.done{background:#2a3f5a;color:#cfe}.am-rungs li.now{background:#6a4ad0;border-color:#ffd84a;color:#fff}
+.am-rows{display:grid;gap:8px}
+.am-sq{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 10px 6px 6px;border-radius:12px;background:#151935c0;border:1px solid #3a3f6a}
+.am-std{width:56px;height:56px;object-fit:contain;flex:none}
+.am-std.sm{width:34px;height:34px}
+.am-sqm{min-width:0}
+.am-sqn{display:block;font:400 17px/1.1 "Lilita One",system-ui,sans-serif;color:#fff;margin-bottom:4px}
+.am-faces{flex-wrap:nowrap;gap:5px}
+.am-faces .ar-f.sm{flex:0 1 54px}.am-faces .ar-f.pal{width:54px;margin-left:8px}.am-faces .ar-f.pal small{display:block;font-size:9px}
+.am-sqp{margin:0;text-align:right}.am-sqp small{display:block;font:800 10px Nunito,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#e9c46a}
+.am-sqp b{font:400 20px/1 "Lilita One",system-ui,sans-serif;color:#ffd84a}
+.am-none{font:700 13px Nunito,sans-serif;color:#8a90c0;padding:14px 0}
+.am-find>.ar-h{margin:0 0 8px}
+.am-mini{display:grid;gap:4px}
+.am-mrow{display:flex;align-items:center;gap:6px}.am-mrow .ar-faces{flex:1;flex-wrap:nowrap;gap:3px}.am-mrow .ar-f.sm .ar-fi{max-width:40px}
+/* Armies setup: matched pairs, then the editor for the active squad */
+.ks-toph{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.ks-trial{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#3a3420;border:1px solid #c9a45a;font:700 13px/1.45 Nunito,sans-serif;color:#ffe9b0}
+.ks-trial .ar-btn{margin-left:8px;vertical-align:middle}
+.ks-trial .ar-btn{min-height:34px;font-size:13px}
+.ks-pairs{display:grid;gap:10px}
+.ks-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start;padding:10px;border-radius:14px;background:#1c2040e8;border:2px solid #5a608a}
+.ks-pair.on{border-color:#ffd84a;box-shadow:0 0 0 2px #ffd84a40,0 6px 18px #0008}
+#armySetup .ks-pair:not(:has(.ks-theirs)){grid-template-columns:minmax(0,1fr)}
+.ks-mine,.ks-theirs{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ks-theirs .am-sq{opacity:.95;border-style:dashed}
+.ks-vs{align-self:center;font:400 26px "Lilita One",system-ui,sans-serif;color:#ffb4a0;text-shadow:0 2px 2px #000}
+.ks-ok{margin:0;font:800 12px Nunito,sans-serif;color:#7ae09a}
+.ks-pair .ar-warn{margin:0}
+.ks-btns{display:flex;gap:6px}.ks-btns .ar-btn{min-height:38px}
+.ks-eh{display:flex;align-items:center;gap:8px;font-size:21px}
+.ks-slots{grid-template-columns:repeat(4,minmax(0,96px))}
+.ks-ph{margin:10px 0 0;font:800 12px Nunito,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#e9c46a}
+.ks-in{position:absolute;left:2px;top:2px;padding:0 4px;border-radius:5px;background:#9a3a3ae0;color:#fff;font:800 9px/14px Nunito,sans-serif;font-style:normal}
+.ks-in.tr{background:#8a6a1ae0}
+.as-palb{position:relative}.as-palb .ks-in{position:static;margin-left:4px}
+.as-h.used .ar-fi{opacity:.7}
+.ks-foot{position:sticky;bottom:6px;z-index:2}
+.ks-foot .as-go{margin-top:0}
+/* Series: score strip in the fight view, the ledger */
+.af-series{z-index:4;position:absolute;left:50%;top:40px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:4px 14px;border-radius:999px;background:#0a0f2ad0;border:1px solid #c9a45a;font:800 13px Nunito,sans-serif;color:#fff;white-space:nowrap}
+.af-series[hidden]{display:none}
+.af-series b{font:400 16px "Lilita One",system-ui,sans-serif;color:#ffd84a}.af-series em{font-style:normal;color:#ffe9b0}
+.af-sdots{display:flex;gap:4px}.af-sdots i{width:12px;height:12px;border-radius:50%;background:#3a3f6a;border:1px solid #8a90c0}
+.af-sdots i.win{background:#3a9a5a}.af-sdots i.loss{background:#9a3a3a}.af-sdots i.draw{background:#8a90c0}.af-sdots i.now{border-color:#ffd84a;background:#6a4ad0}
+.am-score{font:800 15px Nunito,sans-serif}.am-score b{color:#ffd84a;font-size:18px}
+.kr-top{text-align:center}
+.kr-h{font-size:38px}.kr-h.won{color:#7ae09a}.kr-h.lost{color:#ff8a7a}.kr-h.undecided{color:#c8cce8}
+.kr-rung{margin:6px 0;font:800 17px Nunito,sans-serif;color:#fff}.kr-rung b{color:#ffd84a;font-size:20px}
+.kr-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.kr-card{padding:10px;border-radius:12px;background:#151935;border:2px solid #3a3f6a;display:flex;flex-direction:column;gap:6px}
+.kr-card.win{border-color:#3a9a5a}.kr-card.loss{border-color:#9a3a3a}.kr-card.draw{border-color:#8a90c0}
+.kr-card.not-played{border-style:dashed;opacity:.65}
+.kr-ch{display:flex;align-items:center;gap:8px}
+.kr-res{display:block;font:400 24px/1 "Lilita One",system-ui,sans-serif}
+.kr-card.win .kr-res{color:#7ae09a}.kr-card.loss .kr-res{color:#ff8a7a}.kr-card.draw .kr-res,.kr-card.not-played .kr-res{color:#c8cce8}
+.kr-card .ar-sub{margin:0}
+.kr-teams{display:flex;align-items:center;gap:4px}.kr-teams .ar-faces{flex:1;flex-wrap:nowrap;gap:2px}.kr-teams i{font:800 11px Nunito,sans-serif;color:#a8acd0;font-style:normal}
+.kr-body code{font:700 12px ui-monospace,monospace;color:#d9b8ff}
+.am-log>li{display:block}
+.am-log summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}
+.am-log summary::-webkit-details-marker{display:none}
+.am-log summary:focus-visible{outline:3px solid #ffe36a;outline-offset:2px;border-radius:6px}
+.am-log li.won{border-color:#3a9a5a}.am-log li.lost{border-color:#9a3a3a}
+.am-log li.won .ar-res{color:#7ae09a}.am-log li.lost .ar-res{color:#ff8a7a}.am-log li.undecided .ar-res{color:#c8cce8;font-size:15px}
+.am-lr{list-style:none;margin:8px 0 0 62px;padding:0;display:grid;gap:6px}
+.am-lr li{display:block;padding:6px 8px;border:1px solid #3a3f6a;border-radius:8px;font:700 13px Nunito,sans-serif}
+.am-lr li small{display:inline}
+.am-lr li.not-played{opacity:.6;border-style:dashed}
+@media(max-width:820px){
+  .ks-pair{grid-template-columns:minmax(0,1fr)}
+  .ks-vs{justify-self:center;font-size:20px}
+  .ks-toph{flex-direction:column}
+  .kr-cards{grid-template-columns:minmax(0,1fr)}
+  .am-sq{grid-template-columns:auto minmax(0,1fr);}
+  .am-sqp{grid-column:1 / -1;display:flex;justify-content:space-between;align-items:baseline;text-align:left}
+  .am-std{width:44px;height:44px}
+  .am-faces .ar-f.pal{margin-left:4px}
+  .af-name{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .af-series{top:40px;font-size:11px;gap:6px;padding:3px 10px}.af-series b{font-size:13px}.af-series em{display:none}
+  .am-lr{margin-left:0}
+  .ar-tab{flex:1}
+  .ks-foot{padding:8px 10px}.ks-foot .as-err{flex-basis:100%;min-width:0;font-size:12px}.ks-foot .ar-btn.big{min-height:46px;font-size:16px;padding:0 18px;flex:1}
+}
+@media(prefers-reduced-motion:reduce){.ks-pair{transition:none}}

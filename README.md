@@ -110,6 +110,27 @@ Click or press Enter on the portrait in the top-left of town. The profile shows 
 - A started match is stored with a match id and snapshot; it settles exactly once (a reload mid-fight settles it on load) and goes into the local Battle log.
 - Real PvP needs a backend (accounts, server-owned defense snapshots, matchmaking, server-side resolution, rank, attempts). The opponent source is one object (`PRACTICE` in arena.js) so a server source can replace it.
 
+## Armies (Practice)
+
+The **Armies** tab inside the Arena runs a best-of-three series: three squads of 4 a side (`src/armies.js`, `CFG.squadSize`;
+the global 5-hero cap is untouched). Battle *n* is your squad *n* vs their squad *n*, each a fresh Arena fight under the same
+symmetric rules. First to two wins takes the series and an undecided third battle is shown as **Not played**. A 90s timeout
+is a draw for neither side. Only a 2–0 or 2–1 win moves you up, one rung, once per series.
+
+- **Squads:** no hero and no Pal twice in one army; normal rows, row caps, ownership and Pal bonds apply. The same hero can
+  defend and attack.
+- **Defenses:** three ordered squads, changed only by *Edit defenses → Save* (Cancel keeps them).
+- **Attacks:** scout a rival, then pick and order your squads against theirs. *Start Series* (confirmed) locks the order and
+  freezes deep copies of both armies.
+- **Settling:** the series settles once by its id by replaying every round from that snapshot. A page closed mid-series
+  settles on the next load.
+- **Trial teams:** with fewer than 12 unlocked heroes you can attack with labeled trial teams. Borrowed heroes fight at
+  base level 1. They never unlock anyone, are never saved as a defense and only work in local Practice.
+- **Practice ladder:** 10 local rungs vs NPC armies, kept in this browser. It is not a shared rank, and it has no Energy,
+  attempts, claims or rewards.
+
+Art: `assets/armies/` (mustering hall backdrop, three slot standards; inlined by the single-file build).
+
 ## Tuning
 
 Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.

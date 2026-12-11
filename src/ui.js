@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -31,6 +31,11 @@
   let arResolved = null;
   if (save.arena.pending) { const r = AR.settle(save, save.arena.pending.id, { data: D, at: Date.now() }); if (r.ok) { save = r.save; arResolved = r.entry; } }
   if (arResolved) setTimeout(() => toast(`Arena match vs ${arResolved.rivalName} was settled: ${arResolved.result}. See the Battle log.`), 700);
+  // Armies: same idea. A series closed mid-way is settled from its frozen snapshot, every round replayed.
+  save = AM.normalize(save);
+  let amResolved = null;
+  if (save.armies.pending) { const r = AM.settleSeries(save, save.armies.pending.id, { data: D, at: Date.now() }); if (r.ok) { save = r.save; amResolved = r.entry; } }
+  if (amResolved) setTimeout(() => toast(`Armies series vs ${amResolved.rivalName} was settled: ${amResolved.result} ${amResolved.score}. See the Series log.`), 900);
   P.store(store, save);
   let storyCtx = null; // { mid, token } while the team screen / battle / result belong to a Story mission
   let spNextIn = 0;
@@ -44,7 +49,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -1567,7 +1572,7 @@
   // the whole stored save, with the same load-time repairs as startup; null when storage can't be read
   function diskSave() {
     if (!store) return null;
-    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return AR.normalize(Q.normalize(s, D)); } catch (e) { return null; }
+    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return AM.normalize(AR.normalize(Q.normalize(s, D))); } catch (e) { return null; }
   }
   // Another tab changed the souls block since this screen drew: adopt the stored save and refuse this request.
   function sfFresh() {
@@ -1677,8 +1682,9 @@
     if (e.key !== null && e.key !== 'heros-unite-save-v1') return;
     if (running || !$('battle').hidden || !$('result').hidden || !$('squad').hidden || !$('arenaFight').hidden) return;
     const disk = diskSave(); if (!disk) return;
-    save = AR.normalize(disk);
-    if (!$('arenaLobby').hidden) renderArena(); else if (!$('arenaSetup').hidden) { /* keep the draft; Start/Save checks freshness */ }
+    save = disk;
+    if (!$('armies').hidden) renderArmies(); else if (!$('armySetup').hidden || !$('armyResult').hidden) { /* keep the draft / the shown ledger */ }
+    else if (!$('arenaLobby').hidden) renderArena(); else if (!$('arenaSetup').hidden) { /* keep the draft; Start/Save checks freshness */ }
     else if (!$('soulforge').hidden) renderSoulforge(); else if (!$('hero').hidden) renderHero(); else if (!$('heroes').hidden) renderHeroes(); else if (!$('hub').hidden) renderHub();
     sfBadge();
   });
@@ -1796,8 +1802,8 @@
     if (!row) return toast(`No room for ${nm(d)}: the ${d.rows.join(' and ')} ${d.rows.length > 1 ? 'rows are' : 'row is'} full.`);
     t.lineup.push({ id, row });
   }
-  function arCycleRow(id) {
-    const t = arSel.team, p = t.lineup.find(x => x.id === id), d = heroDef(id);
+  function arCycleRow(id, team) {
+    const t = team || arSel.team, p = t.lineup.find(x => x.id === id), d = heroDef(id);
     const opts = d.rows.filter(r => r !== p.row && t.lineup.filter(x => x.row === r).length < D.rules.rowCap);
     if (!opts.length) return toast(`${nm(d)} can’t move: the other row${d.rows.length > 2 ? 's are' : ' is'} full.`);
     const all = d.rows, next = all.slice(all.indexOf(p.row) + 1).concat(all.slice(0, all.indexOf(p.row))).find(r => opts.includes(r));
@@ -1853,10 +1859,13 @@
 
   // ---- Arena fight view ---------------------------------------------------------------------------------
   const COLS = [['back', 'middle', 'front'], ['front', 'middle', 'back']];
-  function arPlay(match) {
-    const s = AR.createMatch(AR.matchOpts(match, D));
-    arFight = { s, match, speed: 1, acc: 0, last: 0, seen: 0, done: false, raf: 0 };
-    $('afYou').textContent = 'Your attack'; $('afThem').textContent = match.rivalName;
+  // am (Armies): { series, i, results } plays round i of a started series from its frozen inputs
+  function arPlay(match, am) {
+    const s = AR.createMatch(am ? AM.roundOpts(am.series, am.i, D) : AR.matchOpts(match, D));
+    const speed = am && arFight && arFight.am ? arFight.speed : 1;
+    arFight = { s, match, am: am || null, speed, acc: 0, last: 0, seen: 0, done: false, raf: 0 };
+    $('afYou').textContent = am ? `${AM.SLOTS[am.i].name} · Your attack` : 'Your attack'; $('afThem').textContent = am ? am.series.rivalName : match.rivalName;
+    $('afSeries').hidden = !am; if (am) amSeriesHud(am);
     for (const side of [0, 1]) {
       const units = s.sides[side].units;
       $('afSide' + side).innerHTML = units.map(u => {
@@ -1865,7 +1874,7 @@
         return `<div class="au" data-uid="${esc(u.uid)}" style="grid-column:${col};grid-row:${gr}" aria-label="${side ? 'Enemy' : 'Your'} ${esc(u.name)}">
           <div class="au-pic">${S.svg(u.id)}</div><div class="au-bars"><i class="hp"><b></b></i><i class="en"><b></b></i></div><span class="au-n">${esc(u.name)}</span><span class="au-fx"></span></div>`; }).join('');
     }
-    $('afResult').hidden = true; document.querySelector('.af-ctrl').hidden = false; $('afSpeed').textContent = 'Speed 1×';
+    $('afResult').hidden = true; document.querySelector('.af-ctrl').hidden = false; $('afSpeed').textContent = `Speed ${speed}×`;
     show('arenaFight'); arDraw(); $('afSkip').focus({ preventScroll: true });
     arFight.last = performance.now(); arFight.raf = requestAnimationFrame(arLoop);
   }
@@ -1912,6 +1921,7 @@
     F.done = true; cancelAnimationFrame(F.raf);
     while (!F.s.over) AR.stepMatch(F.s);
     F.seen = F.s.events.length; arDraw();
+    if (F.am) return amRoundEnd(F);
     // settle once, through the match id: arena.js replays the stored snapshot itself; the UI's copy is only for show
     const r = AR.settle(save, F.match.id, { data: D, at: Date.now() });
     let res = F.s.winner;
@@ -1927,9 +1937,262 @@
   $('afSpeed').addEventListener('click', () => { if (!arFight) return; arFight.speed = arFight.speed >= 4 ? 1 : arFight.speed * 2; $('afSpeed').textContent = `Speed ${arFight.speed}×`; });
   $('afSkip').addEventListener('click', () => { if (arFight && !arFight.done) arEnd(); });
   $('afResult').addEventListener('click', e => {
+    if (e.target.closest('#amNext')) return amNextRound();
+    if (e.target.closest('#amSkipAll') || e.target.closest('#amToResult')) return amFinish();
     if (e.target.closest('#afBack')) { arFight = null; show('arenaLobby'); renderArena(); }
     else if (e.target.closest('#afAgain')) { const id = arFight.match.rivalId; arFight = null; show('arenaLobby'); renderArena();
       if (AR.PRACTICE.list(save).some(r => r.id === id)) openSetup('attack', id); }
+  });
+  // ---- Armies (Practice ladder) ---------------------------------------------------------------------------
+  // Lobby (rung, saved defense armies, rivals), the three-squad editor (attack draft or defense draft), round-by-round
+  // playback in the Arena fight view, and the series ledger. Rules and save transitions live in armies.js.
+  const amPic = k => (window.HU_ARMIES_PICS && window.HU_ARMIES_PICS[k]) || `assets/armies/${k}.webp`;
+  let amSel = null;  // { mode: 'attack' | 'defense', rival (snapshot shown), squads (3 draft copies), trial, active, seqAt, confirm }
+  let amRun = null;  // { series (frozen at Start), i (round on screen), results (what the screen showed), entry (settled log entry) }
+  let amBusy = false, amFindOpen = false;
+  const amState = () => AM.armiesOf(save);
+  const amArmyCopy = a => a ? a.map(arTeamCopy) : null;
+  const amStd = (i, cls) => `<img class="am-std ${cls || ''}" src="${esc(amPic(AM.SLOTS[i].art))}" alt="" aria-hidden="true" draggable="false">`;
+  const amRivalPow = (t, level) => rivalPower({ lineup: t.lineup, level, prestige: 1, skill: 1 });
+  const amFaces = t => t && t.lineup.length ? E.formationOrder(t.lineup, D).map(p => arFace(p.id, p.row, 'sm')).join('') + arPalFace(t.palId, palDef(t.palId) && palDef(t.palId).bond ? t.palBond : null) : '<span class="am-none">Empty squad</span>';
+  const amSquadHtml = (t, i, power) => `<div class="am-sq">${amStd(i)}<div class="am-sqm"><b class="am-sqn">${AM.SLOTS[i].name} squad</b><div class="ar-faces am-faces">${amFaces(t)}</div></div>
+    <p class="am-sqp"><small>Power</small><b>${fmt(power != null ? power : teamPower(t))}</b></p></div>`;
+  const amListFaces = l => (l || []).map(x => { const [id, row] = x.split('@'); return arFace(id, row, 'sm'); }).join('');
+  const amWord = r => ({ win: 'Won', loss: 'Lost', draw: 'Draw', 'not-played': 'Not played' })[r] || r;
+  function amFresh() {
+    const disk = diskSave(); if (!disk) return true;
+    if (AM.armiesOf(disk).seq === amState().seq) return true;
+    save = disk; return false;
+  }
+  function amArt() {
+    for (const id of ['amBg', 'ksBg', 'krBg']) { const im = $(id); if (!im.getAttribute('src')) im.src = amPic('mustering-hall'); }
+    for (const id of ['amCrest', 'ksCrest', 'krCrest']) { const im = $(id); if (!im.getAttribute('src')) im.src = arPic('arena-crest'); }
+    const fb = $('afBg'); if (!fb.getAttribute('src')) fb.src = arPic('colosseum-battle');
+  }
+  function openArmies(focusId) {
+    amArt(); amSel = null; amRun = null; show('armies'); renderArmies();
+    const f = $(focusId || 'amTown'); if (f) f.focus({ preventScroll: true });
+  }
+  function renderArmies() {
+    const a = amState(), own = AM.ownedCount(save, D), need = AM.needed(), d = a.defenses, dc = d && AM.checkArmy(save, d, { data: D });
+    $('amLadder').innerHTML = `<div class="am-lad"><div><small class="ar-k">Practice ladder · saved in this browser</small>
+        <h3 class="ar-h" id="amLadderH">Practice rung ${a.rung + 1} <span class="am-of">of ${AM.CFG.rungs}</span></h3>
+        <p class="am-win">Win 2 of up to 3 battles to move up.</p>
+        <p class="ar-sub">One rung per series win. Losses and draws never move you down. This is a local practice ladder against NPC armies, not a shared rank: no Energy, attempts or rewards.</p></div>
+      <div class="am-acts"><button class="ar-btn" id="amLogBtn" aria-haspopup="dialog">Series log</button><button class="ar-btn main big" id="amFindBtn" aria-expanded="${amFindOpen}" aria-controls="amFind">Find opponent</button></div></div>
+      <ol class="am-rungs" aria-label="Practice rungs">${Array.from({ length: AM.CFG.rungs }, (_, i) => `<li class="${i < a.rung ? 'done' : i === a.rung ? 'now' : ''}"${i === a.rung ? ' aria-current="step"' : ''}>${i + 1}</li>`).join('')}</ol>`;
+    const short = own < need;
+    $('amDef').innerHTML = `<div class="ar-def-h"><div><h3 class="ar-h" id="amDefH">Your defense armies</h3>
+        <p class="ar-sub">${d ? 'Three squads in a fixed order, saved separately from your attack drafts and from single Arena. In Practice nobody attacks them yet.' : 'No defense armies saved yet.'}</p>
+        ${short ? `<p class="ar-warn">Armies needs ${need} unlocked heroes: 3 squads of ${AM.CFG.squadSize}, no hero twice. You have ${own}. Unlock more in the Soulforge; until then you can attack with trial teams.</p>` : ''}</div>
+        <div class="ar-def-s">${d ? `<small>Total power</small><b>${fmt(d.reduce((x, t) => x + teamPower(t), 0))}</b>` : ''}<button class="ar-btn main" id="amEditDef" ${short ? 'disabled' : ''}>${d ? 'Edit defenses' : 'Set defenses'}</button></div></div>
+      ${d ? `<div class="am-rows">${d.map((t, i) => amSquadHtml(t, i)).join('')}</div>${dc.ok ? '' : `<p class="ar-warn">${esc(dc.errors[0])}</p>`}` : '<p class="ar-empty">Empty: no defense squads.</p>'}`;
+    $('amFind').hidden = !amFindOpen;
+    $('amFind').innerHTML = amFindOpen ? `<h3 class="ar-h" id="amFindH">Practice rivals · rung ${a.rung + 1}</h3>
+      <ul class="ar-rivals am-rivals">${AM.SOURCE.list(save).map(r => { const pw = r.squads.reduce((x, t) => x + amRivalPow(t, r.level), 0);
+        return `<li class="ar-card"><small class="ar-k">NPC army · Lv ${r.level}</small><h4>${esc(r.name)}</h4>
+          <div class="am-mini">${r.squads.map((t, i) => `<div class="am-mrow">${amStd(i, 'sm')}<span class="ar-faces">${E.formationOrder(t.lineup, D).map(p => arFace(p.id, p.row, 'sm')).join('')}</span></div>`).join('')}</div>
+          <p class="ar-pow"><span>Army power</span><b>${fmt(pw)}</b></p>
+          <button class="ar-btn main" data-amscout="${esc(r.id)}" aria-label="Scout ${esc(r.name)}, army power ${fmt(pw)}">Scout &amp; set up attack</button></li>`; }).join('')}</ul>` : '';
+    $('amRules').innerHTML = `<ul><li>Up to three battles: your squad 1 vs their squad 1, then 2 vs 2, then 3 vs 3. The first side to two wins takes the series; a third battle that can’t change it is not played.</li>
+      <li>Every battle is a fresh Arena fight under the normal Arena rules: full HP, energy and cooldowns. Nothing carries over between battles.</li>
+      <li>Time cap ${AR.MAX_SECS}s per battle. A timeout is a draw and counts for neither side. Only a 2–0 or 2–1 series win moves you up, one rung.</li>
+      <li>${AM.CFG.squadSize} heroes per squad. No hero and no Pal in two squads of the same army. The same hero can be on your defense and in an attack.</li>
+      <li>You choose and order your attack squads after scouting; the order locks when the series starts. The defender’s order is fixed.</li>
+      <li>Practice is free: no Energy, attempts, claims or rewards.</li></ul>`;
+  }
+  // A starting draft (always copies). Attack: last attack draft, else saved defenses, else a legal preset; trial teams
+  // when fewer than the needed heroes are owned. Defense: saved defenses, else a legal preset of owned heroes.
+  function amPrefill(mode, trial) {
+    const a = amState(), ok = (sq, tr) => sq && AM.checkArmy(save, sq, { data: D, trial: tr }).ok;
+    if (trial) return amArmyCopy(a.attack && a.attack.trial && ok(a.attack.squads, true) ? a.attack.squads : AM.TRIAL);
+    const cands = mode === 'attack' ? [a.attack && a.attack.squads, a.defenses] : [a.defenses];
+    for (const sq of cands.concat(AM.ARMIES.map(x => x.squads))) if (ok(sq, false)) return amArmyCopy(sq);
+    return [0, 1, 2].map(() => ({ lineup: [], palId: '', palBond: null }));
+  }
+  function openArmySetup(mode, rivalId) {
+    const a = amState(), short = AM.ownedCount(save, D) < AM.needed();
+    if (mode === 'defense' && short) return toast(`Defense armies need ${AM.needed()} unlocked heroes.`);
+    let rival = null;
+    if (mode === 'attack') { rival = AM.SOURCE.get(save, rivalId); if (!rival) return renderArmies(); }
+    const trial = mode === 'attack' && short;
+    amSel = { mode, rival, squads: amPrefill(mode, trial), trial, active: 0, seqAt: a.seq, confirm: false };
+    amArt(); show('armySetup'); renderArmySetup(); $('ksCancel').focus({ preventScroll: true });
+  }
+  function renderArmySetup() {
+    const A_ = amSel, atk = A_.mode === 'attack', r = A_.rival, own = AM.ownedCount(save, D), need = AM.needed();
+    A_.squads.forEach(t => { const pal = palDef(t.palId);
+      if (pal && pal.bond && !t.lineup.some(p => p.id === t.palBond)) t.palBond = t.lineup[0] ? t.lineup[0].id : null;
+      if (!pal || !pal.bond) t.palBond = null; });
+    const c = AM.checkArmy(save, A_.squads, { data: D, trial: A_.trial });
+    $('ksMode').textContent = atk ? (A_.trial ? 'Attack setup · Trial teams' : 'Attack setup · Practice') : 'Defense armies · draft';
+    $('ksTop').innerHTML = (atk
+      ? `<div class="ks-toph"><div><h3 class="ar-h">Choose three attacking squads</h3><p class="ar-sub">vs <b class="as-rn">${esc(r.name)}</b> · Lv ${r.level} · practice rung ${r.rung + 1}. Their order is fixed; order yours to match up. These edits are for this series only: your defenses, single Arena and Story squads don’t change.</p></div><button class="ar-btn" id="ksCancel">Cancel</button></div>`
+      : `<div class="ks-toph"><div><h3 class="ar-h">Edit defense squads</h3><p class="ar-sub">A draft. Only <b>Save defenses</b> changes your saved defense; Cancel leaves it as it was. Attackers face these squads in this order.</p></div><button class="ar-btn" id="ksCancel">Cancel</button></div>`)
+      + (A_.trial ? `<p class="ks-trial" role="note"><b>Trial teams.</b> You have ${own} of the ${need} heroes Armies needs, so these squads borrow heroes for Practice. Borrowed heroes fight at base level 1. Trial teams never unlock heroes, are never saved as a defense, and only work in local Practice. <button class="ar-btn" id="ksTrialReset">Reset to trial preset</button></p>` : '');
+    $('ksPairs').after($('ksEdit')); // park the editor before the pairs are redrawn (innerHTML would drop it)
+    $('ksPairs').innerHTML = A_.squads.map((t, i) => `<div class="ks-pair${i === A_.active ? ' on' : ''}" role="group" aria-label="${atk ? `Battle ${i + 1}` : `Squad ${i + 1}`}">
+      <div class="ks-mine"><small class="ar-k">${atk ? `Battle ${i + 1} · your squad` : `Defense squad ${i + 1}`}${A_.trial ? ' · Trial team' : ''}</small>${amSquadHtml(t, i)}
+        <p class="${c.per[i].length ? 'ar-warn' : 'ks-ok'}" id="ksErr${i}">${c.per[i].length ? c.per[i].map(esc).join('<br>') : 'Ready'}</p>
+        <div class="ks-btns"><button class="ar-btn${i === A_.active ? ' main' : ''}" data-ksedit="${i}" aria-pressed="${i === A_.active}" aria-describedby="ksErr${i}">${i === A_.active ? 'Editing' : 'Edit squad'}</button>
+          <button class="ar-btn" data-ksmove="${i}:-1" ${i ? '' : 'disabled'} aria-label="Move ${AM.SLOTS[i].name} squad up">↑</button><button class="ar-btn" data-ksmove="${i}:1" ${i < 2 ? '' : 'disabled'} aria-label="Move ${AM.SLOTS[i].name} squad down">↓</button></div></div>
+      ${atk ? `<span class="ks-vs" aria-hidden="true">vs</span><div class="ks-theirs"><small class="ar-k">${esc(r.name)} · squad ${i + 1} · read-only</small>${amSquadHtml(r.squads[i], i, amRivalPow(r.squads[i], r.level))}</div>` : ''}</div>`).join('');
+    const i = A_.active, t = A_.squads[i], pal = palDef(t.palId), size = AM.CFG.squadSize;
+    const where = {}, palWhere = {};
+    A_.squads.forEach((x, k) => { if (k === i) return; x.lineup.forEach(p => { where[p.id] = k; }); if (x.palId) palWhere[x.palId] = k; });
+    const pool = D.heroes.filter(d => A_.trial || SF.owns(save, d.id, D));
+    const order = E.formationOrder(t.lineup, D);
+    const slots = order.map(p => { const d = heroDef(p.id), alt = d.rows.length > 1;
+      return `<span class="as-slot"><button class="as-rm" data-krm="${esc(p.id)}" aria-label="Remove ${esc(nm(d))} from the ${AM.SLOTS[i].name} squad">${arFace(p.id, p.row, 'sm')}</button>
+        <button class="as-row" data-krow="${esc(p.id)}" ${alt ? '' : 'disabled'} aria-label="${esc(nm(d))}: ${p.row} row${alt ? '. Change row' : ', only row'}">${cap(p.row)}${alt ? ' ⇄' : ''}</button></span>`; });
+    while (slots.length < size) slots.push('<span class="as-slot empty"><span class="ar-fi"></span><small>Empty</small></span>');
+    $('ksEdit').innerHTML = `<div class="as-tray-h"><h3 class="ar-h ks-eh" id="ksEditH">${amStd(i, 'sm')}Editing ${AM.SLOTS[i].name} squad · ${t.lineup.length}/${size}</h3><b class="as-pow">${fmt(teamPower(t))} power</b></div>
+      <div class="as-slots ks-slots">${slots.join('')}</div>
+      <div class="as-pal"><span class="as-pal-l">Pal</span>${D.pals.map(p => { const k = palWhere[p.id];
+        return `<button class="as-palb${p.id === t.palId ? ' on' : ''}${k != null ? ' used' : ''}" data-kpal="${esc(p.id)}" aria-pressed="${p.id === t.palId}" title="${esc(p.passive)} ${esc(p.trigger)}"><span class="ar-fi">${S.svg(p.id, 'face', true)}</span>${esc(nm(p))}${k != null ? `<em class="ks-in">${AM.SLOTS[k].name}</em>` : ''}</button>`; }).join('')}</div>
+      ${pal && pal.bond ? `<div class="as-pal"><span class="as-pal-l">Bond</span>${order.map(p => `<button class="as-bond${p.id === t.palBond ? ' on' : ''}" data-kbond="${esc(p.id)}" aria-pressed="${p.id === t.palBond}">${esc(nm(heroDef(p.id)))}</button>`).join('')}</div>` : ''}
+      <h4 class="ks-ph">${A_.trial ? 'All heroes (trial)' : 'Your unlocked heroes'}</h4>
+      <div class="as-roster ks-roster" role="group" aria-label="Heroes for the ${AM.SLOTS[i].name} squad">${pool.map(d => { const on = t.lineup.some(p => p.id === d.id), k = where[d.id], tr = A_.trial && !SF.owns(save, d.id, D);
+        return `<button class="as-h${on ? ' on' : ''}${k != null ? ' used' : ''}" data-kh="${esc(d.id)}" aria-pressed="${on}" aria-label="${esc(nm(d))}, ${esc(d.role)}, rows ${d.rows.join(' or ')}${on ? ', in this squad' : ''}${k != null ? `, in the ${AM.SLOTS[k].name} squad` : ''}${tr ? ', trial' : ''}">
+          <span class="ar-fi">${S.svg(d.id, 'face', true)}${on ? '<b class="as-tick" aria-hidden="true">✓</b>' : ''}${k != null ? `<em class="ks-in">${AM.SLOTS[k].name}</em>` : tr ? '<em class="ks-in tr">Trial</em>' : ''}</span><small>${esc(nm(d))}</small><span class="as-rows">${D.rules.rows.map(rw => `<i class="${d.rows.includes(rw) ? 'ok' : ''}">${AR_ROW[rw]}</i>`).join('')}</span></button>`; }).join('')}</div>`;
+    $('ksPairs').children[i].after($('ksEdit')); // the editor sits right under the squad it edits
+    const uniq = new Set(A_.squads.flatMap(x => x.lineup.map(p => p.id))).size;
+    const status = c.ok ? `${uniq} unique heroes selected · ${atk ? 'Squad order locks when the series starts.' : 'Ready to save.'}` : `${uniq} unique heroes selected · ${c.errors[0]}`;
+    $('ksFoot').innerHTML = A_.confirm && c.ok
+      ? `<div class="as-go"><p class="as-err" id="ksStatus" role="status"><b>Lock these three squads and start?</b> Battle 1 is ${AM.SLOTS[0].name} vs their squad 1. Order can’t change once it starts.</p><button class="ar-btn" id="ksBack">Keep editing</button><button class="ar-btn main big" id="ksGo">Lock &amp; start series</button></div>`
+      : `<div class="as-go"><p class="as-err" id="ksStatus" role="status">${esc(status)}</p><button class="ar-btn" id="ksCancel2">Cancel</button>${atk
+        ? `<button class="ar-btn main big" id="ksStart" ${c.ok ? '' : 'disabled'} aria-describedby="ksStatus">Start Series</button>`
+        : `<button class="ar-btn main big" id="ksSave" ${c.ok ? '' : 'disabled'} aria-describedby="ksStatus">Save defenses</button>`}</div>`;
+  }
+  function amToggle(id) {
+    const t = amSel.squads[amSel.active], i = t.lineup.findIndex(p => p.id === id);
+    if (i >= 0) { t.lineup.splice(i, 1); return; }
+    if (t.lineup.length >= AM.CFG.squadSize) return toast(`A squad holds ${AM.CFG.squadSize}. Tap a hero in the squad to remove them.`);
+    const d = heroDef(id), row = d.rows.find(r => t.lineup.filter(p => p.row === r).length < D.rules.rowCap);
+    if (!row) return toast(`No room for ${nm(d)}: the ${d.rows.join(' and ')} ${d.rows.length > 1 ? 'rows are' : 'row is'} full.`);
+    t.lineup.push({ id, row });
+  }
+  $('armySetup').addEventListener('click', e => {
+    const q = sl => e.target.closest(sl);
+    let b, focusSel = null;
+    if (q('#ksTown')) { amSel = null; show('hub'); renderHub(); return; }
+    if (q('#ksCancel') || q('#ksCancel2')) { const wasDef = amSel && amSel.mode === 'defense'; openArmies(wasDef ? 'amEditDef' : 'amFindBtn'); toast(wasDef ? 'Defenses unchanged.' : 'No series started.'); return; }
+    if (!amSel) return;
+    if (q('#ksStart')) { amSel.confirm = true; renderArmySetup(); const f = $('ksGo'); if (f) f.focus({ preventScroll: true }); return; }
+    if (q('#ksBack')) { amSel.confirm = false; renderArmySetup(); const f = $('ksStart'); if (f) f.focus({ preventScroll: true }); return; }
+    if (q('#ksGo')) return amStart();
+    if (q('#ksSave')) return amSaveDefenses();
+    if (q('#ksTrialReset')) { amSel.squads = amArmyCopy(AM.TRIAL); amSel.active = 0; focusSel = '#ksTrialReset'; }
+    else if ((b = q('[data-ksedit]'))) { amSel.active = +b.dataset.ksedit; focusSel = `[data-ksedit="${amSel.active}"]`; }
+    else if ((b = q('[data-ksmove]'))) { const [i, dir] = b.dataset.ksmove.split(':').map(Number), j = i + dir, S_ = amSel.squads;
+      if (j < 0 || j > 2) return; [S_[i], S_[j]] = [S_[j], S_[i]]; amSel.active = amSel.active === i ? j : amSel.active === j ? i : amSel.active;
+      focusSel = `[data-ksmove="${j}:${dir}"]`; if (j === 0 || j === 2) focusSel = `[data-ksmove="${j}:${-dir}"]`; }
+    else if ((b = q('[data-kh]'))) { amToggle(b.dataset.kh); focusSel = `[data-kh="${b.dataset.kh}"]`; }
+    else if ((b = q('[data-krm]'))) { amToggle(b.dataset.krm); }
+    else if ((b = q('[data-krow]'))) { arCycleRow(b.dataset.krow, amSel.squads[amSel.active]); focusSel = `[data-krow="${b.dataset.krow}"]`; }
+    else if ((b = q('[data-kpal]'))) { amSel.squads[amSel.active].palId = b.dataset.kpal; focusSel = `[data-kpal="${b.dataset.kpal}"]`; }
+    else if ((b = q('[data-kbond]'))) { amSel.squads[amSel.active].palBond = b.dataset.kbond; focusSel = `[data-kbond="${b.dataset.kbond}"]`; }
+    else return;
+    amSel.confirm = false; renderArmySetup();
+    const f = focusSel && $('armySetup').querySelector(focusSel); if (f) f.focus({ preventScroll: true });
+  });
+  function amSaveDefenses() {
+    if (amBusy || !amSel || amSel.mode !== 'defense') return; amBusy = true;
+    try {
+      if (!amFresh()) { amSel.seqAt = amState().seq; renderArmySetup(); return toast('Armies changed in another tab. Check your draft and save again.'); }
+      const r = AM.saveDefenses(save, amSel.squads, { expectSeq: amSel.seqAt, data: D });
+      if (!r.ok) { if (r.reason === 'stale') amSel.seqAt = amState().seq; renderArmySetup(); return toast(r.reason === 'stale' ? 'That screen was out of date. Press Save defenses again.' : (r.errors && r.errors[0]) || 'Can’t save those defenses.'); }
+      save = r.save; P.store(store, save); openArmies('amEditDef'); toast('Defenses saved.');
+    } finally { amBusy = false; }
+  }
+  function amStart() {
+    if (amBusy || !amSel || amSel.mode !== 'attack') return; amBusy = true;
+    try {
+      amSel.confirm = false;
+      if (!amFresh()) { amSel.seqAt = amState().seq; renderArmySetup(); return toast('Armies changed in another tab. Check your squads and press Start Series again.'); }
+      const live = AM.SOURCE.get(save, amSel.rival.id);
+      if (!live) { openArmies('amFindBtn'); return toast('That rival is no longer listed. Nothing started.'); }
+      const r = AM.startSeries(save, { rivalId: amSel.rival.id, version: amSel.rival.version, squads: amSel.squads, trial: amSel.trial, expectSeq: amSel.seqAt, seed: Math.floor(cryptoRng() * 4294967295) + 1, at: Date.now() }, { data: D });
+      if (!r.ok) {
+        if (r.reason === 'rival-changed') { amSel.rival = r.rival; amSel.seqAt = amState().seq; renderArmySetup(); return toast('The rival army changed. Check it and press Start Series again.'); }
+        if (r.reason === 'stale') amSel.seqAt = amState().seq;
+        renderArmySetup(); return toast(r.reason === 'stale' ? 'That screen was out of date. Press Start Series again.' : r.reason === 'pending' ? 'A series is still being settled.' : (r.errors && r.errors[0]) || 'Can’t start that series.');
+      }
+      save = r.save; P.store(store, save); // the pending series (both armies frozen) is stored before anything plays
+      amSel = null; amRun = { series: r.series, i: 0, results: [], entry: null };
+      arPlay(null, amRun);
+    } finally { amBusy = false; }
+  }
+  // ---- Series playback: each round in the Arena fight view, a score between rounds, then the ledger ----
+  function amScore(results) { return [results.filter(x => x === 'win').length, results.filter(x => x === 'loss').length]; }
+  function amSeriesHud(am) {
+    const [w, l] = amScore(am.results.slice(0, am.i));
+    $('afSeries').innerHTML = `<b>Battle ${am.i + 1} of ${AM.CFG.squads}</b><span>You ${w} – ${l} ${esc(am.series.rivalName)}</span>${am.series.trial ? '<em>Trial teams</em>' : ''}<span class="af-sdots" aria-hidden="true">${[0, 1, 2].map(k => `<i class="${am.results[k] || (k === am.i ? 'now' : '')}"></i>`).join('')}</span>`;
+  }
+  function amRoundEnd(F) {
+    const am = F.am, res = F.s.winner === 'attack' ? 'win' : F.s.winner === 'defense' ? 'loss' : 'draw';
+    am.results[am.i] = res;
+    const [w, l] = amScore(am.results), done = w >= AM.CFG.winsToTake || l >= AM.CFG.winsToTake || am.i >= AM.CFG.squads - 1;
+    amSeriesHud(Object.assign({}, am, { i: am.i }));
+    const alive = side => F.s.sides[side].units.filter(u => u.alive).length;
+    $('afResult').innerHTML = `<h3 id="afResH" class="af-r ${F.s.winner || 'draw'}">Battle ${am.i + 1}: ${amWord(res)}</h3>
+      <p>${res === 'draw' ? `Time ran out after ${AR.MAX_SECS}s with both squads standing. A draw counts for neither side.` : `Your ${AM.SLOTS[am.i].name} squad ${res === 'win' ? 'beat' : 'lost to'} <b>${esc(am.series.rivalName)}</b>’s squad ${am.i + 1} in ${F.s.time.toFixed(1)}s.`}</p>
+      <p class="am-score">Series: you <b>${w}</b> – <b>${l}</b> ${esc(am.series.rivalName)} · standing ${alive(0)}/${AM.CFG.squadSize} vs ${alive(1)}/${AM.CFG.squadSize}${done && am.i < AM.CFG.squads - 1 ? ' · Battle 3 not played' : ''}</p>
+      <div class="af-rb">${done ? '<button class="ar-btn main" id="amToResult">See series result</button>' : '<button class="ar-btn" id="amSkipAll">Skip to series result</button><button class="ar-btn main" id="amNext">Next battle</button>'}</div>`;
+    $('afResult').hidden = false; document.querySelector('.af-ctrl').hidden = true; $(done ? 'amToResult' : 'amNext').focus({ preventScroll: true });
+  }
+  function amNextRound() {
+    const run = amRun; if (!run || run.entry || !arFight || !arFight.done || arFight.am !== run) return; // one advance per click
+    run.i++; arPlay(null, run);
+  }
+  // Settle once by series id (armies.js replays every round from the frozen snapshot); the ledger shown is the settled one.
+  function amFinish() {
+    const run = amRun; if (!run) return;
+    if (arFight) { cancelAnimationFrame(arFight.raf); arFight.done = true; arFight = null; }
+    if (!run.entry) {
+      const r = AM.settleSeries(save, run.series.id, { data: D, at: Date.now() });
+      if (r.ok) { save = r.save; P.store(store, save); run.entry = r.entry; }
+      else { const disk = diskSave(); if (disk) save = disk; run.entry = amState().log.find(x => x.id === run.series.id) || null; }
+      if (run.entry) run.results.forEach((x, k) => { if (x && x !== run.entry.rounds[k].result) console.error('Armies replay mismatch', k, x, run.entry.rounds[k].result); });
+    }
+    show('armyResult'); renderArmyResult(run.entry); const f = $('krBack'); if (f) f.focus({ preventScroll: true });
+  }
+  function renderArmyResult(x) {
+    if (!x) { $('krBody').innerHTML = '<p class="ar-empty">This series was already settled. It’s in the Series log.</p><div class="af-rb"><button class="ar-btn" id="krLog">Series log</button><button class="ar-btn main" id="krBack">Back to Armies</button></div>'; return; }
+    $('krMode').textContent = x.trial ? 'Trial teams' : 'Practice ladder';
+    const head = x.result === 'won' ? `Series won ${x.score}` : x.result === 'lost' ? `Series lost ${x.score}` : `No series win · ${x.score}`;
+    const rung = x.moved ? `Practice rung ${x.rungBefore + 1} → <b>${x.rungAfter + 1}</b>` : x.result === 'won' ? `Top practice rung: you stay on rung ${x.rungBefore + 1}.` : `No rung change: you stay on rung ${x.rungBefore + 1}. Only a 2–0 or 2–1 series win moves you up.`;
+    $('krBody').innerHTML = `<div class="kr-top"><h3 class="ar-h kr-h ${x.result}">${head}</h3><p class="kr-rung">${rung}</p><p class="ar-sub">vs ${esc(x.rivalName)} · Lv ${x.level}${x.trial ? ' · trial teams' : ''} · match ID <code>${esc(x.id)}</code></p></div>
+      <div class="kr-cards">${x.rounds.map((rd, i) => `<article class="kr-card ${rd.result}" aria-label="Battle ${i + 1}: ${amWord(rd.result)}">
+        <div class="kr-ch">${amStd(i)}<div><small class="ar-k">Battle ${i + 1} · ${AM.SLOTS[i].name}</small><b class="kr-res">${amWord(rd.result)}</b></div></div>
+        <p class="ar-sub">${rd.result === 'not-played' ? 'Not played: the series was already decided.' : `${rd.result === 'draw' ? `Time cap reached (${rd.secs}s)` : `${rd.secs}s`} · standing ${rd.standing[0]}/${AM.CFG.squadSize} vs ${rd.standing[1]}/${AM.CFG.squadSize}`}</p>
+        <div class="kr-teams"><span class="ar-faces">${amListFaces(rd.attack)}</span><i>vs</i><span class="ar-faces">${amListFaces(rd.defense)}</span></div></article>`).join('')}</div>
+      <p class="ar-sub">Your saved defense armies did not change. Practice: no rewards.</p>
+      <div class="af-rb"><button class="ar-btn" id="krLog" aria-haspopup="dialog">Series log</button><button class="ar-btn main" id="krBack">Back to Armies</button></div>`;
+  }
+  $('armyResult').addEventListener('click', e => {
+    if (e.target.closest('#krBack')) return openArmies('amFindBtn');
+    if (e.target.closest('#krLog')) return amOpenLog(amRun && amRun.series.id);
+  });
+  function amOpenLog(openId) {
+    const L = amState().log, when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    $('amLogBody').innerHTML = L.length ? `<ol class="ar-log am-log">${L.map(x => `<li class="${x.result}"><details${x.id === openId ? ' open' : ''}><summary><b class="ar-res">${x.result === 'won' ? 'Won' : x.result === 'lost' ? 'Lost' : 'No win'}</b>
+        <span><b>vs ${esc(x.rivalName)} · ${x.score}</b> <small>${x.trial ? 'Trial teams · ' : ''}Rung ${x.rungBefore + 1}${x.moved ? ` → ${x.rungAfter + 1}` : ''} · ${esc(when(x.at))} · ID ${esc(x.id)}</small></span></summary>
+        <ol class="am-lr">${x.rounds.map((rd, i) => `<li class="${rd.result}"><b>Battle ${i + 1} · ${amWord(rd.result)}</b>${rd.secs != null ? ` <small>${rd.secs}s</small>` : ''}<span class="ar-lf">${(rd.attack || []).map(v => `<span class="ar-fi">${S.svg(v.split('@')[0], 'face', true)}</span>`).join('')}<i>vs</i>${(rd.defense || []).map(v => `<span class="ar-fi">${S.svg(v.split('@')[0], 'face', true)}</span>`).join('')}</span></li>`).join('')}</ol></details></li>`).join('')}</ol>`
+      : '<p class="ar-empty">No series yet. Practice series show up here.</p>';
+    $('amLog').showModal(); $('amLogClose').focus();
+    const o = $('amLogBody').querySelector('details[open]'); if (o) o.scrollIntoView({ block: 'nearest' });
+  }
+  $('amLogClose').addEventListener('click', () => $('amLog').close());
+  $('amLog').addEventListener('click', e => { if (e.target === $('amLog')) $('amLog').close(); });
+  $('arToArmies').addEventListener('click', () => openArmies('amFindBtn'));
+  $('amToArena').addEventListener('click', openArena);
+  $('amTown').addEventListener('click', () => { show('hub'); renderHub(); });
+  $('armies').addEventListener('click', e => {
+    const sc = e.target.closest('[data-amscout]'); if (sc) return openArmySetup('attack', sc.dataset.amscout);
+    if (e.target.closest('#amEditDef')) return openArmySetup('defense');
+    if (e.target.closest('#amLogBtn')) return amOpenLog(null);
+    if (e.target.closest('#amFindBtn')) { amFindOpen = !amFindOpen; renderArmies(); $('amFindBtn').focus({ preventScroll: true }); if (amFindOpen) $('amFind').scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' }); }
   });
   // ---- Lobby buttons and the log -------------------------------------------------------------------------
   $('goArena').addEventListener('click', openArena);
