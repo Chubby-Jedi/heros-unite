@@ -1792,4 +1792,25 @@ body.dlg-open{overflow:hidden}
   .pt-pl{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
   .pt-node span{display:none}
   .pt-card h3{font-size:24px}
+
+/* Original Pal motion: keep the approved art and animate the anchored sprite. */
+.palstage [data-pal-motion]{display:grid;place-items:end center;padding:12% 10% 8%}
+.palstage [data-pal-motion] .rw{width:100%;transform-origin:50% 98%}
+[data-pal-motion] .still{transform-origin:50% 98%}
+.palstage [data-pal-motion="guard"] .still{animation:pm-guard-idle 3.3s ease-in-out infinite}
+.palstage [data-pal-motion="spark"] .still{animation:pm-spark-idle 2.5s ease-in-out infinite}
+@keyframes pm-guard-idle{0%,100%{transform:scale(1)}50%{transform:scale(1.025,.968)}}
+@keyframes pm-spark-idle{0%,100%{transform:none}20%{transform:scale(1.025,.98)}50%{transform:translateY(-2%) rotate(-1.8deg) scale(.993,1.02)}72%{transform:translateY(-.4%) rotate(.7deg)}}
+[data-pal-motion] .pm-effect{
+  display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;
+  opacity:0;fill:none;stroke:#8cffec;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;
+}
+[data-pal-motion] .pm-effect-guard{stroke:#c0faff}
+.pm-guard-glass{fill:#59d6f722;stroke:#7ee1ff99}
+[data-pal-motion] .pm-effect-spark{stroke:#8afff0;stroke-width:2;filter:drop-shadow(0 0 5px #28e9ff)}
+.pm-battle .rw{transform-origin:50% 98%}
+.pm-battle [data-pal-motion]{isolation:isolate}
+@media(prefers-reduced-motion:reduce){
+  .palstage [data-pal-motion] .still{animation:none}
+  [data-pal-motion] .pm-effect,.pm-battle{display:none}
 }
