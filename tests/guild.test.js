@@ -132,14 +132,14 @@ test('guild art: every path the layout names exists', () => {
   for (const f of files) assert.ok(fs.existsSync(path.join(root, f)), f);
 });
 
-test('Pet Hub interior scene: Pal Yard is the only open area; the rest are Later with no route', () => {
+test('Pet Hub interior scene: Pal Yard and Pal Trails open; the rest are Later with no route', () => {
   const G = require('../src/guild.js'), L = require('../src/phlayout.js');
   const sc = G.scene();
   assert.equal(sc.art, 'assets/guild/pet-hub-interior.webp');
   assert.deepEqual([sc.w, sc.h], [1536, 1024]);
-  assert.deepEqual(sc.areas.map(a => [a.id, a.status]), [['yard', 'open'], ['supplies', 'later'], ['adventures', 'later'], ['summoning', 'later']]);
-  assert.deepEqual(sc.areas.map(a => a.label), ['Pal Yard', 'Pal Supplies', 'Pal Trails', 'Summoning Grove']);
-  for (const a of sc.areas) { const src = L.areas.find(x => x.id === a.id); assert.deepEqual([a.x, a.y], src.labelAnchor); assert.ok(!('route' in a)); }
+  assert.deepEqual(sc.areas.map(a => [a.id, a.status, a.route]), [['yard', 'open', 'yard'], ['adventures', 'open', 'paltrails'], ['supplies', 'later', null], ['summoning', 'later', null]]);
+  assert.deepEqual(sc.areas.map(a => a.label), ['Pal Yard', 'Pal Trails', 'Pal Supplies', 'Summoning Grove']);
+  for (const a of sc.areas) { const src = L.areas.find(x => x.id === a.id); assert.deepEqual([a.x, a.y], src.labelAnchor); }
   // the Guild destination list is unchanged by the scene
   assert.deepEqual(G.destinations().map(d => d.title), ['Pet Hub', 'Expedition Map', 'Training Yard', 'Rift Beacon']);
 });
