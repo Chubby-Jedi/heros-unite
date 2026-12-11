@@ -238,7 +238,7 @@
       dmg: cfg.dmg || 'phys', targets: cfg.targets || 'front', tier: cfg.tier, alive: true,
       maxHp: cfg.hp, hp: cfg.hp, patk: cfg.patk, matk: cfg.matk, armor: cfg.armor, mdef: cfg.mdef, aspd: cfg.aspd,
       atkTimer: multi ? 1.5 + 0.35 * i : 1.5, staggerT: 0, hexT: 0, ward: null, mark: null, enraged: false,
-      shredT: 0, shred: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: cfg.bolt ? cfg.bolt.first : Infinity, markDelayed: false,
+      shredT: 0, shred: 0, tangleT: 0, tangle: 0, curtainT: 0, curtainDelay: 0, stunT: 0, weaken: 0, hexVuln: 0, boltT: cfg.bolt ? cfg.bolt.first : Infinity, markDelayed: false,
       underT: 0, underVuln: 0, underDown: 0, slowT: 0, slow: 0, tideT: 0, tideLonger: 0, tideWeaker: 0,
       nextWard: 0, nextMark: 0, healT: cfg.heal ? cfg.heal.every : Infinity,
       guard: null, guardT: cfg.guard ? (cfg.guard.when === 'every' ? cfg.guard.first : 0) : Infinity, guardHalf: false,
@@ -310,7 +310,7 @@
     if (o.canCrit && h.sureCrits > 0 && o.basic) { h.sureCrits--; amt *= R.critMult; crit = true; }
     else if (o.canCrit && s.rng() < (o.critChance != null ? o.critChance : h.st.crit / 100)) { amt *= R.critMult; crit = true; }
     const type = o.type || h.dmg, SR = s.data.statRules, shred = b.shredT > 0 ? 1 - b.shred : 1;
-    const def = type === 'phys' ? b.armor * shred * (1 - (o.ignore || 0)) - h.st.apen : b.mdef * shred - h.st.mpen;
+    const def = type === 'phys' ? b.armor * shred * (1 - (o.ignore || 0)) - h.st.apen : b.mdef * mdefLeft(s, b) - h.st.mpen;
     amt *= mitigate(def, SR.defenseK);
     if (b.hexT > 0) amt *= 1 + b.hexVuln;
     if (b.underT > 0) amt *= type === 'phys' ? 1 - b.underDown : 1 + b.underVuln;
@@ -602,6 +602,8 @@
   // The hero's attack for their damage type, with temporary buffs
   const atkOf = h => (h.dmg === 'phys' ? h.st.patk * (h.temperT > 0 ? 1 + h.temperUp : 1) : h.st.matk) * (h.buffT > 0 ? 1 + h.rallyUp : 1);
   const capOf = (s, k) => s.data.skills.caps[k];
+  // Magic defense left after Unblinking's shred and Tangled Thread together, under the one shred cap
+  const mdefLeft = (s, b) => 1 - Math.min(capOf(s, 'shred'), (b.shredT > 0 ? b.shred : 0) + (b.tangleT > 0 ? b.tangle : 0));
 
   // ---- Green and blue skills: cast themselves off cooldown --------------------------------
   // ready(s, h, sk): optional "waits for" condition. If it stays false, the skill fires anyway after sk.hold seconds.
@@ -672,6 +674,44 @@
       },
     },
     rhythm: { cast(s, h, k, P, F) { living(s).forEach(a => { a.hasteT = k.secs; a.haste = k.up * F; }); } },
+    // ---- Roster expansion green/blue
+    warmglow: {
+      ready: s => living(s).some(a => a.hp / a.maxHp < 0.8),
+      cast(s, h, k, P) { const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult * P); return t.id; },
+    },
+    beaconward: {
+      cast(s, h, k, P) {
+        const back = living(s).filter(a => a.row === 'back'), pool = back.length ? back : living(s);
+        const t = pool.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const amt = round(h.maxHp * k.pct * P); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt;
+        return t.id;
+      },
+    },
+    braceup: { cast(s, h, k, P, F) { h.armorUpT = k.secs; h.armorUp = k.up * F; } }, // same timed Armor buff as Iron Hide: refreshes, never stacks
+    hatchslam: {
+      cast(s, h, k, P, F) {
+        const e = focus(s); if (!e) return;
+        damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill' });
+        if (e.alive) e.weaken = Math.max(e.weaken, Math.min(capOf(s, 'weaken'), k.weaken * F));
+        return e.eid;
+      },
+    },
+    tangledthread: {
+      cast(s, h, k, P, F) {
+        const e = focus(s); if (!e) return;
+        e.tangleT = k.secs; e.tangle = Math.min(capOf(s, 'shred'), k.down * F); // refreshes, never stacks
+        emit(s, { type: 'fx', fx: 'tangle', source: h.id, target: e.eid });
+        return e.eid;
+      },
+    },
+    curtaincall: {
+      cast(s, h, k, P, F) {
+        const e = focus(s); if (!e) return;
+        damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill' });
+        if (e.alive && !e.cfg.controlImmune && !(e.curtainT > 0) && !(e.threadT > 0)) { e.curtainT = k.secs; e.curtainDelay = +(k.delay * ctlMult(s)).toFixed(2); }
+        return e.eid;
+      },
+    },
   };
 
   function skillStep(s, h, dt) {
@@ -682,9 +722,10 @@
       if (def.ready && !def.ready(s, h, k)) { h.held[tier] += dt; if (h.held[tier] < (k.hold || 0)) continue; }
       h.held[tier] = 0; h.cd[tier] = k.cd;
       s.stats[h.id].skills++;
-      emit(s, { type: 'skill', source: h.id, tier, key: k.key, name: k.name });
+      const ev = { type: 'skill', source: h.id, tier, key: k.key, name: k.name };
+      emit(s, ev);
       const target = def.cast(s, h, k, h.pw[tier], h.bf[tier]);
-      if (target) s.events[s.events.length - 1].target = target;
+      if (target) ev.target = target; // on the skill event itself, not on whatever the cast emitted last
       if (s.over) return;
     }
   }
@@ -823,6 +864,8 @@
     // Alice's mark and Loose Thread's window run on the clock, stunned or not
     if (b.strT > 0) { b.strT -= dt; if (b.strT <= 0) { b.strT = 0; b.strBy = null; } }
     if (b.threadT > 0) { b.threadT -= dt; if (b.threadT <= 0) b.threadT = 0; }
+    if (b.tangleT > 0) { b.tangleT -= dt; if (b.tangleT <= 0) { b.tangleT = 0; b.tangle = 0; } }
+    if (b.curtainT > 0) { b.curtainT -= dt; if (b.curtainT <= 0) { b.curtainT = 0; b.curtainDelay = 0; } }
 
     if (C.ward && b.nextWard < C.ward.times.length && T >= C.ward.times[b.nextWard]) { b.nextWard++; startWard(s, b); }
     if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s, b); if (s.over) return; } }
@@ -868,6 +911,10 @@
     }
     b.atkTimer -= dt * (b.slowT > 0 ? 1 - b.slow : 1) * (b.threadT > 0 ? 1 - b.threadSlow : 1);
     if (b.atkTimer > 0) return;
+    if (b.curtainT > 0) { // Curtain Call: this basic comes late, once (Loose Thread's slow takes priority)
+      const d = b.threadT > 0 ? 0 : b.curtainDelay; b.curtainT = 0; b.curtainDelay = 0;
+      if (d > 0) { b.atkTimer += d; emit(s, { type: 'fx', fx: 'curtain', source: b.eid }); return; }
+    }
     b.atkTimer += b.aspd;
     b.threadT = 0; // Loose Thread: one slowed wind-up at most
     const target = foeTarget(s, b);

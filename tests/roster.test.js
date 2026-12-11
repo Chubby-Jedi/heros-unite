@@ -33,8 +33,8 @@ test('ids: three heroes and two Pals, no reuse, Pals never in hero selection', (
   for (const id of ['jakob', 'sizzle']) { assert.ok(D.pals.find(p => p.id === id), id); assert.equal(hero(id), undefined, id + ' is not a hero'); }
   const ids = D.heroes.map(h => h.id).concat(D.pals.map(p => p.id));
   assert.equal(new Set(ids).size, ids.length, 'no id shared between heroes and Pals');
-  for (const id of ['wickett', 'dockjaw', 'alice']) { assert.deepEqual(E.tiersOf(hero(id)), ['gray', 'ult']); assert.ok(hero(id).passive, id + ' passive'); }
-  for (const h of D.heroes.filter(x => !['wickett', 'dockjaw', 'alice'].includes(x.id))) assert.deepEqual(E.tiersOf(h), E.ALL_TIERS, h.id);
+  for (const id of ['wickett', 'dockjaw', 'alice']) assert.ok(hero(id).passive, id + ' keeps its passive (shown under the ultimate)');
+  for (const h of D.heroes) assert.deepEqual(E.tiersOf(h), E.ALL_TIERS, h.id + ' has all four tiers');
   assert.equal(E.validateLineup([{ id: 'jakob', row: 'front' }], 'guard').ok, false, 'a Pal can not stand in a lineup');
 });
 
@@ -44,7 +44,8 @@ test('old saves load: no new fields needed, new heroes start at level 1, Pal tra
   const s = P.load(store);
   assert.equal(s.heroes.taunt.level, 6); assert.equal(P.heroProgress(s, 'wickett').level, 1); assert.equal(P.palLevel(s, 'spark'), 3);
   assert.equal(P.trainPal(s, 'jakob').reason, 'nothing-to-train'); assert.equal(P.marksOf(s).pal, 9, 'no marks spent');
-  assert.equal(P.upgradeSkill(Object.assign({}, s, { sp: 5 }), 'alice', 'green').reason, 'no-such-skill');
+  for (const t of ['gray', 'green', 'blue', 'ult']) assert.equal(P.skillLevel(s, 'alice', t), 1, 'a missing tier starts at level 1');
+  assert.ok(P.upgradeSkill(Object.assign({}, s, { sp: 5 }), 'alice', 'green').ok);
   assert.ok(P.upgradeSkill(Object.assign({}, s, { sp: 5 }), 'alice', 'ult').ok);
 });
 

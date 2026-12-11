@@ -97,13 +97,17 @@
         ult: { key: 'tide', name: 'Abyssal Tide', mult: 2, secs: 6, longer: 0.5, weaker: 0.15,
           text: '2x magic hit and the Undertow. For 10s the field floods: every Undertow, stun and slam delay lasts 50% longer, and the Rift Ward, its explosion and Rift Bolts are 20% weaker (a ward already up loses 20% of what\'s left).' } },
 
-      // ---- Roster expansion (MOVESETS.md). These three have a basic, an ultimate and a passive, and no green or
-      // blue skill: their kits are written that way. Every number is a provisional starting point for playtesting.
+      // ---- Roster expansion (MOVESETS.md). Four upgradeable tiers like everyone else; each ultimate carries a
+      // secondary passive (shown in the ultimate's tooltip, not a fifth slot). Every number is a tuning default.
       { id: 'wickett', name: 'Wickett', label: 'Lantern Healer', role: 'Healer', special: 'Lightkeeper', tone: 'weird', rows: ['back'],
         main: 'int', dmg: 'magic', aspd: 1.3,
         core: { str: 15, agi: 10, int: 38 },
         base: { hp: 520, patk: 0, matk: 8, armor: 24, mdef: 80, apen: 0, mpen: 0, dodge: 0, crit: 10 },
         gray: { name: 'Lantern Spark', text: 'A modest lantern-light bolt. 0.8x magic.', mult: 0.8 },
+        green: { key: 'warmglow', name: 'Warm Glow', cd: 8, mult: 1, hold: 4,
+          text: 'Heals the ally with the lowest HP % for 1x Magic attack. Waits for someone under 80%.' },
+        blue: { key: 'beaconward', name: 'Beacon Ward', cd: 16, pct: 0.08, secs: 4,
+          text: 'Shields the lowest-HP back-row ally for 8% of Wickett\'s max HP (4s). No one in the back row: the lowest-HP ally.' },
         ult: { key: 'light', name: 'Keep the Light', secs: 5, pct: 0.2,
           text: 'Marks the ally with the lowest HP % for 5s. After the next enemy hit that actually takes HP from them, heals them for 20% of their max HP if they survived. No heal on a lethal or fully absorbed hit. Cast it before the blow.' },
         passive: { key: 'sparewick', name: 'Spare Wick', pct: 0.05,
@@ -113,6 +117,9 @@
         core: { str: 36, agi: 18, int: 10 },
         base: { hp: 1700, patk: 12, matk: 0, armor: 290, mdef: 120, apen: 0, mpen: 0, dodge: 0, crit: 10 },
         gray: { name: 'Crate Cracker', text: 'One big claw hit. 1x physical.' },
+        green: { key: 'braceup', name: 'Brace Up', cd: 8, up: 0.15, secs: 4, text: '+15% Armor for 4s.' },
+        blue: { key: 'hatchslam', name: 'Hatch Slam', cd: 16, mult: 0.9, weaken: 0.1,
+          text: '0.9x physical on his target. Its next attack deals 10% less.' },
         ult: { key: 'hatch', name: 'Hatch Guard', secs: 4, taken: 0.8, rows: ['back'],
           text: 'For 4s, the first single-target enemy hit aimed at a back-row ally hits Dockjaw instead, through his defenses, at 80% damage. Area hits and burns don\'t count, and a weak hit can spend it before the big one.' },
         passive: { key: 'hardshell', name: 'Hard Shell', physCut: 0.1,
@@ -122,6 +129,10 @@
         core: { str: 14, agi: 18, int: 44 },
         base: { hp: 560, patk: 0, matk: 28, armor: 20, mdef: 66, apen: 0, mpen: 20, dodge: 60, crit: 10 },
         gray: { name: 'Snip', text: 'A red thread snaps at the target. 0.9x magic.', mult: 0.9 },
+        green: { key: 'tangledthread', name: 'Tangled Thread', cd: 8, down: 0.12, secs: 4,
+          text: 'Her target loses 12% Magic defense for 4s (Armor untouched). Doesn\'t stack with itself.' },
+        blue: { key: 'curtaincall', name: 'Curtain Call', cd: 16, mult: 0.85, delay: 0.5, secs: 4,
+          text: '0.85x magic on her target. Unless it can\'t be controlled, its next basic attack within 4s comes 0.5s late (once; not with Loose Thread).' },
         ult: { key: 'strings', name: 'Pull the Strings', secs: 5, mult: 0.6,
           text: 'Marks the enemy with the strongest basic attack for 5s (not bosses). Its next single-target basic attack hits the nearest other enemy instead, at 60% damage, and your hero takes none. Needs a valid target, or no energy is spent.' },
         passive: { key: 'loosethread', name: 'Loose Thread', slow: 0.15, secs: 3,

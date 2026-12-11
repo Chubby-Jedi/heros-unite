@@ -830,8 +830,6 @@ body.dlg-open{overflow:hidden}
 }
 
 /* ---- Roster expansion: Wickett, Dockjaw, Alice, Jakob, Sizzle ---- */
-.ab.t-passive{background:linear-gradient(#4b3a5e,#2b2036);border-color:#a78bd0}
-.hsk-row.t-passive{opacity:.95}
 .cdp.none{visibility:hidden}
 .info-art img.portrait{width:100%;height:auto;border-radius:10px;display:block}
 .palstage{width:100%;aspect-ratio:560/760;background:radial-gradient(circle at 50% 70%,#24605a,#143936 70%);border-radius:10px;overflow:hidden}
@@ -849,3 +847,4 @@ body.dlg-open{overflow:hidden}
 .unit.show-hatch .aura.hatch{display:block}
 .unit.foe.strung .body{filter:drop-shadow(0 0 6px #e0233d)}
 .hp-hit{margin-left:6px}
+.nextlv{opacity:.78}
