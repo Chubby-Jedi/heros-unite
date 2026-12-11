@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -25,6 +25,12 @@
   if (save.story.pending) save = SC.abandon(save, save.story.pending.token).save;
   // Quests: the first load on a save reads its provable history once (quests.js migrate); later loads don't.
   save = Q.normalize(save, D);
+  // Arena: add/repair save.arena. A match that was started but never settled (closed mid-fight) is settled now by
+  // replaying its stored snapshot, so the outcome is the same one the fight would have shown.
+  save = AR.normalize(save);
+  let arResolved = null;
+  if (save.arena.pending) { const r = AR.settle(save, save.arena.pending.id, { data: D, at: Date.now() }); if (r.ok) { save = r.save; arResolved = r.entry; } }
+  if (arResolved) setTimeout(() => toast(`Arena match vs ${arResolved.rivalName} was settled: ${arResolved.result}. See the Battle log.`), 700);
   P.store(store, save);
   let storyCtx = null; // { mid, token } while the team screen / battle / result belong to a Story mission
   let spNextIn = 0;
@@ -38,7 +44,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'story', 'quests', 'soulforge', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'story', 'quests', 'soulforge', 'arena', 'arenaSetup', 'arenaFight', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -78,9 +84,10 @@
   // Every screen and every fight reads a hero's stats through this one call: level, gear and saved glyph ranks.
   const glyphsOf = id => P.glyphRanks(save, id, D);
   const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 });
-  function powerOf(d, st) {
+  // sk: skill levels above 1, summed over the kit (default: read from the save)
+  function powerOf(d, st, sk) {
     const atk = d.dmg === 'phys' ? st.patk : st.matk;
-    const sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
+    if (sk == null) sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
   function heroPower(d) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level)); }
@@ -1560,7 +1567,7 @@
   // the whole stored save, with the same load-time repairs as startup; null when storage can't be read
   function diskSave() {
     if (!store) return null;
-    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return Q.normalize(s, D); } catch (e) { return null; }
+    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return AR.normalize(Q.normalize(s, D)); } catch (e) { return null; }
   }
   // Another tab changed the souls block since this screen drew: adopt the stored save and refuse this request.
   function sfFresh() {
@@ -1610,7 +1617,7 @@
   function sfBadge() {
     const s = SF.soulsOf(save, D), ready = SF.selectable(D).some(h => SF.heroSoul(save, h.id, D).ready), n = s.charges;
     $('sfBadge').hidden = !(n || ready); $('sfBadge').textContent = n || '!';
-    $('navSoul').setAttribute('aria-label', `Soulforge${n ? `, ${n} Pull Charge${n === 1 ? '' : 's'}` : ''}${ready ? ', a hero is ready to unlock or star up' : ''}`);
+    $('goSoul').setAttribute('aria-label', `Soulforge${n ? `, ${n} Pull Charge${n === 1 ? '' : 's'}` : ''}${ready ? ', a hero is ready to unlock or star up' : ''}`);
   }
   function openSoulforge() {
     const bg = $('sfBg'); if (!bg.getAttribute('src')) bg.src = sfPic('backdrop');
@@ -1639,7 +1646,7 @@
       sfBusy = false; renderSoulforge(); sfBadge(); sfReveal(r.result);
     } finally { sfBusy = false; }
   }
-  $('navSoul').addEventListener('click', openSoulforge);
+  $('goSoul').addEventListener('click', openSoulforge);
   $('sfBack').addEventListener('click', () => { sfHideReveal(); show('hub'); renderHub(); });
   $('sfPulls').addEventListener('click', e => { const b = e.target.closest('[data-pull]'); if (b) doPull(b); });
   $('sfReveal').addEventListener('click', sfHideReveal);
@@ -1668,12 +1675,284 @@
   // Another tab saved: pick it up on the screens that show souls (never mid-battle).
   window.addEventListener('storage', e => {
     if (e.key !== null && e.key !== 'heros-unite-save-v1') return;
-    if (running || !$('battle').hidden || !$('result').hidden || !$('squad').hidden) return;
+    if (running || !$('battle').hidden || !$('result').hidden || !$('squad').hidden || !$('arenaFight').hidden) return;
     const disk = diskSave(); if (!disk) return;
-    save = disk;
-    if (!$('soulforge').hidden) renderSoulforge(); else if (!$('hero').hidden) renderHero(); else if (!$('heroes').hidden) renderHeroes(); else if (!$('hub').hidden) renderHub();
+    save = AR.normalize(disk);
+    if (!$('arena').hidden) renderArena(); else if (!$('arenaSetup').hidden) { /* keep the draft; Start/Save checks freshness */ }
+    else if (!$('soulforge').hidden) renderSoulforge(); else if (!$('hero').hidden) renderHero(); else if (!$('heroes').hidden) renderHeroes(); else if (!$('hub').hidden) renderHub();
     sfBadge();
   });
+
+  // ---- Arena (Practice) ----------------------------------------------------------------------------------
+  // Lobby (rivals + your saved Defense), Attack Setup / Defense draft, and the auto fight. All rules and the save
+  // transitions live in arena.js; this only draws and asks. The defense, the attack team, Story's lastLineup and the
+  // Rift squad are separate copies: nothing here writes another one.
+  const AR_ROW = { front: 'F', middle: 'M', back: 'B' };
+  const arPic = k => (window.HU_ARENA_PICS && window.HU_ARENA_PICS[k]) || `assets/arena/${k}.webp`;
+  let arSel = null;   // { mode: 'attack' | 'defense', rival (the exact snapshot shown), team (a draft copy), seqAt }
+  let arFight = null; // { s, match, speed, acc, last, seen, done, raf }
+  let arBusy = false;
+  const arTeamCopy = t => t ? { lineup: t.lineup.map(p => ({ id: p.id, row: p.row })), palId: t.palId, palBond: t.palBond || null } : null;
+  const arState = () => AR.arenaOf(save);
+  const palDef = id => D.pals.find(p => p.id === id);
+  // Power: the same formula the squad screen shows. Your heroes read your save; a rival's read its fixed level.
+  const teamPower = t => t ? t.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0) : 0;
+  function rivalPower(r) {
+    return r.lineup.reduce((a, p) => { const d = heroDef(p.id), st = E.deriveStats(d, r.level, D, { prestige: r.prestige, slots: {} }, {});
+      return a + powerOf(d, st, P.TIERS.filter(t => d[t]).length * (r.skill - 1)); }, 0);
+  }
+  const arFace = (id, row, cls) => `<span class="ar-f ${cls || ''}" title="${esc(nm(heroDef(id)))}${row ? `, ${row} row` : ''}"><span class="ar-fi">${S.svg(id, 'face', true)}${row ? `<b class="ar-rt">${AR_ROW[row]}</b>` : ''}</span><small>${esc(nm(heroDef(id)))}</small></span>`;
+  const arPalFace = (palId, bond) => { const pd = palDef(palId); return pd ? `<span class="ar-f pal" title="${esc(nm(pd))}, Pal${bond ? `, bonded to ${esc(nm(heroDef(bond)))}` : ''}"><span class="ar-fi">${S.svg(palId, 'face', true)}</span><small>${esc(nm(pd))} · Pal${bond ? ` → ${esc(nm(heroDef(bond)))}` : ''}</small></span>` : ''; };
+  const arFaces = t => E.formationOrder(t.lineup, D).map(p => arFace(p.id, p.row)).join('') + arPalFace(t.palId, palDef(t.palId) && palDef(t.palId).bond ? t.palBond : null);
+  function arFresh() { // another tab changed the Arena save since this screen drew: adopt it and refuse
+    const disk = diskSave(); if (!disk) return true;
+    if (AR.arenaOf(disk).seq === arState().seq) return true;
+    save = AR.normalize(disk); return false;
+  }
+  function openArena() {
+    for (const [id, k] of [['arBg', 'colosseum-lobby'], ['asBg', 'colosseum-lobby'], ['arCrest', 'arena-crest'], ['asCrest', 'arena-crest'], ['afBg', 'colosseum-battle']]) { const im = $(id); if (!im.getAttribute('src')) im.src = arPic(k); }
+    arSel = null; show('arena'); renderArena(); $('arBack').focus({ preventScroll: true });
+  }
+  function renderArena() {
+    const a = arState(), src = AR.PRACTICE, rivals = src.list(save);
+    $('arMode').textContent = 'Practice · NPC opponents';
+    $('arRivals').innerHTML = rivals.map((r, i) => `<li class="ar-card"><small class="ar-k">Practice rival ${i + 1} · Lv ${r.level}</small><h4>${esc(r.name)}</h4>
+      <div class="ar-faces">${E.formationOrder(r.lineup, D).map(p => arFace(p.id, p.row, 'sm')).join('')}</div>
+      <p class="ar-pow"><span>Squad power</span><b>${fmt(rivalPower(r))}</b></p>
+      <button class="ar-btn main" data-attack="${esc(r.id)}" data-ver="${r.version}" aria-label="Attack ${esc(r.name)}, power ${fmt(rivalPower(r))}">Attack</button></li>`).join('');
+    $('arRefresh').hidden = src.sets < 2;
+    const d = a.defense, ok = d && AR.checkTeam(save, d, D).ok;
+    $('arDef').innerHTML = `<div class="ar-def-h"><div><h3 class="ar-h" id="arDefH">Your Defense Team</h3>
+        <p class="ar-sub">${d ? 'Saved separately from the heroes you take into an attack. In Practice it’s a local template: nobody fights it yet.' : 'No Defense Team saved yet. Set one so it’s ready when Arena goes online.'}</p></div>
+        <div class="ar-def-s">${d ? `<small>Saved defense</small><b>${fmt(teamPower(d))} power</b>` : ''}<button class="ar-btn main" id="arEditDef">${d ? 'Edit Defense' : 'Set Defense'}</button></div></div>
+      ${d ? `<div class="ar-faces big">${arFaces(d)}</div>${ok ? '' : `<p class="ar-warn">${esc(AR.checkTeam(save, d, D).errors[0])}</p>`}` : '<p class="ar-empty">Empty: no heroes on defense.</p>'}`;
+    $('arRules').innerHTML = `<ul><li>Both squads fight on auto, by the same rules: every ult, skill, passive and Pal works for either side. The fight is seeded, so a match always plays out the same way.</li>
+      <li>Time cap ${AR.MAX_SECS}s. If both squads are still standing, it’s a <b>draw</b>: no win, no loss.</li>
+      <li>Practice is free: no Energy, no attempts, and no rewards (no gold, XP, gear, shards or charges).</li>
+      ${AR.NOT_IN_ARENA.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  }
+  // A starting draft: a copy of the given team if it's still legal, else your last Story/Rift squad, else the first
+  // legal five from your unlocked heroes. Always a fresh copy, never the saved object.
+  function arPrefill(t) {
+    for (const c of [t, save.lastLineup && { lineup: save.lastLineup, palId: save.lastPal, palBond: save.lastBond }]) {
+      const x = arTeamCopy(c); if (x && AR.checkTeam(save, x, D).ok) return x;
+    }
+    const lineup = [], cap = {};
+    for (const d of D.heroes) {
+      if (lineup.length >= D.rules.squadSize || !SF.owns(save, d.id, D)) continue;
+      const row = d.rows.find(r => (cap[r] || 0) < D.rules.rowCap); if (!row) continue;
+      cap[row] = (cap[row] || 0) + 1; lineup.push({ id: d.id, row });
+    }
+    return { lineup, palId: D.pals[0].id, palBond: null };
+  }
+  function openSetup(mode, rivalId) {
+    const a = arState();
+    if (mode === 'attack') {
+      const r = AR.PRACTICE.get(rivalId); if (!r) return renderArena();
+      arSel = { mode, rival: r, team: arPrefill(a.attack), seqAt: a.seq };
+    } else arSel = { mode, rival: null, team: arPrefill(a.defense), seqAt: a.seq };
+    show('arenaSetup'); renderSetup(); $(mode === 'attack' ? 'asBackArena' : 'asCancel').focus({ preventScroll: true });
+  }
+  function arTeamErr() {
+    const t = arSel.team, v = AR.checkTeam(save, t, D);
+    if (!t.lineup.length) return `Pick ${D.rules.squadSize} heroes.`;
+    return v.ok ? '' : v.errors[0];
+  }
+  function renderSetup() {
+    const t = arSel.team, atk = arSel.mode === 'attack', r = arSel.rival, pal = palDef(t.palId);
+    if (pal && pal.bond && !t.lineup.some(p => p.id === t.palBond)) t.palBond = t.lineup[0] ? t.lineup[0].id : null;
+    if (pal && !pal.bond) t.palBond = null;
+    $('asMode').textContent = atk ? 'Attack setup · Practice' : 'Defense draft · Practice';
+    $('asTop').innerHTML = atk
+      ? `<div class="as-opp"><div><h3 class="ar-h">Opponent defense</h3><p class="as-rn">${esc(r.name)}</p><p class="ar-sub">Lv ${r.level} · ${fmt(rivalPower(r))} power · read-only</p></div>
+          <div class="ar-faces big">${arFaces(r)}</div><button class="ar-btn" id="asBackArena">Back to Arena</button></div>`
+      : `<div class="as-opp"><div><h3 class="ar-h">Editing your Defense Team</h3><p class="ar-sub">This is a draft. Only <b>Save Defense</b> changes your saved defense; Cancel leaves it as it was.</p></div>
+          <div class="as-defbtns"><button class="ar-btn" id="asCancel">Cancel</button></div></div>`;
+    $('asPickH').textContent = atk ? 'Choose your attacking heroes' : 'Choose your defenders';
+    $('asPickSub').textContent = atk ? 'Changes are for this match only. Your saved defense and your Story squad won’t change.' : 'Unlocked heroes only. A hero can be on both your defense and an attack.';
+    const owned = D.heroes.filter(d => SF.owns(save, d.id, D));
+    $('asRoster').innerHTML = owned.map(d => { const on = t.lineup.some(p => p.id === d.id);
+      return `<button class="as-h${on ? ' on' : ''}" data-ah="${esc(d.id)}" aria-pressed="${on}" aria-label="${esc(nm(d))}, ${esc(d.role)}, rows ${d.rows.join(' or ')}${on ? ', in team' : ''}">
+        <span class="ar-fi">${S.svg(d.id, 'face', true)}${on ? '<b class="as-tick" aria-hidden="true">✓</b>' : ''}</span><small>${esc(nm(d))}</small><span class="as-rows">${D.rules.rows.map(rw => `<i class="${d.rows.includes(rw) ? 'ok' : ''}">${AR_ROW[rw]}</i>`).join('')}</span></button>`; }).join('');
+    const err = arTeamErr(), order = E.formationOrder(t.lineup, D);
+    const slots = order.map(p => { const d = heroDef(p.id), alt = d.rows.length > 1;
+      return `<span class="as-slot"><button class="as-rm" data-arm="${esc(p.id)}" aria-label="Remove ${esc(nm(d))}">${arFace(p.id, p.row, 'sm')}</button>
+        <button class="as-row" data-arow="${esc(p.id)}" ${alt ? '' : 'disabled'} aria-label="${esc(nm(d))}: ${p.row} row${alt ? '. Change row' : ', only row'}">${cap(p.row)}${alt ? ' ⇄' : ''}</button></span>`; });
+    while (slots.length < D.rules.squadSize) slots.push('<span class="as-slot empty"><span class="ar-fi"></span><small>Empty</small></span>');
+    const bondHeroes = pal && pal.bond ? order : [];
+    $('asTray').innerHTML = `<div class="as-tray-h"><h3 class="ar-h" id="asTrayH">${atk ? 'Your Attack Team' : 'Defense draft'} · ${t.lineup.length}/${D.rules.squadSize}</h3><b class="as-pow">${fmt(teamPower(t))} power</b></div>
+      <div class="as-slots">${slots.join('')}</div>
+      <div class="as-pal"><span class="as-pal-l">Pal</span>${D.pals.map(p => `<button class="as-palb${p.id === t.palId ? ' on' : ''}" data-apal="${esc(p.id)}" aria-pressed="${p.id === t.palId}" title="${esc(p.passive)} ${esc(p.trigger)}"><span class="ar-fi">${S.svg(p.id, 'face', true)}</span>${esc(nm(p))}</button>`).join('')}</div>
+      ${bondHeroes.length ? `<div class="as-pal"><span class="as-pal-l">Bond</span>${bondHeroes.map(p => `<button class="as-bond${p.id === t.palBond ? ' on' : ''}" data-abond="${esc(p.id)}" aria-pressed="${p.id === t.palBond}">${esc(nm(heroDef(p.id)))}</button>`).join('')}</div>` : ''}
+      <div class="as-go"><p class="as-err" id="asErr" role="status">${esc(err || (atk ? `Ready: ${t.lineup.length} heroes, legal rows, ${esc(nm(pal))} as Pal.` : 'Ready to save.'))}</p>
+        ${atk ? `<button class="ar-btn main big" id="asStart" ${err ? 'disabled' : ''} aria-describedby="asErr">Start Battle</button>`
+          : `<button class="ar-btn" id="asCancel2">Cancel</button><button class="ar-btn main big" id="asSave" ${err ? 'disabled' : ''} aria-describedby="asErr">Save Defense</button>`}</div>`;
+  }
+  function arToggle(id) {
+    const t = arSel.team, i = t.lineup.findIndex(p => p.id === id);
+    if (i >= 0) { t.lineup.splice(i, 1); return; }
+    if (t.lineup.length >= D.rules.squadSize) return toast('Team is full. Tap a hero in the team to remove them.');
+    const d = heroDef(id), row = d.rows.find(r => t.lineup.filter(p => p.row === r).length < D.rules.rowCap);
+    if (!row) return toast(`No room for ${nm(d)}: the ${d.rows.join(' and ')} ${d.rows.length > 1 ? 'rows are' : 'row is'} full.`);
+    t.lineup.push({ id, row });
+  }
+  function arCycleRow(id) {
+    const t = arSel.team, p = t.lineup.find(x => x.id === id), d = heroDef(id);
+    const opts = d.rows.filter(r => r !== p.row && t.lineup.filter(x => x.row === r).length < D.rules.rowCap);
+    if (!opts.length) return toast(`${nm(d)} can’t move: the other row${d.rows.length > 2 ? 's are' : ' is'} full.`);
+    const all = d.rows, next = all.slice(all.indexOf(p.row) + 1).concat(all.slice(0, all.indexOf(p.row))).find(r => opts.includes(r));
+    p.row = next;
+  }
+  $('arenaSetup').addEventListener('click', e => {
+    const q = sel => e.target.closest(sel);
+    let b;
+    if (q('#asTown')) { arSel = null; show('hub'); renderHub(); return; }
+    if (q('#asBackArena') || q('#asCancel') || q('#asCancel2')) { const wasDef = arSel && arSel.mode === 'defense'; arSel = null; show('arena'); renderArena(); if (wasDef) toast('Defense unchanged.'); const f = $(wasDef ? 'arEditDef' : 'arBack'); if (f) f.focus(); return; }
+    if (q('#asStart')) return arStart();
+    if (q('#asSave')) return arSaveDefense();
+    let focusSel = null;
+    if ((b = q('[data-ah]'))) { arToggle(b.dataset.ah); focusSel = `[data-ah="${b.dataset.ah}"]`; }
+    else if ((b = q('[data-arm]'))) { arToggle(b.dataset.arm); }
+    else if ((b = q('[data-arow]'))) { arCycleRow(b.dataset.arow); focusSel = `[data-arow="${b.dataset.arow}"]`; }
+    else if ((b = q('[data-apal]'))) { arSel.team.palId = b.dataset.apal; focusSel = `[data-apal="${b.dataset.apal}"]`; }
+    else if ((b = q('[data-abond]'))) { arSel.team.palBond = b.dataset.abond; focusSel = `[data-abond="${b.dataset.abond}"]`; }
+    else return;
+    renderSetup();
+    const f = focusSel && $('arenaSetup').querySelector(focusSel); if (f) f.focus({ preventScroll: true });
+  });
+  function arSaveDefense() {
+    if (arBusy || !arSel) return; arBusy = true;
+    try {
+      if (!arFresh()) { arSel.seqAt = arState().seq; renderSetup(); return toast('Arena changed in another tab. Check your draft and save again.'); }
+      const r = AR.saveDefense(save, arSel.team, { expectSeq: arSel.seqAt, data: D });
+      if (!r.ok) { if (r.reason === 'stale') arSel.seqAt = arState().seq; renderSetup(); return toast(r.reason === 'stale' ? 'That screen was out of date. Press Save Defense again.' : (r.errors && r.errors[0]) || 'Can’t save that defense.'); }
+      save = r.save; P.store(store, save); arSel = null;
+      show('arena'); renderArena(); toast('Defense saved.'); const f = $('arEditDef'); if (f) f.focus();
+    } finally { arBusy = false; }
+  }
+  function arStart() {
+    if (arBusy || !arSel || arSel.mode !== 'attack') return;
+    arBusy = true;
+    try {
+      if (!arFresh()) { arSel.seqAt = arState().seq; renderSetup(); return toast('Arena changed in another tab. Check the setup and press Start Battle again.'); }
+      const live = AR.PRACTICE.get(arSel.rival.id), listed = live && AR.PRACTICE.list(save).some(x => x.id === live.id);
+      if (!live || !listed || live.version !== arSel.rival.version) { // the opponent changed under the preview: show the new one, ask again
+        if (!live || !listed) { arSel = null; show('arena'); renderArena(); return toast('That opponent is no longer listed. Nothing was spent.'); }
+        arSel.rival = live; arSel.seqAt = arState().seq; renderSetup(); return toast('The opponent’s team changed. Check it and press Start Battle again.');
+      }
+      const r = AR.startMatch(save, { rivalId: arSel.rival.id, version: arSel.rival.version, team: arSel.team, expectSeq: arSel.seqAt, seed: Math.floor(cryptoRng() * 4294967295) + 1, at: Date.now() }, { data: D });
+      if (!r.ok) {
+        if (r.reason === 'rival-changed') { arSel.rival = r.rival; arSel.seqAt = arState().seq; renderSetup(); return toast('The opponent’s team changed. Check it and press Start Battle again.'); }
+        if (r.reason === 'stale') arSel.seqAt = arState().seq;
+        renderSetup(); return toast(r.reason === 'stale' ? 'That screen was out of date. Press Start Battle again.' : r.reason === 'pending' ? 'A match is still being settled.' : (r.errors && r.errors[0]) || 'Can’t start that match.');
+      }
+      save = r.save; P.store(store, save); // the pending match and the remembered attack team are stored before the fight draws
+      arSel = null; arPlay(r.match);
+    } finally { arBusy = false; }
+  }
+
+  // ---- Arena fight view ---------------------------------------------------------------------------------
+  const COLS = [['back', 'middle', 'front'], ['front', 'middle', 'back']];
+  function arPlay(match) {
+    const s = AR.createMatch(AR.matchOpts(match, D));
+    arFight = { s, match, speed: 1, acc: 0, last: 0, seen: 0, done: false, raf: 0 };
+    $('afYou').textContent = 'Your attack'; $('afThem').textContent = match.rivalName;
+    for (const side of [0, 1]) {
+      const units = s.sides[side].units;
+      $('afSide' + side).innerHTML = units.map(u => {
+        const col = COLS[side].indexOf(u.row) + 1, same = units.filter(x => x.row === u.row), k = same.indexOf(u);
+        const gr = same.length === 1 ? '1 / span 2' : String(k + 1);
+        return `<div class="au" data-uid="${esc(u.uid)}" style="grid-column:${col};grid-row:${gr}" aria-label="${side ? 'Enemy' : 'Your'} ${esc(u.name)}">
+          <div class="au-pic">${S.svg(u.id)}</div><div class="au-bars"><i class="hp"><b></b></i><i class="en"><b></b></i></div><span class="au-n">${esc(u.name)}</span><span class="au-fx"></span></div>`; }).join('');
+    }
+    $('afResult').hidden = true; document.querySelector('.af-ctrl').hidden = false; $('afSpeed').textContent = 'Speed 1×';
+    show('arenaFight'); arDraw(); $('afSkip').focus({ preventScroll: true });
+    arFight.last = performance.now(); arFight.raf = requestAnimationFrame(arLoop);
+  }
+  const auEl = uid => $('afStage').querySelector(`.au[data-uid="${CSS.escape(uid)}"]`);
+  function arFloat(uid, text, cls) {
+    const el = auEl(uid); if (!el) return;
+    const f = document.createElement('span'); f.className = 'af-fl ' + (cls || ''); f.textContent = text;
+    el.querySelector('.au-fx').appendChild(f); setTimeout(() => f.remove(), REDUCE ? 400 : 900);
+  }
+  function arEvents() {
+    const F = arFight, ev = F.s.events, skipFx = F.speed > 2;
+    for (; F.seen < ev.length; F.seen++) {
+      const e = ev[F.seen];
+      if (e.type === 'dmg' && e.amount > 0) arFloat(e.target, fmt(e.amount) + (e.crit ? '!' : ''), e.crit ? 'crit' : '');
+      else if (e.type === 'heal') arFloat(e.target, '+' + fmt(e.amount), 'heal');
+      else if (e.type === 'dodge') arFloat(e.target, 'Dodge', 'miss');
+      else if (e.type === 'block') arFloat(e.target, 'Block', 'miss');
+      else if (e.type === 'ult') { const u = auEl(e.source); $('afCall').textContent = `${e.source.startsWith('0') ? 'Your' : 'Enemy'} ${nm(heroDef(e.source.split(':')[1]))}: ${e.name}`; if (u && !REDUCE && !skipFx) playAttack(u, e.source.split(':')[1], true); }
+      else if (e.type === 'attack' && !REDUCE && !skipFx) { const u = auEl(e.source); if (u && !u.classList.contains('dead')) playAttack(u, e.source.split(':')[1], false); }
+      else if (e.type === 'pal') arFloat(e.target || e.source, e.text, 'pal');
+    }
+  }
+  function arDraw() {
+    const s = arFight.s;
+    for (const sd of s.sides) for (const u of sd.units) {
+      const el = auEl(u.uid); if (!el) continue;
+      el.querySelector('.hp b').style.width = Math.max(0, 100 * u.hp / u.maxHp) + '%';
+      el.querySelector('.en b').style.width = u.energy + '%';
+      el.classList.toggle('dead', !u.alive); el.classList.toggle('shield', u.shield > 0); el.classList.toggle('stun', u.stunT > 0);
+    }
+    $('afClock').textContent = `${Math.floor(s.time)}s / ${AR.MAX_SECS}s`;
+  }
+  function arLoop(ts) {
+    const F = arFight; if (!F || F.done) return;
+    const dt = Math.min(0.25, (ts - F.last) / 1000); F.last = ts;
+    F.acc += dt * F.speed;
+    while (F.acc >= AR.DT && !F.s.over) { AR.stepMatch(F.s); F.acc -= AR.DT; }
+    arEvents(); arDraw();
+    if (F.s.over) return arEnd();
+    F.raf = requestAnimationFrame(arLoop);
+  }
+  function arEnd() {
+    const F = arFight; if (!F || F.done) return;
+    F.done = true; cancelAnimationFrame(F.raf);
+    while (!F.s.over) AR.stepMatch(F.s);
+    F.seen = F.s.events.length; arDraw();
+    // settle once, through the match id: arena.js replays the stored snapshot itself; the UI's copy is only for show
+    const r = AR.settle(save, F.match.id, { data: D, at: Date.now() });
+    let res = F.s.winner;
+    if (r.ok) { save = r.save; P.store(store, save); res = r.result.winner; if (res !== F.s.winner) console.error('Arena replay mismatch', F.s.winner, res); }
+    const word = res === 'attack' ? 'Victory' : res === 'defense' ? 'Defeat' : 'Draw';
+    const alive = side => F.s.sides[side].units.filter(u => u.alive).length;
+    $('afResult').innerHTML = `<h3 id="afResH" class="af-r ${res}">${word}</h3>
+      <p>${res === 'draw' ? `Time ran out after ${AR.MAX_SECS}s with both squads standing. Draws don’t count as a win or a loss.` : `${res === 'attack' ? 'You beat' : 'You lost to'} <b>${esc(F.match.rivalName)}</b> in ${F.s.time.toFixed(1)}s.`}</p>
+      <p class="ar-sub">Standing: you ${alive(0)}/5 · them ${alive(1)}/5. Practice: no rewards, nothing else in your save changed. ${r.ok ? 'Logged.' : 'Already logged.'}</p>
+      <div class="af-rb"><button class="ar-btn" id="afAgain">Attack setup</button><button class="ar-btn main" id="afBack">Back to Arena</button></div>`;
+    $('afResult').hidden = false; document.querySelector('.af-ctrl').hidden = true; $('afBack').focus({ preventScroll: true });
+  }
+  $('afSpeed').addEventListener('click', () => { if (!arFight) return; arFight.speed = arFight.speed >= 4 ? 1 : arFight.speed * 2; $('afSpeed').textContent = `Speed ${arFight.speed}×`; });
+  $('afSkip').addEventListener('click', () => { if (arFight && !arFight.done) arEnd(); });
+  $('afResult').addEventListener('click', e => {
+    if (e.target.closest('#afBack')) { arFight = null; show('arena'); renderArena(); }
+    else if (e.target.closest('#afAgain')) { const id = arFight.match.rivalId; arFight = null; show('arena'); renderArena();
+      if (AR.PRACTICE.list(save).some(r => r.id === id)) openSetup('attack', id); }
+  });
+  // ---- Lobby buttons and the log -------------------------------------------------------------------------
+  $('goArena').addEventListener('click', openArena);
+  $('arBack').addEventListener('click', () => { show('hub'); renderHub(); });
+  $('arena').addEventListener('click', e => {
+    const at = e.target.closest('[data-attack]'); if (at) return openSetup('attack', at.dataset.attack);
+    if (e.target.closest('#arEditDef')) return openSetup('defense');
+  });
+  $('arRefresh').addEventListener('click', () => {
+    if (arBusy) return; arFresh();
+    const r = AR.refreshRivals(save, { expectSeq: arState().seq });
+    if (r.ok) { save = r.save; P.store(store, save); toast('New practice rivals.'); }
+    renderArena(); $('arRefresh').focus();
+  });
+  function renderLog() {
+    const L = arState().log, when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    $('arLogBody').innerHTML = L.length ? `<ol class="ar-log">${L.map(x => `<li class="${x.result}"><b class="ar-res">${x.result === 'win' ? 'Win' : x.result === 'loss' ? 'Loss' : 'Draw'}</b>
+        <span><b>Attack vs ${esc(x.rivalName)}</b> <small>Practice · ${x.secs}s · ${esc(when(x.at))}</small><span class="ar-lf">${x.team.map(id => `<span class="ar-fi">${S.svg(id, 'face', true)}</span>`).join('')}<i>vs</i>${x.foes.map(id => `<span class="ar-fi">${S.svg(id, 'face', true)}</span>`).join('')}</span></span></li>`).join('')}</ol>`
+      : '<p class="ar-empty">No matches yet. Practice results show up here; defense results will too once Arena is online.</p>';
+  }
+  $('arLogBtn').addEventListener('click', () => { renderLog(); $('arLog').showModal(); $('arLogClose').focus(); });
+  $('arLogClose').addEventListener('click', () => $('arLog').close());
+  $('arLog').addEventListener('click', e => { if (e.target === $('arLog')) $('arLog').close(); });
 
   // ---- Inventory: browse and inspect owned items (save.inv). Display only: no selling, buying or crafting. ----
   // Class gear stacks by exact item (class + slot + tier), filterable by class and rarity. Pre-class generic pieces

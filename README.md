@@ -100,6 +100,16 @@ Click or press Enter on the portrait in the top-left of town. The profile shows 
 - New saves own the starter five (Knight Reaver, Andy, Bowflex, Kissamee, Goober). Saves from before this update keep every hero they could already field, at 1★, free, and their old gear rank becomes Prestige with the same stats.
 - Rules and odds live in `assets/soulforge/soulforge-rules.json`; run `node tools/soulforge.js` after editing it.
 
+## Arena (Practice)
+
+- Town: the Arena sign at the colosseum opens the Arena; the Soulforge sign sits on the old Forge building.
+- **Practice only for now.** Opponents are 9 fixed NPC squads in 3 sets (Lv 1, 3, 5), each with a stable id and version. Refresh Rivals rotates the set. Practice is free and pays nothing: no Energy, gold, XP, gear, shards or charges.
+- **Your Defense Team** is a saved template, edited as a draft with Save Defense / Cancel. In Practice nobody fights it.
+- **Attack Setup**: tap Attack on a rival to see their defenders, pick five unlocked heroes (squad row rules), a Pal and bond, then Start Battle. The attack team is remembered separately; Story and Rift squads are never touched.
+- **The fight** (`src/arena.js`): both squads on auto, seeded and reproducible, stats from the same path as Story/Rift. Every ult, skill, passive and Pal works for either side. Boss-only mechanics (wards, slam marks, bolts, burn) don't exist in a squad fight; the in-game "How Practice fights work" panel lists what that changes. 90 s time cap, then a draw.
+- A started match is stored with a match id and snapshot; it settles exactly once (a reload mid-fight settles it on load) and goes into the local Battle log.
+- Real PvP needs a backend (accounts, server-owned defense snapshots, matchmaking, server-side resolution, rank, attempts). The opponent source is one object (`PRACTICE` in arena.js) so a server source can replace it.
+
 ## Tuning
 
 Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
