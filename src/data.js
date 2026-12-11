@@ -237,6 +237,17 @@
       xpToNext(level) { return 60 + 40 * level; },
     },
 
+    // ---- Player profile: cosmetic only (name, avatar, frame). Never touches stats, energy, unlocks or rewards.
+    // hole: the frame's transparent centre as a share of its width (the portrait is drawn a little larger, under it).
+    profile: {
+      defaultName: 'Chubbyjedi', defaultFrame: 'town-forged', nameMax: 24,
+      frames: [
+        { id: 'town-forged', name: 'Town-Forged', art: 'assets/profile/frame-town-forged.webp', hole: 0.72 },
+        { id: 'riftglass', name: 'Riftglass', art: 'assets/profile/frame-riftglass.webp', hole: 0.66 },
+        { id: 'trail-laurels', name: 'Trail Laurels', art: 'assets/profile/frame-trail-laurels.webp', hole: 0.66 },
+      ],
+    },
+
     // ---- Story Mode (src/campaign.js). Every number here is a provisional v1 value: edit freely. ----
     campaign: {
       chapters: 20, missions: 45,

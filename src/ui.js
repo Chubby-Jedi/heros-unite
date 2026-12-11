@@ -1225,17 +1225,100 @@
   const QUIPS = ['The rift is open again. Someone left it on.', 'Krylex has four eyes and all of them are on you.',
     'Everything here is earned. Including your bruises.', 'Gear is coming. Until then, hit harder.',
     'Front row takes the hits. Back row takes the credit.', 'Break the ward or wear the ward.'];
+  const squadLead = () => (sel.lineup.find(p => p.row === 'front') || sel.lineup[0] || { id: 'taunt' }).id;
+  const topLevel = () => Math.max(1, ...D.heroes.map(d => P.heroProgress(save, d.id).level));
   function renderHub() {
-    const lead = (sel.lineup.find(p => p.row === 'front') || sel.lineup[0] || { id: 'taunt' }).id;
+    const lead = squadLead();
     $('townHero').innerHTML = S.svg(lead);
-    $('hubAvatar').innerHTML = S.svg(lead, 'face', true);
-    const lv = Math.max(1, ...D.heroes.map(d => P.heroProgress(save, d.id).level));
-    $('hubLv').textContent = 'Lv ' + lv;
+    renderPlate();
+    $('hubLv').textContent = 'Lv ' + topLevel();
     $('townQuip').textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
     $('hubGold').textContent = fmt(save.gold || 0);
     energyTick(true);
     questBadge();
   }
+  // ---- Player profile (cosmetic: name, avatar, frame) ----
+  const profPic = p => (window.HU_PROFILE_PICS && HU_PROFILE_PICS[p]) || p;
+  const frameDef = id => D.profile.frames.find(f => f.id === id) || D.profile.frames[0];
+  const avatarHero = pr => (pr.avatar === 'leader' ? squadLead() : pr.avatar);
+  function framed(heroId, frameId) {
+    const f = frameDef(frameId), d = heroDef(heroId);
+    return `<span class="pf-face" style="--hole:${f.hole}"><img src="${S.picSrc(heroId, true)}" alt="" decoding="async"></span><img class="pf-ring" src="${profPic(f.art)}" alt="">`
+      + `<span class="sr">${esc(d ? nm(d) : heroId)} avatar, ${esc(f.name)} frame</span>`;
+  }
+  function renderPlate() {
+    const pr = P.profileOf(save, D);
+    $('hubAvatar').innerHTML = framed(avatarHero(pr), pr.frame);
+    $('hubName').textContent = pr.name;
+    $('hubProfile').setAttribute('aria-label', `Open player profile: ${pr.name}`);
+  }
+  let profMode = null; // which editor is open in the panel: 'name' | 'avatar' | null
+  function renderProfile() {
+    const pr = P.profileOf(save, D), hid = avatarHero(pr), hd = heroDef(hid);
+    $('profBanner').style.backgroundImage = `url("${profPic('assets/profile/town-overlook.webp')}")`; // JS so the bundled build can use the embedded copy
+    $('profAvatar').innerHTML = framed(hid, pr.frame);
+    $('profName').textContent = pr.name;
+    $('profAvNote').textContent = pr.avatar === 'leader' ? `Following squad leader · ${hd ? nm(hd) : hid}` : `${hd ? nm(hd) : hid} avatar`;
+    const g = SC.profileProgress(save, D, Date.now()), ch = chArt(g.chapter);
+    $('profStats').innerHTML = `<div class="ps"><b>${fmt(topLevel())}</b><span>Highest hero level</span></div><div class="ps"><b>${fmt(g.cleared)}</b><span>Missions cleared</span></div>`
+      + `<div class="ps"><b>${fmt(g.stars)}</b><span>Stars earned</span></div><div class="ps wide"><span>Current chapter</span><b>${g.chapter} · ${esc(ch ? ch.name : '')}</b></div>`;
+    $('profFrames').innerHTML = D.profile.frames.map(f => `<button type="button" class="pfo${f.id === pr.frame ? ' on' : ''}" data-frame="${f.id}" aria-pressed="${f.id === pr.frame}">`
+      + `<img src="${profPic(f.art)}" alt=""><span>${esc(f.name)}${f.id === pr.frame ? ' · Selected' : ''}</span></button>`).join('');
+    $('profEditName').setAttribute('aria-expanded', profMode === 'name'); $('profEditAv').setAttribute('aria-expanded', profMode === 'avatar');
+    $('profEditName').classList.toggle('on', profMode === 'name'); $('profEditAv').classList.toggle('on', profMode === 'avatar');
+    const pn = $('profPanel'); pn.hidden = !profMode;
+    if (profMode === 'avatar') {
+      const opt = (id, label, face) => `<button type="button" class="pao${pr.avatar === id ? ' on' : ''}" data-avatar="${id}" aria-pressed="${pr.avatar === id}"><img src="${S.picSrc(face, true)}" alt=""><span>${esc(label)}</span></button>`;
+      pn.innerHTML = `<p class="prof-ph" id="profAvH">Pick the face on your profile and town badge. Your squad doesn't change.</p><div class="prof-avs" role="group" aria-labelledby="profAvH">`
+        + opt('leader', 'Follow squad leader', squadLead()) + D.heroes.map(d => opt(d.id, nm(d), d.id)).join('') + '</div>';
+    } else if (profMode !== 'name') pn.innerHTML = '';
+  }
+  const NAME_ERR = { empty: 'Type at least one character.', 'too-long': `Keep it to ${D.profile.nameMax} characters or fewer.`, 'bad-chars': 'That name has a control character in it.', 'not-text': 'Type a name.' };
+  function openNameEditor() {
+    profMode = 'name'; renderProfile();
+    $('profPanel').innerHTML = `<form class="prof-nf" id="profNameForm" novalidate><label for="profNameIn">Player name</label>
+      <input id="profNameIn" type="text" autocomplete="nickname" spellcheck="false" aria-describedby="profNameErr">
+      <span class="prof-nb"><button type="submit">Save name</button><button type="button" id="profNameCancel">Cancel</button></span>
+      <p class="prof-err" id="profNameErr" role="alert"></p></form>`;
+    const inp = $('profNameIn'); inp.value = P.profileOf(save, D).name; inp.focus(); inp.select();
+  }
+  function setProf(patch) {
+    const r = P.setProfile(save, patch, D); if (!r.ok) return r;
+    save = r.save; P.store(store, save); renderPlate(); return r;
+  }
+  function closeEditor(focusId) { profMode = null; renderProfile(); if (focusId) $(focusId).focus(); }
+  function openProfile() {
+    profMode = null; renderProfile();
+    const dl = $('profDlg');
+    if (dl.showModal) { if (!dl.open) dl.showModal(); } else dl.setAttribute('open', '');
+    document.body.classList.add('dlg-open');
+    $('profEditName').focus();
+  }
+  function closeProfile() { const dl = $('profDlg'); if (dl.open) { if (dl.close) dl.close(); else { dl.removeAttribute('open'); onProfClosed(); } } }
+  function onProfClosed() { profMode = null; document.body.classList.remove('dlg-open'); $('hubProfile').focus(); }
+  $('hubProfile').addEventListener('click', openProfile);
+  $('profClose').addEventListener('click', closeProfile);
+  $('profDlg').addEventListener('close', onProfClosed);
+  $('profDlg').addEventListener('cancel', e => { if (profMode) { e.preventDefault(); closeEditor(profMode === 'name' ? 'profEditName' : 'profEditAv'); } }); // Escape closes an open editor first
+  $('profDlg').addEventListener('click', e => { if (e.target === $('profDlg')) closeProfile(); }); // backdrop
+  $('profEditName').addEventListener('click', () => (profMode === 'name' ? closeEditor('profEditName') : openNameEditor()));
+  $('profEditAv').addEventListener('click', () => { profMode = profMode === 'avatar' ? null : 'avatar'; renderProfile(); const on = $('profPanel').querySelector('.pao.on'); (on || $('profEditAv')).focus(); });
+  $('profEditFrame').addEventListener('click', () => { if (profMode) closeEditor(); const on = $('profFrames').querySelector('.pfo.on'); on.scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' }); on.focus(); });
+  $('profPanel').addEventListener('click', e => {
+    const a = e.target.closest('[data-avatar]');
+    if (a) { setProf({ avatar: a.dataset.avatar }); renderProfile(); $('profPanel').querySelector(`[data-avatar="${a.dataset.avatar}"]`).focus(); return; }
+    if (e.target.closest('#profNameCancel')) closeEditor('profEditName');
+  });
+  $('profPanel').addEventListener('submit', e => {
+    e.preventDefault();
+    const r = setProf({ name: $('profNameIn').value });
+    if (!r.ok) { $('profNameErr').textContent = NAME_ERR[r.reason] || 'That name can’t be used.'; $('profNameIn').setAttribute('aria-invalid', 'true'); $('profNameIn').focus(); return; }
+    closeEditor('profEditName');
+  });
+  $('profFrames').addEventListener('click', e => {
+    const f = e.target.closest('[data-frame]'); if (!f) return;
+    setProf({ frame: f.dataset.frame }); renderProfile(); $('profFrames').querySelector(`[data-frame="${f.dataset.frame}"]`).focus();
+  });
   function goHub() { running = false; storyCtx = null; qReturn = null; show('hub'); renderHub(); }
   $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
   // ---------------- Hero pages ----------------
