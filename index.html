@@ -475,6 +475,20 @@
   <!-- Pet Hub: inspect and train the existing Pals. A preview, never a battle; it doesn't change your active Pal or bond. -->
   <!-- Expedition Map: personal timed expeditions reached from the Guild Hall. All pins, numbers, timers and rewards come
        from the game (expeditions.js); the painting has no baked-in labels. -->
+  <!-- Pal Trails: local co-op prototype (src/paltrails.js), off the Pet Hub's Pal Trails arch -->
+  <section id="paltrails" class="screen gd-screen pt-screen" hidden aria-labelledby="ptTitle">
+    <img class="gd-bg" id="ptBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="gd-wrap">
+      <header class="gd-head">
+        <div class="gd-id"><div><h2 id="ptTitle" tabindex="-1">Pal Trails</h2><p class="gd-crumb" id="ptCrumb">Pet Hub / Pal Trails</p></div></div>
+        <button class="gd-back" id="ptBack">‹ Back to Pet Hub</button>
+      </header>
+      <p class="pt-demo"><b>Local preview.</b> Guildmates here are <b>demo players</b> you control from this browser: no invites are sent or received. Rewards are example amounts recorded on the run only; nothing is added to your save.</p>
+      <div id="ptView"></div>
+      <p class="sr-only" id="ptLive" aria-live="polite"></p>
+    </div>
+  </section>
+
   <section id="expeditions" class="screen gd-screen ex-screen" hidden aria-labelledby="exTitle">
     <div class="gd-wrap ex-wrap">
       <header class="gd-head">
@@ -609,6 +623,8 @@
 <script src="src/guild.js"></script>
 <script src="src/exprules.js"></script>
 <script src="src/expeditions.js"></script>
+<script src="src/ptrules.js"></script>
+<script src="src/paltrails.js"></script>
 <script src="src/pal-motion.js"></script>
 <script src="src/ui.js"></script>
 </body>

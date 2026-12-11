@@ -1,0 +1,215 @@
+{
+  "id": "pal-trails-06",
+  "level": 6,
+  "name": "Stormglass Crossing",
+  "art": "stormglass-crossing.webp",
+  "canvas": [
+    1536,
+    1024
+  ],
+  "minParty": 1,
+  "maxParty": 3,
+  "movesPerPlayer": 5,
+  "twoStarObjectiveCount": 6,
+  "threeStarMinimumObjectiveContributors": 3,
+  "starRewardExample": {
+    "1": {
+      "stones": 9,
+      "charges": 2
+    },
+    "2": {
+      "stones": 13,
+      "charges": 3
+    },
+    "3": {
+      "stones": 18,
+      "charges": 4
+    }
+  },
+  "lanes": [
+    {
+      "id": "ridge",
+      "label": "Pine Ridge",
+      "accent": "#abed85"
+    },
+    {
+      "id": "aqueduct",
+      "label": "Aqueduct",
+      "accent": "#82e7fb"
+    },
+    {
+      "id": "terraces",
+      "label": "Amber Terraces",
+      "accent": "#ffc979"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "label": "Trailhead",
+      "type": "start",
+      "anchor": [
+        0.073568,
+        0.432617
+      ]
+    },
+    {
+      "id": "boss",
+      "label": "Stormglass Warden",
+      "type": "boss",
+      "anchor": [
+        0.882812,
+        0.452148
+      ]
+    },
+    {
+      "id": "ridge-1",
+      "label": "Ridge Lookout",
+      "type": "fight",
+      "lane": "ridge",
+      "anchor": [
+        0.272786,
+        0.219727
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "ridge-2",
+      "label": "Pine Ward",
+      "type": "buff",
+      "lane": "ridge",
+      "anchor": [
+        0.445964,
+        0.217773
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "ridge-3",
+      "label": "Skywatch Sentry",
+      "type": "fight",
+      "lane": "ridge",
+      "anchor": [
+        0.655599,
+        0.225586
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "aqueduct-1",
+      "label": "Sluice Guard",
+      "type": "fight",
+      "lane": "aqueduct",
+      "anchor": [
+        0.276693,
+        0.478516
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "aqueduct-2",
+      "label": "Flow Shrine",
+      "type": "buff",
+      "lane": "aqueduct",
+      "anchor": [
+        0.470052,
+        0.475586
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "aqueduct-3",
+      "label": "Bridgekeeper",
+      "type": "fight",
+      "lane": "aqueduct",
+      "anchor": [
+        0.645833,
+        0.466797
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "terraces-1",
+      "label": "Lantern Watch",
+      "type": "fight",
+      "lane": "terraces",
+      "anchor": [
+        0.261068,
+        0.714844
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "terraces-2",
+      "label": "Ember Well",
+      "type": "buff",
+      "lane": "terraces",
+      "anchor": [
+        0.475911,
+        0.724609
+      ],
+      "requiredForThreeStars": true
+    },
+    {
+      "id": "terraces-3",
+      "label": "Cliff Sentinel",
+      "type": "fight",
+      "lane": "terraces",
+      "anchor": [
+        0.689453,
+        0.707031
+      ],
+      "requiredForThreeStars": true
+    }
+  ],
+  "edges": [
+    [
+      "start",
+      "ridge-1"
+    ],
+    [
+      "ridge-1",
+      "ridge-2"
+    ],
+    [
+      "ridge-2",
+      "ridge-3"
+    ],
+    [
+      "ridge-3",
+      "boss"
+    ],
+    [
+      "start",
+      "aqueduct-1"
+    ],
+    [
+      "aqueduct-1",
+      "aqueduct-2"
+    ],
+    [
+      "aqueduct-2",
+      "aqueduct-3"
+    ],
+    [
+      "aqueduct-3",
+      "boss"
+    ],
+    [
+      "start",
+      "terraces-1"
+    ],
+    [
+      "terraces-1",
+      "terraces-2"
+    ],
+    [
+      "terraces-2",
+      "terraces-3"
+    ],
+    [
+      "terraces-3",
+      "boss"
+    ]
+  ]
+}

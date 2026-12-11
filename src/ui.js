@@ -55,7 +55,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'onboard', 'outworld', 'merchant', 'guild', 'pethub', 'expeditions', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'onboard', 'outworld', 'merchant', 'guild', 'pethub', 'paltrails', 'expeditions', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     syncTownMotion();
   }
@@ -2432,7 +2432,7 @@
   // path back (Pet Hub -> Guild -> Town). Browsing never writes the save; only a confirmed Pal training does.
   const gdPic = src => (src && window.HU_GUILD_PICS && HU_GUILD_PICS[src]) || src;
   let phSel = null, phQuote = null, phTimer = 0, phLock = 0;
-  const onGuildScreen = () => !$('guild').hidden || !$('pethub').hidden || !$('expeditions').hidden;
+  const onGuildScreen = () => !$('guild').hidden || !$('pethub').hidden || !$('paltrails').hidden || !$('expeditions').hidden;
   // History entries carry this page load's id: after a reload the old entries are ignored (they act like Town), so
   // Back never jumps into a screen from before the reload. A reload always starts on Town.
   const GH_SID = Math.random().toString(36).slice(2);
@@ -2451,7 +2451,7 @@
     if (!fromHistory && ghAt(history.state) !== 'guild') history.pushState({ hu: 'guild', sid: GH_SID }, '');
     const go = $('gdList').querySelector(`[data-gdroute="${focusRoute || 'pethub'}"]`) || $('gdList').querySelector('[data-gdroute]'); (go || $('gdBack')).focus({ preventScroll: true });
   }
-  function openPetHub(fromHistory) {
+  function openPetHub(fromHistory, focusArea) {
     const pet = GH.destinations().find(d => d.route === 'pethub');
     const sc = GH.scene();
     $('phBg').src = gdPic(sc ? sc.art : pet.backdrop); $('phIcon').src = gdPic(pet.icon);
@@ -2459,7 +2459,10 @@
     if (!phSel || !D.pals.some(p => p.id === phSel)) phSel = D.pals.some(p => p.id === save.lastPal) ? save.lastPal : D.pals[0].id;
     phQuote = null; show('pethub'); renderPetHub();
     if (!fromHistory) history.pushState({ hu: 'pethub', sid: GH_SID }, '');
-    const b = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (b) b.focus({ preventScroll: true });
+    // Coming back from an area (Pal Trails): focus its visible label; otherwise the current Pal.
+    const fa = focusArea ? [...$('pethub').querySelectorAll(`[data-pharea="${focusArea}"]`)].find(x => x.offsetParent) : null;
+    const pb = $('phPals').querySelector(`[data-phpal="${phSel}"]`);
+    if (fa) fa.focus(); else if (pb) pb.focus({ preventScroll: true });
   }
   // Pet Hub interior: the clean scene with its landmark labels laid over it (same aspect-ratio box, so they stay on
   // their landmarks). Pal Yard is the Pal screen below; the other spots are reserved art, shown as Later, with no action.
@@ -2470,7 +2473,7 @@
     const art = $('phSceneArt'), src = gdPic(sc.art); if (art.getAttribute('src') !== src) { fr.classList.remove('ph-noart'); art.src = src; }
     const tag = a => a.open ? '' : `<span class="ph-later">${esc(a.statusText)}</span>`;
     const item = (a, cls, style) => a.open
-      ? `<button type="button" class="${cls} open" data-phyard style="--accent:${a.accent}${style}" aria-label="${esc(a.label)}: your Pals, training and reaction previews"><i aria-hidden="true"></i>${esc(a.label)}</button>`
+      ? `<button type="button" class="${cls} open" ${a.route === 'yard' ? 'data-phyard' : `data-pharea="${esc(a.route)}"`} style="--accent:${a.accent}${style}" aria-label="${esc(a.label)}: ${a.route === 'yard' ? 'your Pals, training and reaction previews' : 'co-op trail preview'}"><i aria-hidden="true"></i>${esc(a.label)}${a.route === 'yard' ? '' : '<span class="ph-later ph-new">Preview</span>'}</button>`
       : `<span class="${cls} later" style="--accent:${a.accent}${style}" role="note" aria-label="${esc(a.label)}: later, not built yet"><i aria-hidden="true"></i>${esc(a.label)}${tag(a)}</span>`;
     $('phPins').innerHTML = sc.areas.map(a => item(a, 'ph-pin', `;left:${(a.x * 100).toFixed(2)}%;top:${(a.y * 100).toFixed(2)}%`)).join('');
     $('phLegend').innerHTML = sc.areas.map(a => `<li>${item(a, 'ph-leg', '')}</li>`).join('');
@@ -2483,6 +2486,8 @@
   const guildBack = () => { phStop(); exStop(); if (ghAt(history.state)) history.back(); else goHub(); };
   window.addEventListener('popstate', e => {
     const at = ghAt(e.state);
+    if (!$('paltrails').hidden && at !== 'paltrails') return at === 'pethub' ? openPetHub(true, 'paltrails') : at === 'guild' ? openGuild(true, 'pethub') : goHub();
+    if (!$('pethub').hidden && at === 'paltrails') return openPalTrails(true); // browser Forward
     if (!$('pethub').hidden && at !== 'pethub') return at === 'guild' ? openGuild(true, 'pethub') : goHub();
     if (!$('expeditions').hidden && at !== 'expeditions') { exStop(); return at === 'guild' ? openGuild(true, 'expeditions') : goHub(); }
     if (!$('guild').hidden && at !== 'guild') return at === 'pethub' ? openPetHub(true) : at === 'expeditions' ? openExpeditions(true) : goHub();
@@ -2561,6 +2566,7 @@
     const pb = e.target.closest('[data-phpal]');
     if (pb) { phSel = pb.dataset.phpal; phQuote = null; renderPetHub(); const f = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (f) f.focus(); return; }
     if (e.target.closest('[data-phyard]')) return phToYard();
+    if (e.target.closest('[data-pharea="paltrails"]')) return openPalTrails(false);
     if (e.target.closest('#phPreview')) return phPreview();
     if (e.target.closest('#phTrain')) return phAskTrain();
     if (e.target.closest('#phOk')) return phConfirmTrain();
@@ -2575,6 +2581,7 @@
     if (e.key !== 'Escape' || !onGuildScreen()) return;
     if (phQuote && !$('pethub').hidden) { e.preventDefault(); phQuote = null; renderPetHub(); const t = $('phTrain'); if (t) t.focus(); return; }
     if (!$('expeditions').hidden && exMode.kind !== 'none') { e.preventDefault(); exClosePanel(); return; }
+    if (!$('paltrails').hidden && ptConfirm) { e.preventDefault(); ptConfirm = false; renderPalTrails(); const f = $('ptView').querySelector('[data-ptclose]'); if (f) f.focus(); return; }
     e.preventDefault(); guildBack();
   });
 
@@ -2598,6 +2605,216 @@
     changed: 'A hero’s Power or a site changed. Here is a fresh preview; nothing was sent.', 'site-busy': 'That site isn’t available any more. Nothing was sent.', 'hero-busy': 'That hero is already away. Nothing was sent.',
     'not-owned': 'That hero isn’t in your roster. Nothing was sent.', conflict: 'Two picks clash. Nothing was sent.', clock: 'The device clock can’t be read. Nothing was changed.', empty: 'Nothing to send.' };
   function exStop() { clearInterval(exTimer); exTimer = null; }
+  // ---------------- Pal Trails: local co-op prototype (src/paltrails.js) ----------------
+  // Picker -> Lobby -> shared Board -> Results, all on one screen. The run lives under its own storage key, never in
+  // the game save. Every action is decided on the revision this tab last showed; if another tab changed the run, the
+  // action is refused and the latest state is shown. Guildmates are demo players (labelled), controlled from here.
+  const PT = window.HU_PALTRAILS, PT_KEY = 'hu-paltrails-preview-v1';
+  let pt = null, ptLv = 6, ptNode = null, ptActor = 'you', ptZoom = 1, ptConfirm = false, ptLast = null;
+  const ptPic = src => (src && window.HU_PT_PICS && HU_PT_PICS[src]) || src;
+  const ptRead = () => { try { return PT.load(localStorage.getItem(PT_KEY)); } catch (e) { return PT.fresh(); } };
+  const ptWrite = s => { try { localStorage.setItem(PT_KEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
+  const PT_WHY = { stale: 'This run changed in another tab. Showing the latest; nothing was done.', 'no-moves': 'No moves left for that player. Moves can’t be shared or refilled.',
+    'not-adjacent': 'Not reachable yet: clear a node next to it first.', 'cut-off': 'Not connected to where that player stands.', here: 'Already there.',
+    locked: 'The run is closed; stars are locked.', 'not-member': 'That player isn’t in this run.', 'run-open': 'Finish your current run first.',
+    'claim-first': 'Claim your chest before leaving this run.', 'no-squad': 'You need at least one owned hero to bring a squad.', 'party-size': 'Start with 1 to 3 players.',
+    'not-eligible': 'Only players who cleared an objective or the boss can claim.', claimed: 'Already claimed.', 'no-boss': 'No boss win: there is no chest.',
+    'bad-invite': 'That invite already changed.', 'not-lobby': 'The group already started.', 'still-active': 'Close the run first.' };
+  const ptWhy = r => PT_WHY[r] || 'That can’t be done right now.';
+  const ptStars = n => `<span class="pt-stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
+  const ptChest = c => `${c.stones} ${esc(PT.RULES.rewardTypes.stones.short)} + ${c.charges} ${esc(PT.RULES.rewardTypes.charges.short)}`;
+  // Your squad for a run: your last Rift Bosses lineup (owned heroes), else your five strongest owned heroes.
+  function ptYou() {
+    const owned = D.heroes.filter(d => SF.owns(save, d.id, D));
+    let ids = (save.lastLineup || []).map(p => p.id).filter(id => owned.some(d => d.id === id)), src = 'your last Rift Bosses squad';
+    if (!ids.length) { ids = owned.map(d => [d.id, heroPower(d)]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]); src = 'your five strongest heroes'; }
+    return { power: Math.round(ids.reduce((t, id) => t + heroPower(heroDef(id)), 0)), squad: ids.map(id => nm(heroDef(id))), src };
+  }
+  // Run an action on the latest stored state, decided on the revision this tab showed.
+  function ptDo(fn) {
+    const latest = ptRead(), r = fn(latest, pt.rev);
+    if (!r.ok) { if (r.reason === 'stale') pt = latest; renderPalTrails(); toast(ptWhy(r.reason)); return null; }
+    if (!ptWrite(r.state)) { renderPalTrails(); toast('Couldn’t save the trail preview (storage full or blocked). Nothing changed.'); return null; }
+    pt = r.state; return r;
+  }
+  function openPalTrails(fromHistory) {
+    pt = ptRead(); ptNode = null; ptConfirm = false; ptLast = null; ptActor = 'you';
+    const B = PT.board((pt.run && pt.run.board) || 'pal-trails-06');
+    $('ptBg').src = ptPic(B && B.art) || '';
+    show('paltrails'); renderPalTrails();
+    if (!fromHistory) history.pushState({ hu: 'paltrails', sid: GH_SID }, '');
+    $('ptTitle').focus({ preventScroll: true });
+  }
+  function renderPalTrails() {
+    const r = pt.run, B = r ? PT.board(r.board) : null;
+    if (r && !r.roster) ptActor = 'you'; else if (r && !r.roster.includes(ptActor)) ptActor = 'you';
+    const step = !r ? 'Choose a Trail' : r.status === 'lobby' ? 'Group' : r.status === 'active' ? 'Board' : 'Results';
+    $('ptCrumb').textContent = `Pet Hub / Pal Trails${B ? ` / Level ${B.level}: ${B.name}` : ''} / ${step}`;
+    $('ptView').innerHTML = !r ? ptPicker() : r.status === 'lobby' ? ptLobby(r, B) : r.status === 'active' ? ptBoard(r, B) : ptResults(r, B);
+    if (r && r.status === 'active') ptPlace();
+  }
+  function ptRules(B) {
+    return `<ul class="pt-rules"><li>${ptStars(1)} Defeat the ${esc(B.nodes.boss.label)}.</li>
+      <li>${ptStars(2)} Also clear ${B.twoStar} of ${B.objectives.length} objectives.</li>
+      <li>${ptStars(3)} Boss + all ${B.required.length} objectives${B.contributors > 1 ? ` + <b>${B.contributors} different players</b>, each credited with at least one objective (the boss alone doesn’t count)` : ' (solo is fine at this level)'}.</li></ul>`;
+  }
+  function ptChestTable(B, hi) {
+    return `<table class="pt-chest"><caption>End chest by stars <small>example amounts for review</small></caption>
+      <thead><tr><th scope="col">Stars</th><th scope="col">${esc(PT.RULES.rewardTypes.stones.label)}</th><th scope="col">${esc(PT.RULES.rewardTypes.charges.label)}</th></tr></thead><tbody>
+      ${[1, 2, 3].map(n => { const c = PT.chest(B, n); return `<tr${hi === n ? ' class="on"' : ''}><th scope="row">${ptStars(n)}</th><td>${c.stones}</td><td>${c.charges}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+  const ptBuffText = (B, b) => b ? `<b>${esc(b.name)}</b>: +${b.powerPct}% Trail Power in ${esc(B.lanes.find(l => l.id === b.lane).label)} fights` : 'None today';
+  function ptPicker() {
+    const cat = PT.catalog(pt), c = cat.find(x => x.level === ptLv) || cat[5], B = c.board ? PT.board(c.board) : null, me = ptYou();
+    const list = `<ol class="pt-levels" aria-label="Trails, level 1 to 15">${cat.map(x => `<li><button class="pt-lv${x.built ? ' built' : ''}${x.level === c.level ? ' on' : ''}" data-ptlv="${x.level}" aria-pressed="${x.level === c.level}">
+        <b>Lv ${x.level}</b><span>${esc(x.name)}</span><small>${x.built ? (x.best ? ptStars(x.best) : 'Open in preview') : 'Not built yet'}</small></button></li>`).join('')}</ol>`;
+    let body;
+    if (!B) body = `<p class="pt-unlock">Design plan only: this map isn’t built yet. ${c.level < 6 ? 'Levels 1–5 can earn 3 stars solo.' : 'From level 6, 3 stars needs three credited players.'}</p>
+      <p class="hp-note">In the full game each Trail unlocks after clearing the one before it.</p>`;
+    else body = `<p class="pt-unlock">Open for review. In the full game Level ${c.level} opens after clearing Level ${c.level - 1}; levels 1–5 aren’t built yet.</p>
+      <h4>Today’s Trail buff</h4><p>${ptBuffText(B, PT.buffFor(B, Date.now()))}. It changes at 00:00 UTC; a run keeps the buff it started with. Trail buffs only apply in Pal Trails.</p>
+      <h4>Stars</h4>${ptRules(B)}${ptChestTable(B)}
+      <p>Best result: ${c.best ? ptStars(c.best) : 'not cleared yet'}.</p>
+      <p>${B.moves} moves per player for the whole run, no refills. Up to ${B.maxParty} players from your guild; you don’t need to be online together.</p>
+      <p>Your squad: <b>${fmt(me.power)} Power</b> (${esc(me.src)}).</p>
+      <button class="gd-go" data-ptcreate="${esc(B.id)}" ${me.power > 0 ? '' : 'aria-disabled="true"'}>Create Group ›</button>`;
+    return `<div class="pt-picker">${list}<section class="pt-card" aria-labelledby="ptLvH"><p class="pt-kicker">Level ${c.level} of 15</p><h3 id="ptLvH">${esc(c.name)}</h3><p>${esc(c.idea)}.</p>${body}</section></div>`;
+  }
+  function ptLobby(r, B) {
+    const going = r.members.filter(m => m.invite === 'host' || m.invite === 'accepted').length, max = PT.maxStars(B, going);
+    const INV = { host: 'Host', open: 'Open slot', pending: 'Invite pending', accepted: 'Accepted' };
+    const row = m => `<li class="pt-mem ${m.invite}"><div><b>${esc(m.name)}</b>${m.demo ? ' <span class="pt-tag">demo</span>' : ''}<small>${INV[m.invite]}${m.invite === 'open' ? '' : ` · ${fmt(m.power)} Power`}${m.squad.length ? ` · ${esc(m.squad.join(', '))}` : ''}</small></div>
+      <div class="pt-acts">${!m.demo ? '' : m.invite === 'open' ? `<button class="gd-back" data-ptinv="${m.id}" data-to="pending">Invite (demo)</button>`
+        : m.invite === 'pending' ? `<button class="gd-go" data-ptinv="${m.id}" data-to="accepted">Simulate accept</button><button class="gd-back" data-ptinv="${m.id}" data-to="open">Cancel</button>`
+        : `<button class="gd-back" data-ptinv="${m.id}" data-to="open">Remove</button>`}</div></li>`;
+    return `<section class="pt-card pt-lobby" aria-labelledby="ptLobH"><p class="pt-kicker">Level ${B.level} · ${esc(B.name)}</p><h3 id="ptLobH">Your group</h3>
+      <ul class="pt-mems">${r.members.map(row).join('')}</ul>
+      <p class="hp-note">Guild members only. These are demo guildmates for the preview: nobody real is invited. Pending invites drop when you start; the group is fixed after that.</p>
+      <p class="pt-max">Starting with <b>${going}</b> player${going > 1 ? 's' : ''}: up to ${ptStars(max)}.${B.contributors > 1 && going < B.contributors ? ` <b>${B.contributors} players needed for 3 stars.</b>` : ''}</p>
+      <p>Today’s buff: ${ptBuffText(B, PT.buffFor(B, Date.now()))}. It locks when you start.</p>
+      <div class="pt-row"><button class="gd-go" data-ptstart>Start with ${going} player${going > 1 ? 's' : ''} ›</button><button class="gd-back" data-ptdisband>Leave group</button></div></section>`;
+  }
+  const ptName = (r, id) => (r.members.find(m => m.id === id) || { name: id }).name;
+  const ptShort = (r, id) => id === 'you' ? 'You' : 'G' + (r.members.findIndex(m => m.id === id) + 1);
+  const ptLane = (B, n) => B.lanes.find(l => l.id === n.lane);
+  const PT_TYPE = { start: 'Start', fight: 'Fight', buff: 'Shrine', boss: 'Boss' };
+  const PT_BLOCK = { 'not-adjacent': 'Blocked: not next to a cleared node yet', 'cut-off': 'Blocked: not connected', 'no-moves': 'Blocked: no moves left', here: 'Here now' };
+  function ptBoard(r, B) {
+    const sc = PT.score(r), out = PT.exhausted(r), shr = PT.shrines(B, r);
+    const players = r.roster.map(id => { const m = r.members.find(x => x.id === id), on = id === ptActor, cr = sc.credit[id] | 0;
+      return `<button class="pt-pl${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-ptactor="${id}"><b>${esc(m.name)}${m.demo ? ' <span class="pt-tag">demo</span>' : ''}</b>
+        <span class="pt-mv"><b>${r.moves[id]}</b> / ${B.moves} moves left</span><small>${cr} objective${cr === 1 ? '' : 's'}${sc.boss === id ? ' + boss' : ''} · at ${esc(B.nodes[r.at[id]].label)}</small></button>`; }).join('');
+    const top = `<div class="pt-sum"><span>Objectives <b>${sc.objectives} / ${sc.total}</b> (2★ at ${sc.need2})</span><span>Boss: <b>${sc.boss ? 'beaten by ' + esc(ptName(r, sc.boss)) : 'not beaten'}</b></span>
+      <span>Objective contributors: <b>${sc.contributors.length} / ${sc.needContributors}</b></span><span>If closed now: ${ptStars(sc.stars)}</span><span>Best possible: ${ptStars(r.maxStars)}</span>
+      <span>Buff (locked): ${r.buff ? esc(r.buff.name) + ' +' + r.buff.powerPct + '%' : 'none'}${shr ? ` · Shrines +${shr * B.shrinePct}%` : ''}</span></div>`;
+    const reach = id => PT.check(B, r, ptActor, id);
+    const map = `<div class="pt-mapbar"><span>Map</span><button class="gd-back pt-z" data-ptzoom="-1" aria-label="Zoom out" ${ptZoom <= 1 ? 'disabled' : ''}>−</button><b aria-live="polite">${Math.round(ptZoom * 100)}%</b><button class="gd-back pt-z" data-ptzoom="1" aria-label="Zoom in" ${ptZoom >= 2.5 ? 'disabled' : ''}>+</button><small>Drag or scroll to pan. Every node is also in the list.</small></div>
+      <div class="pt-scroll" id="ptScroll" tabindex="0" aria-label="Trail map. Scroll to pan; use the node list for every action.">
+        <div class="pt-map" id="ptMap" style="width:${ptZoom * 100}%">
+          <img class="pt-art" src="${esc(ptPic(B.art))}" alt="" draggable="false" onerror="this.closest('.pt-map').classList.add('pt-noart')">
+          <svg class="pt-lines" viewBox="0 0 ${B.canvas[0]} ${B.canvas[1]}" preserveAspectRatio="none" aria-hidden="true">${ptLines(r, B)}</svg>
+          ${B.list.map(n => { const c = reach(n.id), cl = PT.isCleared(r, n.id), L = ptLane(B, n);
+            return `<button class="pt-node t-${n.type}${cl ? ' cleared' : ''}${c.can && !cl ? ' reach' : ''}${ptNode === n.id ? ' sel' : ''}" data-ptnode="${n.id}" tabindex="-1" aria-hidden="true"
+              style="left:${n.anchor[0] * 100}%;top:${n.anchor[1] * 100}%;--lane:${L ? L.accent : n.type === 'boss' ? '#e6acee' : '#f3ead6'}"><i>${cl && n.type !== 'start' ? '✓' : n.type === 'boss' ? '★' : n.type === 'buff' ? '◆' : n.type === 'start' ? 'GO' : '⚔'}</i><span>${esc(n.label)}</span></button>`; }).join('')}
+          <div id="ptTokens"></div>
+        </div></div>`;
+    const lanesList = [{ id: null, label: 'Start and boss' }].concat(B.lanes).map(L => {
+      const ns = B.list.filter(n => L.id ? n.lane === L.id : !n.lane);
+      return `<li><h5 style="--lane:${L.accent || '#e6acee'}">${esc(L.label)}</h5><ul>${ns.map(n => { const c = reach(n.id), cl = r.cleared[n.id];
+        const st = n.type === 'start' ? 'Start' : cl ? `Cleared by ${esc(ptName(r, cl.by))}` : c.can ? `Reachable · ${c.cost} move` : PT_BLOCK[c.why] || 'Blocked';
+        return `<li><button class="pt-li${ptNode === n.id ? ' on' : ''}" data-ptnode="${n.id}" aria-pressed="${ptNode === n.id}"><b>${esc(n.label)}</b><small>${PT_TYPE[n.type]} · ${st}</small></button></li>`; }).join('')}</ul></li>`; }).join('');
+    const foot = ptConfirm ? ptCloseConfirm(r, B, sc)
+      : `<div class="pt-foot">${out ? `<p class="pt-warn">Everyone is out of moves. Close the run to lock ${ptStars(sc.stars)}${sc.stars ? '' : ' (no boss win: no chest)'}.</p>` : ''}
+        <button class="gd-back" data-ptclose>${sc.boss ? 'Close run and lock stars…' : 'Abandon run…'}</button><small>Beating the boss doesn’t end the run: keep clearing objectives, then close it.</small></div>`;
+    return `${top}<div class="pt-players" role="radiogroup" aria-label="Act as (demo players are controlled from this browser)">${players}</div>
+      <div class="pt-board"><div class="pt-left">${map}</div><aside class="pt-side">${ptDetail(r, B)}<h4 class="pt-lh">All nodes</h4><ul class="pt-list">${lanesList}</ul></aside></div>${foot}`;
+  }
+  function ptLines(r, B) {
+    const P = id => B.nodes[id].anchor.map((v, i) => v * B.canvas[i]), seen = new Set();
+    let out = '';
+    for (const [a, xs] of Object.entries(B.adj)) for (const c of xs) {
+      const k = [a, c].sort().join('|'); if (seen.has(k)) continue; seen.add(k);
+      const L = B.lanes.find(l => l.id === (B.nodes[a].lane || B.nodes[c].lane)), [x1, y1] = P(a), [x2, y2] = P(c);
+      out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${L ? L.accent : '#fff'}"${PT.isCleared(r, a) && PT.isCleared(r, c) ? ' class="done"' : ''}/>`;
+    }
+    return out;
+  }
+  // Player tokens sit beside the node they stand on (placed after render so they can stack).
+  function ptPlace() {
+    const r = pt.run, B = PT.board(r.board), by = {};
+    for (const id of r.roster) (by[r.at[id]] = by[r.at[id]] || []).push(id);
+    $('ptTokens').innerHTML = Object.entries(by).map(([n, ids]) => ids.map((id, i) => { const [x, y] = B.nodes[n].anchor;
+      return `<span class="pt-tok${id === ptActor ? ' on' : ''}" style="left:${x * 100}%;top:${y * 100}%;--i:${i}" aria-hidden="true">${ptShort(r, id)}</span>`; }).join('')).join('');
+  }
+  function ptDetail(r, B) {
+    const last = ptLast ? `<p class="pt-last ${ptLast.cls}" role="status">${ptLast.text}</p>` : '';
+    if (!ptNode) return `${last}<div class="pt-card pt-det"><h4>Pick a node</h4><p>Choose a node on the map or in the list to see whether <b>${esc(ptName(r, ptActor))}</b> can reach it, what it does, and what it costs.</p></div>`;
+    const n = B.nodes[ptNode], c = PT.check(B, r, ptActor, n.id), L = ptLane(B, n), cl = r.cleared[n.id], who = esc(ptName(r, ptActor));
+    let eff = '';
+    if (n.type === 'buff') eff = `<p>Shrine: activating it gives <b>everyone in this run +${B.shrinePct}% Trail Power</b> for the rest of the run, and counts as an objective for whoever activates it.</p>`;
+    else if (n.type === 'fight' || n.type === 'boss') { const mine = PT.trailPower(B, r, ptActor, n.id), need = B.power[n.id];
+      eff = `<p>${n.type === 'boss' ? 'Boss fight' : 'Fight'}: node Power <b>${fmt(need)}</b>. ${who}’s Trail Power here <b>${fmt(mine)}</b> → <b class="${mine >= need ? 'ok' : 'bad'}">${mine >= need ? 'win expected' : 'defeat expected'}</b>.</p>
+        <p class="hp-note">Prototype: fights compare Trail Power with the node’s Power. Real Trail battles aren’t built yet. A defeat spends the move and leaves the node and the player where they were.</p>`; }
+    else eff = '<p>Where everyone starts. Walking through cleared nodes is free.</p>';
+    const btn = n.type === 'start' && !c.can ? '' : c.can ? `<button class="gd-go" data-ptact="${n.id}">${c.kind === 'travel' ? 'Walk here (free)' : `${c.kind === 'shrine' ? 'Activate' : 'Attempt'} · 1 move (${r.moves[ptActor]} left)`}</button>`
+      : `<p class="pt-blocked">${PT_BLOCK[c.why] || ptWhy(c.why)}.</p>`;
+    return `${last}<div class="pt-card pt-det" id="ptDet" tabindex="-1"><p class="pt-kicker">${L ? esc(L.label) + ' · ' : ''}${PT_TYPE[n.type]}${cl ? ` · cleared by ${esc(ptName(r, cl.by))}` : ''}</p><h4>${esc(n.label)}</h4>${eff}
+      <p>For <b>${who}</b>: ${c.can ? (c.cost ? `reachable, costs <b>1 move</b>.` : 'reachable, <b>free</b> to walk.') : (PT_BLOCK[c.why] || ptWhy(c.why))}</p>${btn}</div>`;
+  }
+  function ptCloseConfirm(r, B, sc) {
+    return `<div class="pt-card pt-confirm" id="ptConf" tabindex="-1" role="group" aria-labelledby="ptConfH"><h4 id="ptConfH">${sc.boss ? `Close the run at ${sc.stars} star${sc.stars > 1 ? 's' : ''}?` : 'Abandon the run?'}</h4>
+      ${sc.boss ? `<p>Locks ${ptStars(sc.stars)} for everyone. Each player who cleared an objective or the boss can claim <b>${ptChest(PT.chest(B, sc.stars))}</b> (example amounts). Nobody can move after this.</p>`
+        : '<p>No boss win, so <b>no stars and no chest</b>. Nobody can move after this.</p>'}
+      <div class="pt-row"><button class="gd-go" data-ptcloseok>${sc.boss ? 'Close and lock' : 'Abandon run'}</button><button class="gd-back" data-ptcloseno>Keep playing</button></div></div>`;
+  }
+  function ptResults(r, B) {
+    const sc = r.lockedScore, got = PT.chest(B, r.lockedStars);
+    const rows = r.roster.map(id => { const m = r.members.find(x => x.id === id), cr = sc.credit[id] | 0, el = PT.eligible(r, id), c = r.claims[id];
+      return `<li class="pt-mem"><div><b>${esc(m.name)}</b>${m.demo ? ' <span class="pt-tag">demo</span>' : ''}<small>${cr} objective${cr === 1 ? '' : 's'}${sc.boss === id ? ' + boss' : ''}</small></div><div class="pt-acts">${
+        c ? `<span class="pt-ok">Claimed ${ptChest(c)}</span>` : el ? `<button class="gd-go" data-ptclaim="${id}">${id === 'you' ? 'Claim' : 'Claim for ' + esc(m.name)} · ${ptChest(got)}</button>`
+        : `<span class="pt-no">${r.lockedStars ? 'Not eligible: no objective or boss cleared' : 'No chest'}</span>`}</div></li>`; }).join('');
+    const miss = r.lockedStars === 2 && sc.allRequired ? `<p class="pt-warn">All ${sc.total} objectives were cleared, but only ${sc.contributors.length} of ${sc.needContributors} players were credited with one, so 3 stars wasn’t possible.</p>` : '';
+    const mine = r.claims.you, need = PT.unclaimed(r, 'you');
+    return `<section class="pt-card pt-res" aria-labelledby="ptResH"><p class="pt-kicker">Level ${B.level} · ${esc(B.name)} · run locked</p>
+      <h3 id="ptResH">${r.lockedStars ? 'Trail cleared' : 'Run abandoned'} ${ptStars(r.lockedStars)}</h3>
+      <ul class="pt-facts"><li>Boss: <b>${sc.boss ? 'beaten by ' + esc(ptName(r, sc.boss)) : 'not beaten'}</b></li><li>Objectives: <b>${sc.objectives} / ${sc.total}</b></li>
+        <li>Objective contributors: <b>${sc.contributors.map(id => esc(ptName(r, id))).join(', ') || 'none'}</b> (${sc.contributors.length} / ${sc.needContributors} needed for 3★)</li></ul>${miss}
+      ${r.lockedStars ? ptChestTable(B, r.lockedStars) : '<p>No boss win, so there is no chest.</p>'}
+      <h4>Personal claims</h4><ul class="pt-mems">${rows}</ul>
+      <p class="hp-note">Preview: claims are recorded on this run only. Pal upgrade stones and summon charges aren’t game currencies yet, so nothing is added to your save.</p>
+      ${mine ? `<p class="pt-ok" role="status">You claimed ${ptChest(mine)}.</p>` : ''}
+      <div class="pt-row"><button class="gd-go" data-ptdone ${need ? 'aria-disabled="true"' : ''}>Done: back to Trails</button>${need ? '<small>Claim your chest first.</small>' : ''}</div></section>`;
+  }
+  $('ptBack').addEventListener('click', guildBack);
+  $('paltrails').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t || !pt) return;
+    const d = t.dataset, r = pt.run;
+    if (d.ptlv) { ptLv = +d.ptlv; renderPalTrails(); const f = $('ptView').querySelector(`[data-ptlv="${ptLv}"]`); if (f) f.focus(); return; }
+    if (d.ptcreate) { const me = ptYou(); if (ptDo((s, rev) => PT.create(s, rev, d.ptcreate, me, Date.now()))) { renderPalTrails(); $('ptLive').textContent = 'Group created.'; const f = $('ptView').querySelector('[data-ptinv]'); if (f) f.focus(); } return; }
+    if (d.ptinv) { if (ptDo((s, rev) => PT.setInvite(s, rev, d.ptinv, d.to))) { renderPalTrails(); const f = $('ptView').querySelector(`[data-ptinv="${d.ptinv}"]`); if (f) f.focus(); } return; }
+    if (d.ptstart != null) { if (ptDo((s, rev) => PT.start(s, rev, Date.now()))) { ptNode = null; ptLast = null; renderPalTrails(); $('ptLive').textContent = 'Run started.'; const f = $('ptView').querySelector('.pt-pl.on'); if (f) f.focus(); } return; }
+    if (d.ptdisband != null) { if (ptDo((s, rev) => PT.disband(s, rev))) { renderPalTrails(); } return; }
+    if (d.ptactor) { ptActor = d.ptactor; renderPalTrails(); const f = $('ptView').querySelector(`[data-ptactor="${ptActor}"]`); if (f) f.focus(); return; }
+    if (d.ptzoom) { const sc = $('ptScroll'), fx = sc ? (sc.scrollLeft + sc.clientWidth / 2) / sc.scrollWidth : .5, fy = sc ? (sc.scrollTop + sc.clientHeight / 2) / sc.scrollHeight : .5;
+      ptZoom = Math.min(2.5, Math.max(1, ptZoom + 0.5 * +d.ptzoom)); renderPalTrails(); const s2 = $('ptScroll');
+      if (s2) { s2.scrollLeft = fx * s2.scrollWidth - s2.clientWidth / 2; s2.scrollTop = fy * s2.scrollHeight - s2.clientHeight / 2; }
+      const z = $('ptView').querySelector(`[data-ptzoom="${d.ptzoom}"]:not(:disabled)`) || $('ptView').querySelector('[data-ptzoom]:not(:disabled)'); if (z) z.focus(); return; }
+    if (d.ptnode) { ptNode = d.ptnode; renderPalTrails(); const f = $('ptDet'); if (f) f.focus({ preventScroll: matchMedia('(min-width:901px)').matches }); return; }
+    if (d.ptact) {
+      const B = PT.board(r.board), node = B.nodes[d.ptact], who = ptName(r, ptActor), c = PT.check(B, r, ptActor, d.ptact);
+      const res = ptDo((s, rev) => PT.act(s, rev, ptActor, d.ptact)); if (!res) return;
+      ptLast = res.result === 'moved' ? { cls: '', text: `${esc(who)} walked to ${esc(node.label)} (free).` }
+        : res.result === 'win' ? { cls: 'ok', text: node.type === 'buff' ? `${esc(who)} activated ${esc(node.label)}: everyone gets +${B.shrinePct}% Trail Power this run. 1 move spent.` : `${esc(who)} beat ${esc(node.label)} (${fmt(c.mine)} vs ${fmt(c.need)}). 1 move spent.` }
+        : { cls: 'bad', text: `${esc(who)} was defeated at ${esc(node.label)} (${fmt(c.mine)} vs ${fmt(c.need)}). The move is spent; the node and ${esc(who)}’s position are unchanged.` };
+      renderPalTrails(); $('ptLive').textContent = ptLast.text.replace(/<[^>]+>/g, ''); const f = $('ptDet'); if (f) f.focus({ preventScroll: true }); return; }
+    if (d.ptclose != null) { ptConfirm = true; renderPalTrails(); $('ptConf').focus(); return; }
+    if (d.ptcloseno != null) { ptConfirm = false; renderPalTrails(); const f = $('ptView').querySelector('[data-ptclose]'); if (f) f.focus(); return; }
+    if (d.ptcloseok != null) { ptConfirm = false; const res = ptDo((s, rev) => PT.close(s, rev, ptActor)); if (res) { renderPalTrails(); $('ptLive').textContent = `Run closed: ${res.stars} stars locked.`; $('ptResH').focus && $('ptResH').setAttribute('tabindex', '-1'); $('ptResH').focus(); } return; }
+    if (d.ptclaim) { if (t.getAttribute('aria-disabled') === 'true') return; const res = ptDo((s, rev) => PT.claim(s, rev, d.ptclaim)); if (res) { renderPalTrails(); toast(`${ptName(pt.run, d.ptclaim)} claimed ${res.got.stones} ${PT.RULES.rewardTypes.stones.short} + ${res.got.charges} ${PT.RULES.rewardTypes.charges.short} (preview record only).`); const f = $('ptView').querySelector('[data-ptclaim],[data-ptdone]'); if (f) f.focus(); } return; }
+    if (d.ptdone != null) { if (t.getAttribute('aria-disabled') === 'true') return toast(ptWhy('claim-first')); if (ptDo((s, rev) => PT.finish(s, rev))) { ptNode = null; ptLast = null; renderPalTrails(); $('ptTitle').focus(); } return; }
+  });
+  // Another tab changed the run: show the latest (this tab's next action would be refused as stale anyway).
+  window.addEventListener('storage', e => { if (e.key !== PT_KEY || $('paltrails').hidden) return; pt = ptRead(); renderPalTrails(); $('ptLive').textContent = 'Updated from another tab.'; });
   function openExpeditions(fromHistory) {
     phStop(); const base = diskSave(); if (base) save = base;
     const d = GH.destinations().find(x => x.route === 'expeditions');

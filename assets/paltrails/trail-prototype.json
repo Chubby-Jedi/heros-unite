@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "tuningStatus": "prototype: review values, not final balance or economy",
+  "rewardTypes": {
+    "stones": {
+      "label": "Pal upgrade stones",
+      "short": "stones"
+    },
+    "charges": {
+      "label": "Summon charges",
+      "short": "summon charges"
+    }
+  },
+  "starPercent": {
+    "1": 50,
+    "2": 75,
+    "3": 100
+  },
+  "threeContributorsFromLevel": 6,
+  "catalog": [
+    {
+      "level": 1,
+      "name": "Brindle Bridge",
+      "idea": "Short orchard path; teach moves and first camp fight"
+    },
+    {
+      "level": 2,
+      "name": "Lanternfen",
+      "idea": "Reed islets; one detour to a ward shrine"
+    },
+    {
+      "level": 3,
+      "name": "Chalkroot Burrows",
+      "idea": "Switchback tunnels with a visible one-way slide"
+    },
+    {
+      "level": 4,
+      "name": "Honeywind Orchard",
+      "idea": "Three short loops meet at seed-vault courtyard"
+    },
+    {
+      "level": 5,
+      "name": "Copperfall Steps",
+      "idea": "Canal terraces; choose which shrine to reach first"
+    },
+    {
+      "level": 6,
+      "name": "Stormglass Crossing",
+      "idea": "Three parallel lanes, wards and the same boss arena",
+      "board": "pal-trails-06"
+    },
+    {
+      "level": 7,
+      "name": "Mothlight Canopy",
+      "idea": "Lift platforms connect treetop paths at different heights"
+    },
+    {
+      "level": 8,
+      "name": "Geyserbank Run",
+      "idea": "Stepping-stone loops around hot spring vents"
+    },
+    {
+      "level": 9,
+      "name": "Shellbreak Coast",
+      "idea": "Cliff lanes meet on a tide-carved bridge"
+    },
+    {
+      "level": 10,
+      "name": "Bellroot Hollow",
+      "idea": "Split around a massive hollow tree; lanes connect near the trunk"
+    },
+    {
+      "level": 11,
+      "name": "Frostmoss Loom",
+      "idea": "Icy terraces linked by warm sheltered waystations"
+    },
+    {
+      "level": 12,
+      "name": "Cinderwake Mill",
+      "idea": "Salvaged millwheel routes across a volcanic canal"
+    },
+    {
+      "level": 13,
+      "name": "Moonwake Archive",
+      "idea": "Ruined reading rooms straddle canals and a central lock"
+    },
+    {
+      "level": 14,
+      "name": "Skyshard Relay",
+      "idea": "Kite bridges and wide, clear floating platforms"
+    },
+    {
+      "level": 15,
+      "name": "The Last Skybridge",
+      "idea": "Three distinct elevations converge under the final breach"
+    }
+  ],
+  "boards": {
+    "pal-trails-06": {
+      "nodePower": {
+        "ridge-1": 8000,
+        "ridge-3": 12000,
+        "aqueduct-1": 8000,
+        "aqueduct-3": 12000,
+        "terraces-1": 8000,
+        "terraces-3": 12000,
+        "boss": 16000
+      },
+      "shrinePowerPct": 5,
+      "dailyBuffs": [
+        {
+          "id": "ridge-tailwind",
+          "name": "Ridge Tailwind",
+          "lane": "ridge",
+          "powerPct": 10
+        },
+        {
+          "id": "aqueduct-current",
+          "name": "Aqueduct Current",
+          "lane": "aqueduct",
+          "powerPct": 10
+        },
+        {
+          "id": "terrace-glow",
+          "name": "Terrace Glow",
+          "lane": "terraces",
+          "powerPct": 10
+        }
+      ],
+      "demoGuildmates": [
+        {
+          "id": "g2",
+          "name": "Demo guildmate 2",
+          "power": 20000
+        },
+        {
+          "id": "g3",
+          "name": "Demo guildmate 3",
+          "power": 10500
+        }
+      ]
+    }
+  }
+}
