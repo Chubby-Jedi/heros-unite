@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD, MC = window.HU_MERCHANT;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD, MC = window.HU_MERCHANT, GH = window.HU_GUILD;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -55,7 +55,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'onboard', 'outworld', 'merchant', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'onboard', 'outworld', 'merchant', 'guild', 'pethub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     syncTownMotion();
   }
@@ -2372,6 +2372,129 @@
     const t = e.target.closest && e.target.closest('.mc-tab');
     if (t && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); mcSel.stall = mcSel.stall === 'supplies' ? 'quartermaster' : 'supplies'; mcQuote = null; renderMerchant(); $(mcSel.stall === 'supplies' ? 'mcTabSup' : 'mcTabQm').focus(); return; }
     if (e.key === 'Escape' && mcQuote) { e.preventDefault(); e.stopPropagation(); const off = mcQuote.offer; mcQuote = null; renderMerchant(); const c = document.querySelector(`[data-mcbuy="${CSS.escape(off)}"]`); if (c) c.focus(); return; }
+
+  // ---------------- Guild Hall + Pet Hub (guild.js): phase 1, no guild backend ----------------
+  // Town -> Guild -> Pet Hub. Each step adds one browser-history entry, so the browser's Back button walks the same
+  // path back (Pet Hub -> Guild -> Town). Browsing never writes the save; only a confirmed Pal training does.
+  const gdPic = src => (src && window.HU_GUILD_PICS && HU_GUILD_PICS[src]) || src;
+  let phSel = null, phQuote = null, phTimer = 0, phLock = 0;
+  const onGuildScreen = () => !$('guild').hidden || !$('pethub').hidden;
+  // History entries carry this page load's id: after a reload the old entries are ignored (they act like Town), so
+  // Back never jumps into a screen from before the reload. A reload always starts on Town.
+  const GH_SID = Math.random().toString(36).slice(2);
+  const ghAt = st => (st && st.sid === GH_SID && st.hu) || null;
+  if (history.state && history.state.hu) history.replaceState(null, '');
+  function openGuild(fromHistory) {
+    phStop();
+    const G = GH.RULES, me = GH.identity();
+    $('gdBg').src = gdPic(G.guild.landscape); $('gdCrest').src = gdPic(me.crest); $('gdLedger').src = gdPic(G.extras.dailyLedgerIcon);
+    $('gdTitle').textContent = me.title; $('gdSub').textContent = `${me.title} / ${me.subtitle}: no guild joined yet`;
+    $('gdList').innerHTML = GH.destinations().map(d => `<li class="gd-dest ${d.status}">
+        ${d.icon ? `<img src="${esc(gdPic(d.icon))}" alt="" onerror="this.remove()">` : ''}<div class="gd-dt"><h4>${esc(d.title)}</h4><p>${esc(d.caption)}</p></div>
+        ${d.route ? `<button class="gd-go" data-gdroute="${esc(d.route)}" aria-label="Open ${esc(d.title)}">Open ${esc(d.title)} ›</button>`
+          : `<span class="gd-planned" aria-label="${esc(d.title)}: planned, not built yet">Planned</span>`}</li>`).join('');
+    show('guild');
+    if (!fromHistory && ghAt(history.state) !== 'guild') history.pushState({ hu: 'guild', sid: GH_SID }, '');
+    const go = $('gdList').querySelector('[data-gdroute]'); (go || $('gdBack')).focus({ preventScroll: true });
+  }
+  function openPetHub(fromHistory) {
+    const pet = GH.destinations().find(d => d.route === 'pethub');
+    $('phBg').src = gdPic(pet.backdrop); $('phIcon').src = gdPic(pet.icon);
+    if (!phSel || !D.pals.some(p => p.id === phSel)) phSel = D.pals.some(p => p.id === save.lastPal) ? save.lastPal : D.pals[0].id;
+    phQuote = null; show('pethub'); renderPetHub();
+    if (!fromHistory) history.pushState({ hu: 'pethub', sid: GH_SID }, '');
+    const b = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (b) b.focus({ preventScroll: true });
+  }
+  // Back buttons walk the history we added, so the browser's own Back/Forward stay in step.
+  const guildBack = () => { phStop(); if (ghAt(history.state)) history.back(); else goHub(); };
+  window.addEventListener('popstate', e => {
+    const at = ghAt(e.state);
+    if (!$('pethub').hidden && at !== 'pethub') return at === 'guild' ? openGuild(true) : goHub();
+    if (!$('guild').hidden && at !== 'guild') return at === 'pethub' ? openPetHub(true) : goHub();
+    if (!$('hub').hidden && at === 'guild') return openGuild(true); // browser Forward from Town
+  });
+  // Stop any reaction that is still playing or queued: switching Pals or leaving never leaves effects behind.
+  function phStop() {
+    clearTimeout(phTimer); phTimer = 0;
+    const st = $('phStage'); if (st) st.querySelectorAll('*').forEach(el => el.getAnimations && el.getAnimations().forEach(a => a.cancel()));
+  }
+  // A reaction preview exists only for Pals with real animation frames (today Jakob and Sizzle).
+  const phCanPreview = id => !!(S.PIC[id] && S.PIC[id].poses && S.PIC[id].poses.attack);
+  const PH_WHY = { 'max-level': () => 'Max level: nothing left to train.', 'bad-cost': () => 'Training cost can’t be read, so nothing can be spent.',
+    'no-marks': v => `Training costs ${v.cost} ${markName('pal')}; you have ${v.marks}. Pal quests on the Quest board pay them.` };
+  function renderPetHub() {
+    phStop();
+    const v = GH.palView(save, phSel, D), active = save.lastPal === v.id, pv = phCanPreview(v.id);
+    const [tName, tText] = (v.trigger.match(/^([^:]{2,30}):\s*(.*)$/) || [null, null, v.trigger]).slice(1);
+    let body = '';
+    if (v.trainable) {
+      body = `<p class="ph-lv"><b>Pal level ${v.level} / ${v.max}</b></p>
+        <p class="ph-eff">Team passive now: <b>${esc(v.effect)}</b>${v.cost != null ? `<br>At level ${v.level + 1}: <b>${esc(v.nextEffect)}</b>` : ''}</p>
+        <p class="hp-note">Levels grow the team passive only; the trigger stays the same.</p>`;
+      if (phQuote && phQuote.pal === v.id) body += `<div class="ph-confirm" id="phConfirm" tabindex="-1" role="group" aria-labelledby="phConfH"><h4 id="phConfH">Train ${esc(v.name)}?</h4>
+          <ul><li><span>Level</span><b>${phQuote.from} → ${phQuote.to}</b></li><li><span>You pay</span><b>${phQuote.cost} ${markIcon('pal')} ${esc(markName('pal'))}</b><small>${phQuote.marks} → ${phQuote.marks - phQuote.cost}</small></li>
+          <li><span>Team passive</span><b>${esc(v.nextEffect)}</b></li></ul>
+          <div class="ph-qb"><button class="gd-go" id="phOk">Confirm · ${phQuote.cost} ${esc(markName('pal'))}</button><button class="gd-back" id="phNo">Cancel</button></div></div>`;
+      else body += v.why === 'max-level' ? `<p class="ph-why ok">${esc(PH_WHY['max-level'](v))}</p>`
+        : `<button class="gd-go ph-train${v.why ? ' no' : ''}" id="phTrain" ${v.why ? 'aria-disabled="true"' : ''} aria-describedby="phWhy">Train → Lv ${v.level + 1} · ${v.cost} ${markIcon('pal')}</button><p class="ph-why" id="phWhy">${v.why ? esc(PH_WHY[v.why](v)) : ''}</p>`;
+    } else body = `<p class="hp-note">${esc(v.name)} has no team passive, so there are no training levels and nothing to spend ${esc(markName('pal'))} on. Bond ${esc(v.name)} to a hero in your squad setup (Rift Bosses → Pal); the bond fires once per battle and stops if that hero falls.</p>`;
+    $('phDetail').innerHTML = `<p class="ph-kind">${esc(v.type)} · ${esc(v.label)}${active ? ' · <b>your current squad Pal</b>' : ''}</p><h3>${esc(v.name)}</h3>
+      <p class="ph-ab"><b>${esc(tName || 'Trigger')}</b> ${esc(tText)}</p>${body}
+      ${pv ? `<button class="gd-back ph-pv" id="phPreview" ${REDUCE ? 'aria-disabled="true"' : ''}>▶ Preview reaction</button>${REDUCE ? '<p class="hp-note">Reduced motion is on, so the reaction doesn’t play.</p>' : ''}` : '<p class="hp-note">No reaction animation for this Pal yet.</p>'}
+      <p class="ph-tag">Preview only: browsing here never changes your squad’s Pal or bond.</p>`;
+    $('phStage').innerHTML = `<div class="palstage ph-art">${S.svg(v.id, 'art palart')}</div><span class="ph-cos">${pv ? 'Reaction preview' : 'Pal portrait'}</span>`;
+    $('phMarks').innerHTML = `${markIcon('pal')} ${esc(markName('pal'))}: <b>${P.marksOf(save).pal}</b>`;
+    $('phPals').innerHTML = GH.pals(save, D).map(q => `<button class="ph-pal${q.id === v.id ? ' on' : ''}" data-phpal="${esc(q.id)}" aria-pressed="${q.id === v.id}">
+        ${S.svg(q.id, 'ph-face', true)}<span><b>${esc(q.name)}</b><small>${esc(q.type)}${q.trainable ? ` · Lv ${q.level}` : ''}${save.lastPal === q.id ? ' · in squad' : ''}</small></span></button>`).join('');
+  }
+  function phPreview() {
+    if (REDUCE || !phCanPreview(phSel)) return;
+    phStop();
+    const def = S.PIC[phSel], pic = $('phStage').querySelector('.pic'); if (!pic) return;
+    const p = D.pals.find(x => x.id === phSel), ms = palPlay(pic, def, p && p.bond && p.bond.kind === 'bubble');
+    phTimer = setTimeout(() => { if (!pic.isConnected || !def.poses.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
+      if (el) { track(el, [[0, 1], [h[1] * 2 - 0.3, 1], [h[1] * 2, 0]], h[1] * 2); track(pic.querySelector('.still'), [[0, 0], [h[1] * 2 - 0.3, 0], [h[1] * 2, 1]], h[1] * 2); } }, ms + 250);
+  }
+  function phAskTrain() {
+    const base = diskSave() || save; save = base; // the latest stored save decides what the quote says
+    const v = GH.palView(save, phSel, D);
+    if (!v.trainable) { renderPetHub(); return toast(`${v.name} has no training levels.`); }
+    if (v.why) { renderPetHub(); return toast(PH_WHY[v.why](v)); }
+    phQuote = GH.quote(save, phSel, D); renderPetHub(); const c = $('phConfirm'); if (c) c.focus();
+  }
+  function phConfirmTrain() {
+    if (performance.now() < phLock || !phQuote) return; // a double click trains once
+    phLock = performance.now() + 600;
+    const q = phQuote, base = diskSave() || save, r = GH.train(base, q, D);
+    phQuote = null;
+    if (!r.ok) { save = base; renderPetHub(); return toast(r.reason === 'stale' ? 'That Pal changed since you opened this (another tab?). Nothing was spent; check and try again.' : r.reason === 'no-marks' ? `Not enough ${markName('pal')}. Nothing was spent.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train that Pal.'); }
+    if (!P.store(store, r.save)) { save = base; renderPetHub(); return toast('Couldn’t save, so nothing was spent. Free up browser storage and try again.'); }
+    save = r.save; renderPetHub();
+    $('phLive').textContent = ''; $('phLive').textContent = `${r.pal} trained to level ${r.level}. Spent ${r.cost} ${markName('pal')}, ${P.marksOf(save).pal} left.`;
+    toast(`${r.pal} trained to level ${r.level} (−${r.cost} ${markName('pal')}).`);
+    ($('phTrain') || $('phDetail').querySelector('button') || $('phBack')).focus();
+  }
+  $('goGuild').addEventListener('click', () => openGuild(false));
+  $('gdBack').addEventListener('click', guildBack);
+  $('phBack').addEventListener('click', guildBack);
+  $('gdList').addEventListener('click', e => { const b = e.target.closest('[data-gdroute]'); if (b && b.dataset.gdroute === 'pethub') openPetHub(false); });
+  $('pethub').addEventListener('click', e => {
+    const pb = e.target.closest('[data-phpal]');
+    if (pb) { phSel = pb.dataset.phpal; phQuote = null; renderPetHub(); const f = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (f) f.focus(); return; }
+    if (e.target.closest('#phPreview')) return phPreview();
+    if (e.target.closest('#phTrain')) return phAskTrain();
+    if (e.target.closest('#phOk')) return phConfirmTrain();
+    if (e.target.closest('#phNo')) { phQuote = null; renderPetHub(); const t = $('phTrain'); if (t) t.focus(); }
+  });
+  $('phPals').addEventListener('keydown', e => { // arrows move between Pals (focus only; Enter/Space selects)
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const bs = [...$('phPals').querySelectorAll('[data-phpal]')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); e.stopPropagation(); bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !onGuildScreen()) return;
+    if (phQuote && !$('pethub').hidden) { e.preventDefault(); phQuote = null; renderPetHub(); const t = $('phTrain'); if (t) t.focus(); return; }
+    e.preventDefault(); guildBack();
   });
   $('sfBack').addEventListener('click', () => { sfHideReveal(); show('hub'); renderHub(); });
   $('sfPulls').addEventListener('click', e => { const b = e.target.closest('[data-pull]'); if (b) doPull(b); });

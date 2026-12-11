@@ -1523,3 +1523,80 @@ body.dlg-open{overflow:hidden}
   .mc-ic{width:64px;height:64px}.mc-ct h3{font-size:19px}
   .mc-confirm{position:sticky;bottom:8px;z-index:5}.mc-q li{flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:8px;padding:6px 8px}
 }
+/* ---------------- Guild Hall + Pet Hub (guild.js) ---------------- */
+.gd-screen{position:relative;min-height:calc(100vh - 80px);min-height:calc(100dvh - 80px);color:#f3ead6;overflow:hidden;background:#101820}
+.gd-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}
+.gd-screen::before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,#0a0f18b0 0%,#0a0f1820 30%,#0a0f1840 60%,#0a0f18d8 100%);pointer-events:none}
+.gd-wrap{position:relative;z-index:1;display:flex;flex-direction:column;gap:14px;min-height:calc(100vh - 80px);min-height:calc(100dvh - 80px);padding:14px max(2vw,12px) 20px;box-sizing:border-box}
+.gd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.gd-id{display:flex;align-items:center;gap:12px;min-width:0;padding:8px 16px 8px 8px;border-radius:14px;background:#0d1420d0;border:2px solid #c9973a}
+.gd-crest{width:64px;height:64px;object-fit:contain;flex:none}
+.gd-id h2{margin:0;font:400 clamp(24px,3vw,34px)/1.05 "Lilita One",system-ui,sans-serif;color:#ffe9a8;text-shadow:0 2px 0 #000}
+.gd-crumb{margin:4px 0 0;font:700 13px/1.3 Nunito,sans-serif;color:#cfc2a6}
+.gd-back,.gd-go{min-height:44px;padding:0 16px;border-radius:12px;font:800 15px/1 Nunito,sans-serif;cursor:pointer;flex:none}
+.gd-back{border:2px solid #8a6a3a;background:#1a1410e0;color:#f0e4cc}
+.gd-go{border:2px solid #ffe36a;background:linear-gradient(#3a5ab0,#1c2a60);color:#fff;box-shadow:0 3px 0 #0a0f2a}
+.gd-back:hover,.gd-go:hover{filter:brightness(1.15)}
+.gd-back:focus-visible,.gd-go:focus-visible,.ph-pal:focus-visible{outline:3px solid #8fd8ff;outline-offset:2px}
+.gd-go[aria-disabled=true]{opacity:.55;cursor:not-allowed;filter:grayscale(.5)}
+.gd-dock{margin-top:auto;padding:14px;border-radius:16px;background:#0d1420e0;border:2px solid #5a4a2a;max-width:1100px;width:100%;align-self:center;box-sizing:border-box}
+.gd-dock-h{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.gd-dock-h img{width:48px;height:48px;object-fit:contain}
+.gd-dock-h h3{margin:0;font:400 22px/1 "Lilita One",system-ui,sans-serif;color:#ffe9a8}
+.gd-dock-h p{margin:4px 0 0;font:600 13px/1.35 Nunito,sans-serif;color:#cfc2a6}
+.gd-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.gd-dest{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:#18202ce8;border:2px solid #3a4a5a}
+.gd-dest.enabled{border-color:#ffe36a;background:#1c2a44f0}
+.gd-dest img{width:56px;height:56px;object-fit:contain}
+.gd-dest.planned img{filter:grayscale(.7) brightness(.8)}
+.gd-dt h4{margin:0;font:400 19px/1.1 "Lilita One",system-ui,sans-serif;color:#fff}
+.gd-dt p{margin:4px 0 0;font:600 13px/1.35 Nunito,sans-serif;color:#cfc2a6}
+.gd-dest .gd-go{margin-top:auto;align-self:flex-start}
+.gd-planned{margin-top:auto;align-self:flex-start;padding:5px 10px;border-radius:8px;background:#0008;border:1px solid #6a6a6a;color:#cfcfcf;font:800 12px/1 Nunito,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+/* Pet Hub */
+.ph-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,340px);gap:14px;align-items:start;max-width:1100px;width:100%;align-self:center}
+.ph-card{padding:16px;border-radius:16px;background:#0d1420e8;border:2px solid #5a4a2a;font:600 14px/1.45 Nunito,sans-serif}
+.ph-card h3{margin:2px 0 8px;font:400 30px/1 "Lilita One",system-ui,sans-serif;color:#ffe9a8}
+.ph-kind{margin:0;font:800 12px/1.3 Nunito,sans-serif;color:#9fd8ff;text-transform:uppercase;letter-spacing:.04em}
+.ph-kind b{color:#ffe36a}
+.ph-ab{margin:6px 0}.ph-ab b{color:#ffe9a8;margin-right:4px}
+.ph-lv{margin:12px 0 4px}.ph-eff{margin:4px 0}.ph-eff b{color:#a8f0b0}
+.ph-train{margin-top:12px}
+.ph-why{margin:8px 0 0;color:#ffb48a;min-height:1em}.ph-why.ok{color:#a8f0b0}
+.ph-pv{margin-top:12px}
+.ph-tag{margin:12px 0 0;font-size:12px;color:#9a9080}
+.ph-confirm{margin-top:12px;padding:12px;border-radius:12px;background:#1a2438;border:2px solid #ffe36a}
+.ph-confirm h4{margin:0 0 8px;font:400 20px/1 "Lilita One",system-ui,sans-serif;color:#fff}
+.ph-confirm ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.ph-confirm li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.ph-confirm li span{min-width:96px;color:#cfc2a6}.ph-confirm li small{color:#9a9080}
+.ph-qb{display:flex;flex-wrap:wrap;gap:8px}
+.ph-stage{position:relative}
+.ph-art{box-shadow:0 6px 18px #0008;border:2px solid #c9973a}
+.ph-cos{position:absolute;left:10px;top:10px;padding:4px 8px;border-radius:8px;background:#000a;font:800 11px/1 Nunito,sans-serif;color:#ddd}
+.ph-dock{margin-top:auto;padding:12px 14px;border-radius:16px;background:#0d1420e0;border:2px solid #5a4a2a;max-width:1100px;width:100%;align-self:center;box-sizing:border-box}
+.ph-dock-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font:700 14px/1 Nunito,sans-serif}
+.ph-dock-h h3{margin:0;font:400 20px/1 "Lilita One",system-ui,sans-serif;color:#ffe9a8}
+.ph-dock-h .mk-ico{width:20px;height:20px;vertical-align:middle}
+.ph-pals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ph-pal{display:flex;align-items:center;gap:8px;min-height:60px;padding:6px 10px 6px 6px;border-radius:12px;border:2px solid #3a4a5a;background:#18202c;color:#f3ead6;text-align:left;cursor:pointer;font:600 13px/1.2 Nunito,sans-serif}
+.ph-pal.on{border-color:#ffe36a;background:#24345a}
+.ph-pal b{display:block;font:400 16px/1.1 "Lilita One",system-ui,sans-serif}
+.ph-pal small{color:#cfc2a6}
+.ph-face{width:46px;height:46px;flex:none;border-radius:10px;overflow:hidden;background:#24605a}
+.ph-confirm .mk-ico,.ph-train .mk-ico{width:18px;height:18px;vertical-align:middle}
+@media(max-width:960px){.gd-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ph-pals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+  .gd-wrap{padding:10px 10px 16px;gap:10px}
+  .gd-head{flex-direction:column-reverse;align-items:stretch}
+  .gd-back{align-self:flex-start}
+  .gd-crest{width:48px;height:48px}
+  .gd-list{grid-template-columns:1fr}
+  .gd-dest{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .gd-dest img{width:48px;height:48px}.gd-dt{flex:1;min-width:150px}
+  .gd-dest .gd-go,.gd-planned{margin-top:0}
+  .ph-main{grid-template-columns:1fr}
+  .ph-stage{order:-1;max-width:220px;width:60%;justify-self:center}
+  .ph-card h3{font-size:24px}
+}
+@media(max-width:380px){.ph-pals{grid-template-columns:1fr}}
