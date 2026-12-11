@@ -18,14 +18,29 @@
 
 <main>
   <!-- Town hub -->
-  <section id="hub" class="screen">
+  <section id="hub" class="screen" aria-label="Town">
     <div class="cliff-town" id="town">
+        <svg class="cliff-symbols" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+          <symbol id="cliff-icon-store" viewBox="0 0 24 24"><path d="M3 9h18l-2-5H5L3 9v2a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 2-2V9M5 13v7h14v-7m-9 7v-4h4v4"/></symbol>
+          <symbol id="cliff-icon-arena" viewBox="0 0 24 24"><path d="m4 3 3 1 11 11m-4 1 3-3m-1 4 3 3 2-2-3-3M20 3l-3 1-4 4m-3 3-4 4m4 1-3-3m1 4-3 3-2-2 3-3"/></symbol>
+          <symbol id="cliff-icon-soul" viewBox="0 0 24 24"><path d="m12 2 7 7-7 13-7-13 7-7Zm-7 7h14m-7-7-3 7 3 13 3-13-3-7Z"/></symbol>
+          <symbol id="cliff-icon-portal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 13a4.5 4.5 0 1 1 7 3.7M8 13l-2-2m2 2 2-2m2 2 2-1"/></symbol>
+          <symbol id="cliff-icon-guild" viewBox="0 0 24 24"><path d="M5 21V4m0 1h14l-3 4 3 4H5m5-5h3"/></symbol>
+          <symbol id="cliff-icon-rift" viewBox="0 0 24 24"><path d="m12 2 2.7 6.3L21 11l-6.3 2.7L12 20l-2.7-6.3L3 11l6.3-2.7L12 2Zm5 16 1.5 1.5L20 18m-1.5 1.5v2"/></symbol>
+          <symbol id="cliff-icon-tower" viewBox="0 0 24 24"><path d="M5 3h3v4h2V3h4v4h2V3h3v6l-2 2v10H7V11L5 9V3Zm4 18v-5h6v5"/></symbol>
+          <symbol id="cliff-icon-heroes" viewBox="0 0 24 24"><path d="M12 3 4 6v6q0 5 8 9 8-4 8-9V6l-8-3Zm0 5v8m-4-4h8"/></symbol>
+          <symbol id="cliff-icon-inventory" viewBox="0 0 24 24"><path d="M5 7h14l2 4v9H3v-9l2-4Zm4 0V5h6v2M3 11h18m-11 0v3h4v-3"/></symbol>
+          <symbol id="cliff-icon-quests" viewBox="0 0 24 24"><path d="M9 5H5v15h14V5h-4M9 5V3h6v2H9Zm-1 5 1.5 1.5L12 9m2 1h2m-8 5h8"/></symbol>
+          <symbol id="cliff-icon-outworld" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="11" ry="3.6" transform="rotate(-35 12 12)"/></symbol>
+          <symbol id="cliff-icon-ranking" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/></symbol>
+          <symbol id="cliff-icon-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+        </defs></svg>
       <header class="cliff-heading">
-        <button class="plate" id="hubProfile" type="button" aria-haspopup="dialog" aria-label="Open player profile"><span class="pframe" id="hubAvatar"></span><span class="pname" id="hubName">Chubbyjedi</span><span class="plv" id="hubLv">Lv 1</span></button>
-        <div class="cliff-title">
-          <p>Heros Unite <span aria-hidden="true">/</span> Town</p>
-          <h2>Cliffside Town</h2>
-        </div>
+        <button class="plate" id="hubProfile" type="button" aria-haspopup="dialog" aria-label="Open player profile">
+          <span class="pframe" id="hubAvatar"></span>
+          <span class="cliff-profile-copy"><span class="cliff-profile-kicker">Player profile</span><span class="pname" id="hubName">Chubbyjedi</span><span class="plv" id="hubLv">Lv 1</span></span>
+          <svg class="cliff-profile-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-chevron"></use></svg>
+        </button>
         <div class="purse" title="Earned in play only. Never sold.">
         <span class="coin" title="Gold, earned in Story missions"><b class="ic gold">●</b> <span id="hubGold">0</span></span>
         <span class="coin" title="Veilstones, earned in Outworld boss fights. They level hero Skins."><img class="ic vsi" src="assets/outworld/veilstone.webp" alt="Veilstones"> <span id="hubVeil">0</span></span>
@@ -66,26 +81,26 @@
           <div class="townhero" id="townHero"></div>
         </div>
         <div class="cliff-landmarks" role="group" aria-label="Town landmarks">
-          <button class="cliff-link cliff-market" id="goMerchant" type="button" aria-label="Town Merchant: daily stock for earned currency">Merchant</button>
-          <button class="cliff-link cliff-arena" id="goArena" type="button" aria-label="Arena: Practice squad fights">Arena</button>
-          <button class="cliff-link cliff-forge" id="goSoul" type="button" aria-label="Soulforge"><img id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" onerror="this.remove()">Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
-          <button class="cliff-link cliff-story" id="goStory" type="button">Story Portal</button>
-          <button class="cliff-link cliff-guild" id="goGuild" type="button" aria-label="Guild Hall: Pet Hub and future guild activities">Guild Hall</button>
+          <button class="cliff-link cliff-market" id="goMerchant" type="button" aria-label="Town Merchant: daily stock for earned currency"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-store"></use></svg><span class="cliff-label">Merchant</span></button>
+          <button class="cliff-link cliff-arena" id="goArena" type="button" aria-label="Arena: Practice squad fights"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-arena"></use></svg><span class="cliff-label">Arena</span></button>
+          <button class="cliff-link cliff-forge" id="goSoul" type="button" aria-label="Soulforge"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-soul"></use></svg><span class="cliff-label">Soulforge</span><img id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" hidden><b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
+          <button class="cliff-link cliff-story" id="goStory" type="button"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-portal"></use></svg><span class="cliff-label">Story Portal</span></button>
+          <button class="cliff-link cliff-guild" id="goGuild" type="button" aria-label="Guild Hall: Pet Hub and future guild activities"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-guild"></use></svg><span class="cliff-label">Guild Hall</span></button>
         </div>
       </div>
       <div class="cliff-travel">
         <p id="townQuip" class="cliff-quip"></p>
         <div class="cliff-side-links" role="group" aria-label="Other destinations">
-          <button class="cliff-link" id="goRift" type="button">Rift Bosses</button>
-          <button class="cliff-link" type="button" disabled>Tower <span>Soon</span></button>
+          <button class="cliff-link" id="goRift" type="button"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-rift"></use></svg><span class="cliff-label">Rift Bosses</span></button>
+          <button class="cliff-link" type="button" disabled><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-tower"></use></svg><span class="cliff-label">Tower</span> <span class="cliff-status">Soon</span></button>
         </div>
       </div>
       <nav class="hubnav" aria-label="Game menu">
-        <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
-        <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
-        <button class="navb" id="navQuests" aria-label="Quests"><span class="ni">📜</span>Quests<b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
-        <button class="navb ow-nav" id="navOutworld" aria-label="Outworld: ranked boss fights"><span class="ni"><img src="assets/outworld/veilstone.webp" alt="" onerror="this.remove()"></span>Outworld</button>
-        <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
+        <button class="navb" id="navHeroes"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-heroes"></use></svg><span class="cliff-label">Heroes</span></button>
+        <button class="navb" id="navInv"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-inventory"></use></svg><span class="cliff-label">Inventory</span></button>
+        <button class="navb" id="navQuests" aria-label="Quests"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-quests"></use></svg><span class="cliff-label">Quests</span><b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
+        <button class="navb ow-nav" id="navOutworld" aria-label="Outworld: ranked boss fights"><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-outworld"></use></svg><span class="cliff-label">Outworld</span></button>
+        <button class="navb off" type="button" disabled><svg class="cliff-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#cliff-icon-ranking"></use></svg><span class="cliff-label">Ranking</span><span class="cliff-status">Soon</span></button>
       </nav>
     </div>
     <p class="hubnote">Earned currency only. Gold, Energy and Veilstones come from playing.</p>

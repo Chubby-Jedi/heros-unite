@@ -1,17 +1,48 @@
 /* Cliffside Town only. The overlay and landmarks share the 1536×1024 image canvas. */
-.cliff-town{--cliff-ink:#fff1cd;--cliff-panel:#10272b;--cliff-line:#826441;background:var(--cliff-panel);border:2px solid var(--cliff-line);border-radius:18px;overflow:hidden;box-shadow:0 12px 28px #051f20a6}
-.cliff-heading{display:flex;align-items:center;gap:14px;padding:12px 20px;background:linear-gradient(110deg,#203d3b,#11262b 66%);border-bottom:1px solid #796345}
-.cliff-town .plate{position:relative;inset:auto;max-width:77px;width:77px;flex:none;display:flex}
-.cliff-town .plate .pframe{width:54px}
-.cliff-town .plate .pname{max-width:77px;font-size:11px;padding:4px 5px;margin-top:-1px}
-.cliff-town .plate .plv{inset:36px 1px auto auto;font-size:10px;padding:2px 4px}
-.cliff-title p{margin:0;color:#a9d8cc;font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.11em}
-.cliff-title p span{margin:0 4px;color:#daad76}
-.cliff-title h2{font-size:clamp(22px,3.5vw,38px);line-height:1.05;color:var(--cliff-ink)}
-.cliff-town .purse{margin-left:auto;position:static;display:flex;flex-direction:row;flex-wrap:wrap;gap:5px;justify-content:flex-end}
-.cliff-town .purse .coin{background:#0b2126;border:1px solid #5f6652;font-size:15px;padding:4px 9px;white-space:nowrap}
+.cliff-town{
+  --cliff-text:#eef9f5;--cliff-muted:#add1c8;
+  position:relative;isolation:isolate;background:#102d32;color:var(--cliff-text);
+  border:1px solid #4a827e;border-radius:19px;overflow:hidden;box-shadow:0 16px 35px #061a1d80;
+}
+.cliff-symbols{position:absolute;overflow:hidden;pointer-events:none}
+.cliff-heading{
+  position:absolute;inset:0 0 auto;z-index:3;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:15px 17px;pointer-events:none;
+}
+.cliff-town .plate,.cliff-town .purse{pointer-events:auto}
+.cliff-town .plate{
+  position:relative;inset:auto;display:inline-grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:8px;width:auto;max-width:min(338px,56%);min-height:72px;padding:3px 12px 3px 4px;
+  border:1px solid #8ce6d344;border-radius:15px;background:#0c2c34e8;color:var(--cliff-text);text-align:left;
+  box-shadow:0 4px 16px #051b2652;
+}
+.cliff-town .plate .pframe{width:69px}
+.cliff-profile-copy{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 7px;min-width:0}
+.cliff-profile-kicker{grid-column:1/-1;color:#9ad7c7;font:800 9px/1.2 Nunito,system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap}
+.cliff-town .plate .pname{
+  display:block;max-width:100%;margin:0;padding:0;border:0;background:none;overflow:hidden;text-overflow:ellipsis;
+  color:#fff9e9;font:800 clamp(16px,1.7vw,22px)/1.05 Nunito,system-ui,sans-serif;
+}
+.cliff-town .plate .plv{
+  position:static;display:inline-flex;margin:0;padding:3px 5px;border:0;border-radius:5px;
+  color:#bceedd;background:#28504f;font:800 10px/1.1 Nunito,system-ui,sans-serif;white-space:nowrap;
+}
+.cliff-profile-arrow{width:15px;height:15px;fill:none;stroke:#9ed7c7;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.cliff-town .purse{
+  margin-left:auto;position:static;display:flex;flex-direction:row;flex-wrap:wrap;gap:0;justify-content:flex-end;
+  border:1px solid #89dbce44;border-radius:12px;background:#0d2934e8;padding:3px 5px;box-shadow:0 4px 15px #051b2652;
+}
+.cliff-town .purse .coin{background:none;border:0;border-radius:0;color:#eaf7ef;font:800 13px Nunito,system-ui,sans-serif;padding:5px 8px;white-space:nowrap}
+.cliff-town .purse .coin + .coin{border-left:1px solid #417e7e}
+.cliff-town .purse .coin i{color:#b5d8cc}
 .cliff-town .purse .ic{display:inline-block}
-.cliff-town .cliff-recruit{position:static;transform:none;margin:8px 12px;white-space:normal}
+.cliff-town .purse .ic.gold{color:#ffcf75}
+.cliff-town .purse .ic.en{color:#ffc875}
+.cliff-town .cliff-recruit{
+  position:absolute;left:50%;top:94px;transform:translateX(-50%);z-index:4;margin:0;white-space:normal;animation:none;
+  border:1px solid #f2c46595;background:#273f4a;color:#ffe2a6;border-radius:10px;box-shadow:none;
+  font:800 15px/1.25 Nunito,system-ui,sans-serif;min-height:44px;
+}
 .cliff-map{position:relative;aspect-ratio:3/2;isolation:isolate;background:#17373c}
 .cliff-scene{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .cliff-art,.cliff-motion{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
@@ -26,38 +57,91 @@
 .cliff-town.cliff-paused .cliff-motion *,.cliff-town.cliff-paused .townhero{animation-play-state:paused}
 .cliff-town #townHero{width:11%;left:46%;bottom:7%;z-index:2;pointer-events:none}
 .cliff-landmarks{position:absolute;inset:0;pointer-events:none}
-.cliff-link{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 13px;color:#ffeec9;border:2px solid #deaa65;border-radius:9px;background:linear-gradient(#243b3a,#142826);box-shadow:0 3px 0 #49341d,0 5px 13px #0008;font:800 clamp(13px,1.45vw,18px)/1.1 Nunito,system-ui,sans-serif;text-shadow:0 1px #000;white-space:nowrap;pointer-events:auto}
-.cliff-link:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.cliff-link:hover:not(:disabled){background:linear-gradient(#395e54,#24453b);border-color:#fff0ad}
+.cliff-link,.cliff-town .navb{
+  --accent:#a5efdb;--ink:#15363b;
+  position:relative;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  color:#f2fbf2;font:800 clamp(13px,1.35vw,16px)/1.15 Nunito,system-ui,sans-serif;
+  text-shadow:none;white-space:nowrap;pointer-events:auto;
+}
+/* Compact, tinted labels on the map, rather than a separate framed tile for every action. */
+.cliff-link{
+  padding:5px 12px 5px 8px;background:color-mix(in srgb,var(--ink) 92%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:10px;box-shadow:0 4px 10px #10212644;
+}
+.cliff-icon{
+  display:block;width:20px;height:20px;flex:0 0 auto;
+  fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.cliff-link:focus-visible,.cliff-town .navb:focus-visible,.cliff-town .plate:focus-visible,.cliff-town .cliff-recruit:focus-visible{
+  outline:3px solid #ffd991;outline-offset:2px;
+}
+.cliff-link:active:not(:disabled),.cliff-town .navb:active:not(:disabled){filter:brightness(1.14)}
 .cliff-landmarks .cliff-link{position:absolute;left:var(--mark-x);top:var(--mark-y);transform:translate(-50%,-50%)}
-.cliff-link:disabled{opacity:1;color:#eee0c5;background:#292a2b;border-color:#b7a182;cursor:not-allowed;box-shadow:0 3px 8px #0009}
-.cliff-link span{font-size:.66em;text-transform:uppercase;color:#ffe3b8;letter-spacing:.04em;background:#0a1618;border-radius:4px;padding:4px 5px}
-.cliff-link img{width:22px;height:22px;object-fit:contain}
-.cliff-forge{--mark-x:69%;--mark-y:63%;border-color:#df93e9}
-.cliff-story{--mark-x:87.4%;--mark-y:49.5%;border-color:#81f4ed}
-.cliff-arena{--mark-x:24%;--mark-y:51%;border-color:#f0b072}
-.cliff-market{--mark-x:24%;--mark-y:89%}
-.cliff-guild{--mark-x:72%;--mark-y:23.7%}
-.cliff-travel{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#142e32;padding:10px 18px;border-top:1px solid #9a7752}
-.cliff-quip{margin:0;color:#c3d8ce;font-size:13px}
-.cliff-side-links{display:flex;gap:8px;flex-wrap:wrap}
-.cliff-travel .cliff-link{font-size:14px;box-shadow:none;min-height:38px}
-.cliff-town .hubnav{position:static;transform:none;justify-content:center;flex-wrap:wrap;margin:0;padding:11px 12px 14px;background:#10272b;border-top:1px solid #3c5753}
-.cliff-town .navb{width:auto;min-width:75px;min-height:44px;font-size:14px;padding:2px 5px}
-.cliff-town .navb .ni{width:44px;height:44px;font-size:21px;border-width:2px}
-.cliff-town .navb .ni img{display:block;width:28px;height:28px;object-fit:contain;pointer-events:none}
+.cliff-link:disabled,.cliff-town .navb:disabled{opacity:1;color:#99b8b0;cursor:not-allowed;box-shadow:none;filter:none}
+.cliff-status{color:#a7c1b6;background:#254449;border-radius:5px;padding:3px 4px;font:800 9px/1.1 Nunito,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.045em}
+.cliff-forge{--mark-x:69%;--mark-y:63%;--accent:#e6acee;--ink:#392343}
+.cliff-story{--mark-x:87.4%;--mark-y:49.5%;--accent:#a1f4e8;--ink:#175a62}
+.cliff-arena{--mark-x:24%;--mark-y:51%;--accent:#ffbc94;--ink:#542b31}
+.cliff-market{--mark-x:24%;--mark-y:89%;--accent:#ffda84;--ink:#4c3827}
+.cliff-guild{--mark-x:72%;--mark-y:23.7%;--accent:#c3f19f;--ink:#243e32}
+.cliff-travel{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:6px 14px;background:linear-gradient(90deg,#1a4040,#15343a);border-top:1px solid #548881;
+}
+.cliff-quip{margin:0;color:#b1d8ca;font-size:13px}
+.cliff-side-links{display:flex;gap:6px;flex-wrap:wrap}
+.cliff-travel .cliff-link{font-size:13px;min-height:44px;box-shadow:none;border-color:transparent;background:transparent}
+.cliff-travel .cliff-link:disabled .cliff-icon{stroke:#91b6ae}
+.cliff-town .hubnav{
+  position:static;transform:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
+  margin:0 auto;padding:8px 10px 12px;max-width:735px;
+}
+.cliff-town .navb{
+  width:auto;min-width:0;min-height:62px;flex-direction:column;gap:6px;padding:4px 2px;border:0;
+  border-radius:12px;background:transparent;box-shadow:none;color:#e9f6ee;font-size:13px;
+}
+.cliff-town .navb .cliff-icon{
+  width:34px;height:34px;padding:7px;border-radius:12px;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 37%,#144247),color-mix(in srgb,var(--ink) 82%,#185051));
+}
+.cliff-town #navHeroes{--accent:#a6f1b9;--ink:#255147}
+.cliff-town #navInv{--accent:#ffd895;--ink:#5f4934}
+.cliff-town #navQuests{--accent:#f8b8ed;--ink:#584065}
+.cliff-town #navOutworld{--accent:#b6e7ff;--ink:#244b6c}
+.cliff-town .navb:disabled .cliff-icon{background:#27474c;stroke:#9bbcba}
+.cliff-town .navb .cliff-status{position:absolute;top:3px;left:calc(50% + 12px);padding:2px 4px;font-size:8px}
+.cliff-town .qbadge{
+  top:-5px;right:-5px;display:grid;place-items:center;width:max-content;min-width:18px;height:18px;
+  padding:0 4px;border:1px solid #ffcdbd;border-radius:999px;background:#a1355c;color:#fff;
+  font:800 10px/1 Nunito,system-ui,sans-serif;z-index:2;
+}
+.cliff-town .navb .qbadge{top:0;right:auto;left:calc(50% + 8px)}
+.cliff-town .qbadge[hidden]{display:none}
+@media(hover:hover){
+  .cliff-landmarks .cliff-link:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 85%,var(--accent));border-color:var(--accent)}
+  .cliff-town .cliff-recruit:hover{background:#335667}
+  .cliff-town .plate:hover,.cliff-town .navb:hover:not(:disabled),.cliff-travel .cliff-link:hover:not(:disabled){background:#2a4c4e}
+}
+@media(max-width:760px){
+  .cliff-heading{position:relative;gap:8px;padding:8px 11px;flex-wrap:wrap;background:#142e33}
+  .cliff-town .plate{max-width:100%;min-height:59px;gap:8px;padding:1px 7px 1px 0;border:0;box-shadow:none;background:none}
+  .cliff-town .plate .pframe{width:57px}
+  .cliff-town .purse{justify-content:flex-start;box-shadow:none;background:#163a3e}
+  .cliff-town .cliff-recruit{position:relative;top:auto;left:auto;transform:none;margin:0 10px 8px}
+}
 @media(max-width:720px){
-  .cliff-heading{gap:8px;padding:9px 10px;flex-wrap:wrap}
-  .cliff-title{flex:1}
-  .cliff-town .purse{width:100%;margin:0;justify-content:flex-start}
   .cliff-map{aspect-ratio:auto}
   .cliff-scene{position:relative;aspect-ratio:3/2}
-  .cliff-landmarks{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;background:#142e32}
-  .cliff-landmarks .cliff-link{position:relative;inset:auto;transform:none;white-space:normal}
-  .cliff-travel{padding:10px;flex-wrap:wrap}
-  .cliff-travel .cliff-link{min-height:44px}
-  .cliff-town .hubnav{gap:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));padding:9px 6px}
-  .cliff-town .navb{min-width:0;font-size:12px}
+  .cliff-landmarks{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:9px;background:#19363b}
+  .cliff-landmarks .cliff-link{position:relative;inset:auto;transform:none;justify-content:flex-start;white-space:normal;box-shadow:none}
+  .cliff-travel{padding:6px 9px;flex-wrap:wrap}
+  .cliff-town .hubnav{gap:4px;padding:7px 5px 9px}
+  .cliff-town .navb{min-width:0;min-height:58px;gap:5px;padding:4px 1px;font-size:11px}
+  .cliff-town .navb .cliff-status{top:1px;left:calc(50% + 8px);font-size:7px;padding:2px 3px}
+}
+@media(max-width:580px){
+  .cliff-town .purse{width:auto;margin:0}
+  .cliff-town .purse .coin{font-size:12px;padding:5px 6px}
 }
 @media(prefers-reduced-motion:reduce){
   .cliff-town .cliff-motion{display:none}
