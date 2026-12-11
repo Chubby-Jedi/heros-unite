@@ -205,6 +205,14 @@ Hero page → **Awakening** (it replaces the old Runes placeholder). Every hero 
   and the missing earlier nodes are still required in order. The old block is kept untouched as `awakening.legacyV1`.
 - Rules live in `assets/awakening/awakening-rules.json`; run `node tools/awakening.js` after editing it. Art: `assets/awakening/`.
 
+## Guild Hall (phase 1)
+The Town's **Guild Hall** sign (same spot and label as before) opens a separate Guild screen. There is no guild backend yet, so nobody is in a guild: the screen is titled "Guild Hall" and marked as a local preview. No guild names, members, ranks, chat, donations, rewards or timers.
+- **Destinations** come from `assets/guild/guild-layout.json`. Only **Pet Hub** opens; Expedition Board, Training Yard and Rift Beacon are shown as *Planned* with no objectives or rewards. A destination opens only if the JSON enables it and `src/guild.js` has a route for it.
+- **Pet Hub** lists the live Pals from `data.js`. Henry and Sparks are Team Pals: their level, current and next team passive, and a **Train** button that opens a confirm quote and then runs the same `trainPal` action as the squad screen's Pal tab (same costs, same save). Jakob and Sizzle are Bonded Pals: they don't train, so nothing there spends Pal Training Marks; they have a reaction preview instead.
+- Browsing and previewing never write the save or change your squad's Pal or bond; equipping and bonding stay in the squad setup.
+- Navigation: Back to Town / Back to Guild, Esc, and the browser's Back and Forward all walk Town ⇄ Guild ⇄ Pet Hub. A reload starts on Town.
+- Regenerate the rules after editing the JSON: `node tools/guild.js` (the pack's sample guild name is stripped).
+
 ## Onboarding (proposed)
 
 A brand-new save owns no hero, so the first screen is a **Prologue**: one fight (the first Story mission's waves) with five
@@ -297,6 +305,7 @@ src/engine.js       combat rules: no DOM, runs in browser and Node
 src/progression.js  XP, levels, records, save/load
 src/awakening.js    Awakening track, purchases and v1 migration (rules in src/awrules.js, generated)
 src/onboarding.js   proposed new-player prologue and one-time shard grant
+src/guild.js        Guild Hall destinations and Pet Hub Pal views/training (rules in src/guildrules.js, generated)
 assets/art/         painted art: <pic>.webp full-body fighters (560x760) and <pic>-face.webp portraits (192px)
 src/sprites.js      picks the painted art when it exists; the old SVG drawings stay as a fallback
 src/ui.js           squad select, battle board, result screen

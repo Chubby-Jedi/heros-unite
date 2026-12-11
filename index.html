@@ -102,7 +102,7 @@
       <button class="sign loc live l-camp" id="goStory" style="left:40.6%;top:12%">Story</button>
       <button class="sign loc off l-tower" disabled style="left:80.3%;top:15%">Tower <i>soon</i></button>
       <button class="sign loc open l-arena" id="goArena" style="left:70%;top:41%" aria-label="Arena: Practice squad fights"><img class="sgi" src="assets/arena/arena-crest.webp" alt="" onerror="this.remove()">Arena</button>
-      <button class="sign loc off l-guild" disabled style="left:13.4%;top:55%">Guild Hall <i>soon</i></button>
+      <button class="sign loc l-guild" id="goGuild" style="left:13.4%;top:55%" aria-label="Guild Hall: Pet Hub and future guild activities">Guild Hall</button>
       <button class="sign loc open soul l-forge" id="goSoul" style="left:89%;top:54%" aria-label="Soulforge"><img class="sgi" id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" onerror="this.remove()">Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
 
       <button class="ob-banner" id="obBanner" hidden></button>
@@ -449,6 +449,41 @@
     </div>
   </section>
 
+  <!-- Guild Hall (phase 1): a separate screen off the Town's Guild Hall sign. No guild backend yet: local preview. -->
+  <section id="guild" class="screen gd-screen" hidden aria-labelledby="gdTitle">
+    <img class="gd-bg" id="gdBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="gd-wrap">
+      <header class="gd-head">
+        <div class="gd-id"><img class="gd-crest" id="gdCrest" alt="" aria-hidden="true" onerror="this.remove()"><div><h2 id="gdTitle">Guild Hall</h2><p class="gd-crumb" id="gdSub"></p></div></div>
+        <button class="gd-back" id="gdBack">‹ Back to Town</button>
+      </header>
+      <section class="gd-dock" aria-labelledby="gdDestH">
+        <div class="gd-dock-h"><img id="gdLedger" alt="" aria-hidden="true" onerror="this.remove()"><div><h3 id="gdDestH">Guild Destinations</h3><p>Pet Hub is open. Three spaces are set aside for future guild activities.</p></div></div>
+        <ul class="gd-list" id="gdList"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- Pet Hub: inspect and train the existing Pals. A preview, never a battle; it doesn't change your active Pal or bond. -->
+  <section id="pethub" class="screen gd-screen ph-screen" hidden aria-labelledby="phTitle">
+    <img class="gd-bg" id="phBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="gd-wrap">
+      <header class="gd-head">
+        <div class="gd-id"><img class="gd-crest" id="phIcon" alt="" aria-hidden="true" onerror="this.remove()"><div><h2 id="phTitle">Pet Hub</h2><p class="gd-crumb">Guild Hall / Companion sanctuary</p></div></div>
+        <button class="gd-back" id="phBack">‹ Back to Guild</button>
+      </header>
+      <div class="ph-main">
+        <section class="ph-card" id="phDetail" aria-live="polite"></section>
+        <div class="ph-stage" id="phStage" aria-hidden="true"></div>
+      </div>
+      <section class="ph-dock" aria-labelledby="phPalsH">
+        <div class="ph-dock-h"><h3 id="phPalsH">Your Pals</h3><span id="phMarks"></span></div>
+        <div class="ph-pals" id="phPals" role="group" aria-label="Choose a Pal to view"></div>
+      </section>
+      <p class="sr-only" id="phLive" aria-live="polite"></p>
+    </div>
+  </section>
+
   <!-- Result -->
   <section id="result" class="screen" hidden>
     <div class="res-head">
@@ -520,6 +555,8 @@
 <script src="src/quests.js"></script>
 <script src="src/outworld.js"></script>
 <script src="src/onboarding.js"></script>
+<script src="src/guildrules.js"></script>
+<script src="src/guild.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>
