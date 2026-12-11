@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const D = require('../src/data.js');
 const E = require('../src/engine.js');
 const P = require('../src/progression.js');
+const { starterSave } = require('./saves.js');
 const SF = require('../src/soulforge.js');
 const A = require('../src/arena.js');
 const M = require('../src/armies.js');
@@ -14,7 +15,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const sq = (spec, palId, palBond = null) => ({ lineup: spec.map(x => { const [id, r] = x.split('@'); return { id, row: { F: 'front', M: 'middle', B: 'back' }[r] }; }), palId, palBond });
 const ALL_IDS = D.heroes.map(h => h.id);
 const ownAll = s => { const n = clone(s); n.souls = Object.assign({}, SF.soulsOf(n, D), { owned: ALL_IDS.slice(), stars: Object.fromEntries(ALL_IDS.map(id => [id, 1])) }); return n; };
-const fresh = () => M.normalize(P.newSave());
+const fresh = () => M.normalize(starterSave()); // a save from before the Soul Forge correction: the 5 starters
 const owned = () => M.normalize(ownAll(P.newSave()));
 const army = id => clone(M.ARMIES.find(a => a.id === id).squads);
 const perm = (sqs, order) => order.map(i => clone(sqs[i]));
@@ -120,7 +121,7 @@ test('squad size and rows: exactly 4, row caps hold, bond hero must be in the sq
   assert.match(M.checkArmy(s, bond).per[1].join(' '), /bonded hero/);
   assert.equal(M.checkArmy(s, army('pa-lantern-guard').slice(0, 2)).ok, false);
 });
-test('ownership: a fresh save (5 heroes) cannot field an army; trial teams can, only for a practice attack', () => {
+test('ownership: a previous-build save (5 starters) cannot field an army; trial teams can, only for a practice attack', () => {
   const s = fresh();
   assert.equal(M.ownedCount(s, D), 5); assert.equal(M.needed(), 12);
   const c = M.checkArmy(s, M.TRIAL); assert.equal(c.ok, false); assert.match(c.errors.join(' '), /locked/);

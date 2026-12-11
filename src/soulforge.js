@@ -35,11 +35,15 @@
   }
 
   // ---- Save shape -------------------------------------------------------------------------------------
-  function fresh(data, rules) {
-    const owned = tuning(rules).starterHeroIds.filter(id => isHero(id, data));
-    const stars = {}; owned.forEach(id => { stars[id] = locked(rules).unlockStar; });
-    return { v: V, owned, stars, shards: {}, charges: 0, repeat: 0, seq: 0, last: null };
+  // A truly new save owns no hero, not even the former starters: every hero starts locked at 0/50 and is recruited
+  // with 50 of their own shards (the onboarding prologue pays the first ones). rules.starterHeroIds now only names the
+  // loaned prologue team. Older saves are never relocked: they keep their stored or grandfathered heroes.
+  function fresh() {
+    return { v: V, owned: [], stars: {}, shards: {}, charges: 0, repeat: 0, seq: 0, last: null };
   }
+  // Only a save the game really wrote counts as legacy (every version stored a `heroes` object). Empty, junk or
+  // corrupted data is a new save, never a reason to grandfather the whole roster.
+  const isLegacy = raw => !!raw && typeof raw === 'object' && !Array.isArray(raw) && !!raw.heroes && typeof raw.heroes === 'object' && !Array.isArray(raw.heroes);
   // A save written before Soul Stars existed: everything it could already field stays owned, at 1 star, for free.
   function grandfather(save, data) {
     const ids = new Set(BASELINE_IDS);
@@ -68,7 +72,7 @@
   // Idempotent: a save that already has souls keeps them (repaired), and running it again changes nothing.
   function migrate(save, raw, data, rules) {
     const next = Object.assign({}, save);
-    next.souls = raw && raw.souls && typeof raw.souls === 'object' ? normalize(raw.souls, data, rules) : grandfather(raw || save, data);
+    next.souls = raw && raw.souls && typeof raw.souls === 'object' ? normalize(raw.souls, data, rules) : isLegacy(raw) ? grandfather(raw, data) : fresh();
     return next;
   }
 
@@ -173,7 +177,7 @@
     return { gained, repeat: n.repeat, per, charges: n.charges };
   }
 
-  const api = { V, BASELINE_IDS, SLOTS, costFor, fresh, grandfather, normalize, soulsOf, migrate, owns, starOf, shardsOf, heroSoul, eligible, lockedIn,
+  const api = { V, BASELINE_IDS, SLOTS, costFor, fresh, isLegacy, grandfather, normalize, soulsOf, migrate, owns, starOf, shardsOf, heroSoul, eligible, lockedIn,
     odds, checkRules, rollAmount, pull, starUp, awardStory, maxStars, selectable, rules: () => DEFAULT_RULES };
   if (NODE) module.exports = api; else root.HU_SOULFORGE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

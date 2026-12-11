@@ -105,6 +105,7 @@
       <button class="sign loc off l-guild" disabled style="left:13.4%;top:55%">Guild Hall <i>soon</i></button>
       <button class="sign loc open soul l-forge" id="goSoul" style="left:89%;top:54%" aria-label="Soulforge"><img class="sgi" id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" onerror="this.remove()">Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
 
+      <button class="ob-banner" id="obBanner" hidden></button>
       <div class="townhero" id="townHero"></div>
       <div class="bubble" id="townQuip"></div>
 
@@ -117,6 +118,11 @@
       </nav>
     </div>
     <p class="hubnote">No shop. Gems and gold will only come from playing.</p>
+  </section>
+
+  <!-- Onboarding (proposed): a free prologue with loaned starters, then "Recruit your team" -->
+  <section id="onboard" class="screen" hidden aria-labelledby="obTitle">
+    <div class="ob-wrap" id="obBody"></div>
   </section>
 
   <!-- Heroes: the roster -->
@@ -498,6 +504,8 @@
 <script src="src/classgear.js"></script>
 <script src="src/soulrules.js"></script>
 <script src="src/soulforge.js"></script>
+<script src="src/awrules.js"></script>
+<script src="src/awakening.js"></script>
 <script src="src/progression.js"></script>
 <script src="src/sprites.js"></script>
 <script src="src/stages.js"></script>
@@ -511,6 +519,7 @@
 <script src="src/questtracks.js"></script>
 <script src="src/quests.js"></script>
 <script src="src/outworld.js"></script>
+<script src="src/onboarding.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

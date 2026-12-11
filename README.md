@@ -97,7 +97,7 @@ Click or press Enter on the portrait in the top-left of town. The profile shows 
 - **Soulforge** (town): Pull 1 costs 1 charge, Pull 10 costs 10 and is ten independent pulls. Each pull gives one random hero's Soul Shards: 1–5 60%, 6–10 28%, 11–20 9%, 21–29 2.9%, exactly 30 0.1% (average 6.19). The hero is picked evenly from every selectable hero below 6★, owned or locked. No Pals, gear, gold or whole heroes. No guarantees or rerolls.
 - **Soul Stars** (gold ★ under the name): 50 shards unlock a hero at 1★; then 75 / 100 / 150 / 200 / 300 for 2★–6★, each spending that hero's own shards. Extra shards are kept. Star stat bonus is a tuning knob, 0 by default (`soulStatBonusPerStar`).
 - **Prestige** (coloured border plus label: Common, Uncommon, Rare, Epic, Legendary, Mythic) comes only from class gear: fill all six slots, then Prestige on the Gear tab. Prestige never gives a star; Star Up never touches gear or Prestige.
-- New saves own the starter five (Knight Reaver, Andy, Bowflex, Kissamee, Goober). Saves from before this update keep every hero they could already field, at 1★, free, and their old gear rank becomes Prestige with the same stats.
+- A truly new save owns **no** heroes (see Onboarding below). Only a save the game really wrote counts as an old one: saves from before the Soulforge update keep every hero they could already field, at 1★, free, and their old gear rank becomes Prestige with the same stats. Saves that already own heroes are never relocked. Empty, unparseable or junk storage is a new player.
 - Rules and odds live in `assets/soulforge/soulforge-rules.json`; run `node tools/soulforge.js` after editing it.
 
 ## Arena (Practice)
@@ -175,6 +175,47 @@ The **Relics** tab on each hero's page holds three relics, upgraded with Gold fr
   `assets/outworld/outworld-rules.json`; run `node tools/outworld.js` after editing it.
 - Dev only: `index.html?dev=outworld` adds a practice toggle that fights any boss with any five owned heroes. It has no attempt,
   no rank and no rewards.
+
+## Awakening
+
+Hero page → **Awakening** (it replaces the old Runes placeholder). Every hero has one 20-node path over 5 pages:
+
+| Page | Name | Hero level | Nodes | Gold |
+|---|---|---|---|---|
+| 1 | Foundation | 5 | 3 stat | 360 |
+| 2 | Resonance | 6 | 3 stat | 550 |
+| 3 | Instinct | 7 | 3 stat + passive (node 10) | 1,410 |
+| 4 | Refinement | 9 | 5 stat | 2,100 |
+| 5 | Mastery | 10 | 4 stat + passive (node 20) | 3,400 |
+
+- **Strict order.** Only the next node can be learned, on an owned hero at the page's level, for its Gold. You can look at any
+  page; a hero opens on their first unfinished page. Each buy checks ownership, level, the full prefix, a stale or duplicate
+  request, the cost and your Gold, and writes the node and the debit in one save. After a buy, focus stays put and the page
+  doesn't flip. Whole track: 7,820 Gold.
+- **Stat nodes:** +1% each (18 per hero; two stats reach +5%, two reach +4%). They add up, never compound, and apply after gear,
+  Glyphs, Relics and Skins, before the Pal.
+- **Passives** (node 10 and node 20) tweak one of the hero's own abilities: e.g. Bowflex's **Night Mark** makes the next Night
+  Volley's first two arrows hit the Piercer target harder; Goober's **Encore Clock** cuts allies' skill cooldowns on his ult. A
+  green floater shows when one fires. If a hero's live ability no longer matches what a passive was written for, that passive
+  shows as unavailable and does nothing.
+- **Power:** learned passives add a display-only +6% / +10% to the hero's PvE Power. That number never reaches a fight.
+- **Where it counts:** Story, the Rift and Outworld. Never Arena or Armies (or their practice).
+- **Old saves:** no earlier Awakening ever shipped, but `legacyNodeMap` in the rules file migrates a v1 block once: old passives
+  stay learned, an old +3% node becomes its +1% node plus a 2-point legacy credit (same total), nothing is refunded or charged,
+  and the missing earlier nodes are still required in order. The old block is kept untouched as `awakening.legacyV1`.
+- Rules live in `assets/awakening/awakening-rules.json`; run `node tools/awakening.js` after editing it. Art: `assets/awakening/`.
+
+## Onboarding (proposed)
+
+A brand-new save owns no hero, so the first screen is a **Prologue**: one fight (the first Story mission's waves) with five
+**loaned** starters at level 1 (Knight Reaver, Andy, Bowflex, Kissamee, Goober). Nothing of the save is used and nothing is
+earned besides the grant: no XP, Gold, Story progress, records or Pull Charges.
+
+- The first real win pays **50 Soul Shards** to each of the five, once per save (`save.onboarding`). Losses, timeouts, giving up
+  and stale attempts pay nothing; you can retry as often as you like until you win.
+- The **Recruit** screen then unlocks each hero with the normal Soul Forge action (50 shards → 1★). Nothing unlocks on its own.
+  The town shows a banner until all five are recruited, then "To Story" starts the regular game.
+- Any save that already owns a hero never sees the prologue. "Reset progress" now leads a player here.
 
 ## Tuning
 
@@ -254,6 +295,8 @@ portraits.html      naming sheet with every portrait
 src/data.js         all tunable numbers and text
 src/engine.js       combat rules: no DOM, runs in browser and Node
 src/progression.js  XP, levels, records, save/load
+src/awakening.js    Awakening track, purchases and v1 migration (rules in src/awrules.js, generated)
+src/onboarding.js   proposed new-player prologue and one-time shard grant
 assets/art/         painted art: <pic>.webp full-body fighters (560x760) and <pic>-face.webp portraits (192px)
 src/sprites.js      picks the painted art when it exists; the old SVG drawings stay as a fallback
 src/ui.js           squad select, battle board, result screen
@@ -276,7 +319,7 @@ tools/cutout.py     cuts a new render off its background into assets/art
 
 In battle, `posePlay` in `src/ui.js` plays the frames on the Web Animations clock, not the combat tick. The hit still lands when it always did: the frames before the strike share the wind-up window, the strike or cast starts on the hit, and followthrough and settle share the recovery. The pack's suggested holds (55/85/50/65/75/75 ms) only set how that time is split. The hurt frame (120 ms) plays only when damage lands, and never over an attack. Pose frames are decoded when the battle starts. `eight(action, similar)` in `src/sprites.js` turns a hero onto the pack.
 
-**Hero pages:** the town's Heroes button opens a roster: every hero's portrait, level, power and four skill levels, plus total power and a search box. Click a hero for their page. The left tabs are the ways to make a hero stronger. **Skills** levels abilities with skill points; **Stats** shows the stat sheet at the current level. **Gear** is live (below). **Runes, Relic and Looks** are marked *soon*: each explains the planned system, all earned and none sold. The right side shows the hero's art with an **▶ Attack** preview, their level/XP and power. A strip along the bottom switches heroes; ←/→ also switch and Esc goes back. Battles never happen on these pages.
+**Hero pages:** the town's Heroes button opens a roster: every hero's portrait, level, power and four skill levels, plus total power and a search box. Click a hero for their page. The left tabs are the ways to make a hero stronger. **Skills** levels abilities with skill points; **Stats** shows the stat sheet at the current level. **Gear** is live (below). **Glyphs, Relics, Awakening and Skins** are live (see their sections). The right side shows the hero's art with an **▶ Attack** preview, their level/XP and power. A strip along the bottom switches heroes; ←/→ also switch and Esc goes back. Battles never happen on these pages.
 
 **Gear and Prestige:** six slots sit around the hero on their page: Weapon, Helm and Armor on the left, Charm, Gloves and Boots on the right. A slot shows a green **+** when the piece is in your bag; click it to equip. When all six are filled, a **Prestige** button appears. It gives the hero +1 star (up to 6), all stats +10%, and empties the slots. The next set is a rarer tier (Common → Uncommon → Rare → Epic → Legendary → Mythic) with bigger bonuses. Each piece gives a % of one stat times the star (Weapon: the hero's attack, Helm: health, Armor: armor, Charm: magic defense), or flat crit or dodge (Gloves, Boots). The star bonus is bigger than a full set, so Prestige is always a step up. Every piece is **class gear**. There are seven class sets (Tank, Bruiser, Mage, Sharpshooter, Healer, Support and Disruptor) from `assets/class-gear/class-gear-art.json`, and a hero only wears their own class's pieces. Pieces drop only in **Story missions**: each mission's Gear Drops list shows the exact class, slot, rarity and chance. Standalone Rift fights pay XP, and Quests pay Training Marks. Gear and stars feed the real battle stats. Numbers live in `data.gear`; logic is in `src/progression.js` (`equip`, `prestige`, `migrateGear`) and `src/campaign.js` (`lootOf`). The Gear tab lists the set, the bonuses and your bag.
 
@@ -289,4 +332,4 @@ In battle, `posePlay` in `src/ui.js` plays the frames on the Web Animations cloc
 
 Run `python3 tools/rig.py [pic...]` after changing rig.json, and run it for a picture again after replacing it.
 
-Saves live in your browser's local storage: levels, last lineup and per-lineup records. "Reset progress" on the squad screen wipes them.
+Saves live in your browser's local storage: levels, last lineup and per-lineup records. "Reset progress" on the squad screen wipes them; the next load is a new player and starts at the Onboarding prologue.
