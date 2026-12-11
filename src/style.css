@@ -1792,6 +1792,7 @@ body.dlg-open{overflow:hidden}
   .pt-pl{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
   .pt-node span{display:none}
   .pt-card h3{font-size:24px}
+}
 
 /* Original Pal motion: keep the approved art and animate the anchored sprite. */
 .palstage [data-pal-motion]{display:grid;place-items:end center;padding:12% 10% 8%}
