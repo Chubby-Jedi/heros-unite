@@ -44,7 +44,7 @@
         <div class="purse" title="Earned in play only. Never sold.">
         <span class="coin" title="Gold, earned in Story missions"><b class="ic gold">●</b> <span id="hubGold">0</span></span>
         <span class="coin" title="Veilstones, earned in Outworld boss fights. They level hero Skins."><img class="ic vsi" src="assets/outworld/veilstone.webp" alt="Veilstones"> <span id="hubVeil">0</span></span>
-        <span class="coin" id="hubEnergy" title="Campaign Energy: spent to try Story missions. 1 point every 3 minutes, up to 500."></span>
+        <span class="coin" id="hubEnergy" title="Campaign Energy: spent to try Story missions. 1 point every 3 minutes, up to 500."></span><button class="rf-add" id="hubRefill" type="button" aria-label="Full Refill: fill Energy to the cap" title="Full Refill">+</button>
       </div>
       </header>
       <button class="ob-banner cliff-recruit" id="obBanner" type="button" hidden></button>
@@ -121,7 +121,7 @@
         <h2 id="stTitle"></h2>
         <button class="st-arrow" id="stNext" aria-label="Next chapter">›</button>
       </div>
-      <div class="st-res"><span class="coin" id="stEnergy"></span><span class="coin" title="Gold"><b class="ic gold">●</b> <span id="stGold">0</span></span></div>
+      <div class="st-res"><span class="coin" id="stEnergy"></span><button class="rf-add" id="stRefill" type="button" aria-label="Full Refill: fill Energy to the cap" title="Full Refill">+</button><span class="coin" title="Gold"><b class="ic gold">●</b> <span id="stGold">0</span></span></div>
     </div>
     <p class="st-story" id="stStory"></p>
     <div class="st-bar"><div class="st-legs" id="stLegs" role="tablist" aria-label="Chapter legs"></div>
@@ -269,6 +269,11 @@
       <div class="af-result" id="afResult" hidden role="dialog" aria-modal="false" aria-labelledby="afResH"></div>
     </div>
   </section>
+
+  <dialog class="ar-dlg rf-dlg" id="rfDlg" aria-labelledby="rfH">
+    <div class="ar-dlg-h"><h3 id="rfH">Full Refill</h3><button class="ar-btn ghost" id="rfClose" aria-label="Close Full Refill">✕</button></div>
+    <div id="rfBody"></div>
+  </dialog>
 
   <dialog class="ar-dlg" id="arLog" aria-labelledby="arLogH">
     <div class="ar-dlg-h"><h3 id="arLogH">Battle log</h3><button class="ar-btn ghost" id="arLogClose" aria-label="Close battle log">✕</button></div>
