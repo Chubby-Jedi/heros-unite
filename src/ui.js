@@ -128,22 +128,24 @@
 
   // ---- Abilities: gray / green / blue / purple (ult) ----
   const TIERS = [['gray', 'Basic'], ['green', 'Uncommon'], ['blue', 'Rare'], ['ult', 'Ultimate']];
-  const tiersFor = d => TIERS.filter(([t]) => d[t]); // some kits have no green/blue skill
-  // A kit's passive (no level, no cooldown): one row under the abilities
-  const passiveRow = (d, cls) => d.passive ? `<div class="${cls} t-passive" tabindex="0"><span class="ab t-passive" aria-hidden="true">${PASSGLYPH[d.passive.key] || '◇'}</span>
-    <span class="abn"><b>${esc(d.passive.name)}</b><i>Passive · always on, no level</i></span><span class="tip"><b>${esc(d.passive.name)}</b> ${esc(d.passive.text)}</span></div>` : '';
-  const PASSGLYPH = { sparewick: '🕯', hardshell: '🐚', loosethread: '🧶' };
+  const tiersFor = d => TIERS.filter(([t]) => d[t]);
+  // A kit's passive is the secondary part of its ultimate: described in the ultimate's text, never a fifth row
+  const skillText = (d, tier) => esc(d[tier].text) + (tier === 'ult' && d.passive ? `<br><i>Also, <b>${esc(d.passive.name)}</b>: ${esc(d.passive.text)}</i>` : '');
   const GLYPH = { taunt: '⚔', warden: '⬡', anvil: '⚒', duelist: '➶', archer: '➹', hexer: '◉', healer: '❦', drummer: '♫',
     ironhide: '⛨', skullbash: '☠', hexward: '⬢', sanctuary: '✧', ringing: '✹', temper: '♨', feint: '↯', lunge: '➤',
     split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬',
-    mage: '♆', riptide: '🌀', coral: '🐚', wickett: '🏮', dockjaw: '🦀', alice: '✂' };
+    mage: '♆', riptide: '🌀', coral: '🐚', wickett: '🏮', dockjaw: '🦀', alice: '✂',
+    warmglow: '☀', beaconward: '⛉', braceup: '⛊', hatchslam: '⬓', tangledthread: '➰', curtaincall: '🎭' };
   const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯', tide: '🌊', light: '🕯', hatch: '⛨', strings: '🧵' };
   const STATNAME = { phys: 'Physical attack', magic: 'Magic attack' };
   function abilityNumber(d, tier, st, sl) {
     const K = D.skills, pw = 1 + K.powerPerLevel * (sl - 1), bf = 1 + K.buffPerLevel * (sl - 1);
     const k = d[tier], atk = (d.dmg === 'phys' ? st.patk : st.matk) * pw;
     const extra = sl > 1 ? `<br>Skill level ${sl}: damage, healing and shields <b>+${Math.round(100 * (pw - 1))}%</b>, buffs and energy <b>+${Math.round(100 * (bf - 1))}%</b>` : '';
-    return abilityNumber0(d, tier, st, k, atk, pw) + extra + sigLine(d, tier, st);
+    // what the next level would make it (the same formula one level up)
+    const pw2 = pw + K.powerPerLevel, bf2 = bf + K.buffPerLevel, next = sl < K.max && tier !== 'gray' ? abilityNumber0(d, tier, st, k, atk / pw * pw2, pw2, bf2) : '';
+    const now = abilityNumber0(d, tier, st, k, atk, pw, bf); // a number that doesn't grow with levels gets no "next" line
+    return now + extra + (next && next !== now ? `<br><span class="nextlv">Next level: ${next}</span>` : '') + sigLine(d, tier, st);
   }
   // A bought signature glyph, shown on the one ability it changes, with the number the battle uses
   function sigLine(d, tier, st) {
@@ -152,8 +154,15 @@
     const sl = { ult: P.skillLevel(save, d.id, 'ult'), blue: P.skillLevel(save, d.id, 'blue') }, v = E.sigPreview(d, st, sl, r);
     return `<br>Glyph ${esc(sg.name)} rank ${r}: ${esc(v.label)} <b>${sigFmt(v)}</b> (was ${sigFmt(E.sigPreview(d, st, sl, 0))})`;
   }
-  function abilityNumber0(d, tier, st, k, atk, pw) {
+  function abilityNumber0(d, tier, st, k, atk, pw, bf) {
     if (tier === 'gray') return `Damage: <b>${fmt(atk * (k.mult || 1))}</b> (depends on ${STATNAME[d.dmg]})`;
+    const pc = v => Math.round(1000 * v) / 10 + '%', cap = c => Math.min(D.skills.caps[c], 1);
+    if (k.key === 'warmglow') return `Heal: <b>${fmt(st.matk * k.mult * pw)}</b> (depends on Magic attack)`;
+    if (k.key === 'beaconward') return `Shield: <b>${fmt(st.hp * k.pct * pw)}</b> for ${k.secs}s (depends on Health)`;
+    if (k.key === 'braceup') return `Armor: <b>+${pc(k.up * bf)}</b> for ${k.secs}s`;
+    if (k.key === 'hatchslam') return `Damage: <b>${fmt(atk * k.mult)}</b> (depends on Physical attack) · next enemy attack <b>-${pc(Math.min(cap('weaken'), k.weaken * bf))}</b>`;
+    if (k.key === 'tangledthread') return `Magic defense: <b>-${pc(Math.min(cap('shred'), k.down * bf))}</b> for ${k.secs}s`;
+    if (k.key === 'curtaincall') return `Damage: <b>${fmt(atk * k.mult)}</b> (depends on Magic attack) · next basic <b>${k.delay}s</b> late`;
     if (k.key === 'remedy' || k.key === 'rain') return `Heal: <b>${fmt(st.matk * k.mult * pw)}</b> (depends on Magic attack)`;
     if (k.key === 'hexward') return `Shield: <b>${fmt(st.hp * k.pct * pw)}</b> (depends on Health)`;
     if (k.key === 'coral') return `Shatter damage: <b>${fmt(st.hp * k.burst * pw)}</b> (depends on Health)`;
@@ -181,8 +190,8 @@
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
       const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl);
       return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>Level ${sl}/${K.max} · ${label} · ${cd}</i></span>
-        <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${num ? `<br>${num}` : ''}</span></div>`;
-    }).join('')}${passiveRow(d, 'abr')}</div>`;
+        <span class="tip"><b>${esc(k.name)}</b> ${skillText(d, tier)}${num ? `<br>${num}` : ''}</span></div>`;
+    }).join('')}</div>`;
   }
   function spLine() {
     const K = D.skills, m = Math.ceil(spNextIn / 60000);
@@ -848,6 +857,12 @@
           a ? a.onfinish = () => p.remove() : p.remove();
         } break;
       case 'coral': if (tc) { ring(tc.x, tc.y, '#ff8fb8', tc.w * 1.2, 520); burst(tc.x, tc.y + tc.w * 0.3, '#ffb3d1', tc.w, 500); shoot('coral', h.id, ev.target); } break;
+      case 'warmglow': if (tc) { burst(tc.x, tc.y, '#ffc56b', tc.w * 1.2, 520); ring(tc.x, tc.y, '#ffe2a8', tc.w, 520); } break;
+      case 'beaconward': if (tc) { ring(tc.x, tc.y, '#ffd27a', tc.w * 1.2, 560); burst(tc.x, tc.y, '#fff0c8', tc.w, 480); } break;
+      case 'braceup': if (me) { ring(me.x, me.y, '#5fc7c0', me.w * 1.2, 500); burst(me.x, me.y, '#ff9a5c', me.w, 400); } break;
+      case 'hatchslam': case 'curtaincall': { const t = ev.target ? centerOf(ev.target) : bc; lunge(h.id, 20, 420);
+        later(() => { if (t) { burst(t.x, t.y, ev.key === 'hatchslam' ? '#ff8a3d' : '#d23b5a', t.w * 0.5, 420); slash(t.x, t.y, t.w * 0.5, ev.key === 'hatchslam' ? '#ffd0a0' : '#ffc4d0'); } }); } break;
+      case 'tangledthread': { const t = ev.target ? centerOf(ev.target) : bc; if (t) { ring(t.x, t.y, '#d23b5a', t.w * 0.9, 600); ring(t.x, t.y, '#ff9ab0', t.w * 0.6, 500); } } break;
       case 'rhythm': if (me) for (let i = 0; i < 3; i++) setTimeout(() => { if (refs) ring(me.x, me.y, '#ffc845', me.w * (1.2 + i * 0.7), 600); }, dur(i * 150)); living.forEach(x => anim(bodyOf(x.id), [{ transform: 'translateY(0)' }, { transform: 'translateY(-6%)' }, { transform: 'translateY(0)' }], 300)); break;
     }
     if (me) ring(me.x, me.y, col, me.w * 0.9, 380);
@@ -970,7 +985,8 @@
               move(ev.target, [{ transform: 'none' }, { transform: 'translate(-18%,4%) scale(1.06,.9)', offset: 0.3 }, { transform: 'none' }], 500);
               burst(t.x, t.y + t.w * 0.2, '#ff4f9a', t.w * 1.8, 560); ring(t.x, t.y + t.w * 0.3, '#ff4f9a', t.w * 2, 600); shake(16);
             }, dur(430));
-          } else if (ev.fx === 'guard-up') { const t = centerOf(ev.target || fs); if (t) ring(t.x, t.y, '#6be0cc', t.w * 1.2, 650); }
+          } else if (ev.fx === 'curtain') floater(fs, 'Delayed!', 'skn blue');
+          else if (ev.fx === 'guard-up') { const t = centerOf(ev.target || fs); if (t) ring(t.x, t.y, '#6be0cc', t.w * 1.2, 650); }
           else if (ev.fx === 'guard-break' && bc) { burst(bc.x, bc.y, '#bff6ee', bc.w, 450);
           } else if (ev.fx === 'enrage' && bc) { ring(bc.x, bc.y, '#ff2d55', bc.w * 1.4, 900); shake(6); }
           // roster expansion
@@ -1296,11 +1312,10 @@
       const cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy, you fire it' : 'Every attack';
       return `<div class="hsk-row t-${tier}">${abilityIcon(d, tier)}
         <span class="hsk-txt"><b>${esc(k.name)}</b><span class="hsk-lv">Level ${sl}<i>/${K.max}</i></span><span class="hsk-meta">${label} · ${cd}</span>
-          <span class="hsk-d">${esc(k.text)}${num ? `<br>${num}` : ''}</span></span>
+          <span class="hsk-d">${skillText(d, tier)}${num ? `<br>${num}` : ''}</span></span>
         <button class="upb" data-up="${esc(d.id)}" data-tier="${tier}" ${maxed || save.sp < K.costPerLevel ? 'disabled' : ''} aria-label="Level up ${esc(k.name)} (${K.costPerLevel} skill point)" title="${maxed ? 'Max level' : `Level up: ${K.costPerLevel} skill point`}">${maxed ? 'MAX' : '+'}</button>
       </div>`;
-    }).join('')}${d.passive ? `<div class="hsk-row t-passive"><span class="ab t-passive" aria-hidden="true">${PASSGLYPH[d.passive.key] || '◇'}</span>
-        <span class="hsk-txt"><b>${esc(d.passive.name)}</b><span class="hsk-meta">Passive · always on, no level to buy</span><span class="hsk-d">${esc(d.passive.text)}</span></span></div>` : ''}</div>`;
+    }).join('')}</div>`;
   }
   const whyText = (d, it) => { const w = P.whyNot(save, d.id, it, D), q = parseItem(it);
     return w === 'wrong-class' ? `${className(q.cls)} heroes only` : w === 'wrong-tier' ? `needs a ${q.star}★ hero (${nm(d)} is ${P.gearOf(save, d.id).star}★)` : w ? 'can’t be equipped' : ''; };
