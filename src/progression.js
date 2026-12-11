@@ -84,7 +84,7 @@
   // assets/class-gear/class-gear-art.json (src/classgear.js); a hero's class is the one whose role is the hero's live
   // data.js role. save.inv counts unequipped class pieces. Pre-class saves kept generic '<slot>-<star>' pieces: those
   // move once to save.legacyInv (see migrateGear) and can't be equipped. hero.slots[slot] = the item id worn there.
-  // New gear only comes from Story missions (campaign.js); nothing in this file creates an item.
+  // New gear comes from Story missions (campaign.js) and limited Merchant stock (merchant.js); nothing in this file creates an item.
   const classIds = cg => Object.keys((cg || DEFAULT_CG).classes);
   function classOf(heroId, data, cg) {
     data = data || DEFAULT_DATA; cg = cg || DEFAULT_CG;

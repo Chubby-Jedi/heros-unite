@@ -250,7 +250,7 @@
   // piece a win (or Auto Finish run) rolls is one weighted pick from it; the panel shows the same picks and chances.
   // Items are class gear ('<class>:<slot>:<tier>'). Each regular table is one class and one slot group; any 14 missions
   // in a row of a chapter cover all 7 classes x 6 slots at that chapter's tier, so every class/slot is farmable from
-  // chapter 1 mission 14 onward, whoever is in your lineup. Story is the only source of new gear in the game.
+  // chapter 1 mission 14 onward, whoever is in your lineup. Story is the main source of new gear (Story and limited Merchant stock: the Quartermaster only stocks pieces these tables already drop on cleared missions).
   function lootOf(mid, data) {
     const L = cfgOf(data).loot, p = parse(mid, data); if (!p || !L) return null;
     const o = (L.overrides || {})[mid] || null;

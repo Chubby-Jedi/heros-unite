@@ -120,12 +120,14 @@ test('gear sources: Story wins and legal sweeps award displayed class items; def
   for (const win of [true, false]) { const r = P.applyResult(fresh(), { heroIds: IDS, win, key: 'k', time: 30, tier: 4, rng: Math.random, palId: 'guard' }, D); assert.deepEqual(r.save.inv, {}); }
 });
 
-test('source audit: only campaign.js adds items to save.inv; quests.js and the UI never write it', () => {
+test('source audit: only campaign.js (Story) and merchant.js (one Quartermaster purchase) add items to save.inv; quests.js and the UI never write it', () => {
   const src = f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8');
   const adds = /\binv\[[^\]]+\]\s*=\s*\([^)]*\)\s*\+|\binv\[[^\]]+\]\s*\+\+|\binv\[[^\]]+\]\s*\+=/;
   for (const f of fs.readdirSync(path.join(ROOT, 'src')).filter(f => f.endsWith('.js'))) {
     const hits = src(f).split('\n').filter(l => adds.test(l));
-    if (f === 'campaign.js') assert.equal(hits.length, 2, 'settleFight and sweep'); else assert.deepEqual(hits, [], f);
+    if (f === 'campaign.js') assert.equal(hits.length, 2, 'settleFight and sweep');
+    else if (f === 'merchant.js') assert.equal(hits.length, 1, 'the one Quartermaster grant (a narrow, approved exception)');
+    else assert.deepEqual(hits, [], f);
   }
   assert.doesNotMatch(src('quests.js'), /\.inv\b/); assert.doesNotMatch(src('ui.js'), /save\.inv\s*=|\.inv\[[^\]]+\]\s*=/);
 });

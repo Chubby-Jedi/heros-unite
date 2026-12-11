@@ -13,7 +13,7 @@
 <body>
 <header class="top">
   <h1>Heros Unite</h1>
-  <span class="tag">Squad RPG · Earned progression</span>
+  <span class="tag">Squad RPG · Earned currency only.</span>
 </header>
 
 <main>
@@ -66,7 +66,7 @@
           <div class="townhero" id="townHero"></div>
         </div>
         <div class="cliff-landmarks" role="group" aria-label="Town landmarks">
-          <button class="cliff-link cliff-market" id="goMerchant" type="button" disabled>Merchant <span>Soon</span></button>
+          <button class="cliff-link cliff-market" id="goMerchant" type="button" aria-label="Town Merchant: daily stock for earned currency">Merchant</button>
           <button class="cliff-link cliff-arena" id="goArena" type="button" aria-label="Arena: Practice squad fights">Arena</button>
           <button class="cliff-link cliff-forge" id="goSoul" type="button" aria-label="Soulforge"><img id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" onerror="this.remove()">Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
           <button class="cliff-link cliff-story" id="goStory" type="button">Story Portal</button>
@@ -88,7 +88,7 @@
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
     </div>
-    <p class="hubnote">Gold, Energy and Veilstones are earned in play.</p>
+    <p class="hubnote">Earned currency only. Gold, Energy and Veilstones come from playing.</p>
   </section>
 
   <!-- Onboarding (proposed): a free prologue with loaned starters, then "Recruit your team" -->
@@ -420,6 +420,28 @@
     </div>
   </section>
 
+  <!-- Town Merchant: Town Supplies and Quartermaster, earned currency only, new stock at 00:00 UTC -->
+  <section id="merchant" class="screen ar-screen mc-screen" hidden aria-labelledby="mcTitle">
+    <img class="ar-bg" id="mcBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="ar-wrap">
+      <header class="ar-head mc-head">
+        <button class="ar-btn ghost" id="mcBack">‹ Back to Town</button>
+        <img class="ar-crest" id="mcCrest" src="assets/merchant/merchant-crest.webp" alt="" aria-hidden="true" onerror="this.remove()">
+        <div class="ar-titles"><small>Heros Unite · Town</small><h2 id="mcTitle">Town Merchant</h2><p class="mc-sub">Trade what you earn in play.</p></div>
+        <div class="mc-clock" id="mcClock" role="timer" aria-live="off"></div>
+      </header>
+      <div class="mc-wallet" id="mcWallet" aria-label="Your balances"></div>
+      <div class="mc-bar"><div class="mc-tabs" role="tablist" aria-label="Stalls">
+        <button class="mc-tab" role="tab" id="mcTabSup" data-stall="supplies" aria-controls="mcPanel">Town Supplies</button>
+        <button class="mc-tab" role="tab" id="mcTabQm" data-stall="quartermaster" aria-controls="mcPanel">Quartermaster</button>
+      </div><p class="mc-rule" id="mcRule"></p></div>
+      <section class="mc-panel" id="mcPanel" role="tabpanel" aria-labelledby="mcTabSup"></section>
+      <section class="ar-panel mc-confirm" id="mcConfirm" hidden aria-labelledby="mcConfH" tabindex="-1"></section>
+      <div class="mc-notes" id="mcNotes"></div>
+      <p class="sr-only" id="mcLive" aria-live="polite"></p>
+    </div>
+  </section>
+
   <!-- Result -->
   <section id="result" class="screen" hidden>
     <div class="res-head">
@@ -491,6 +513,8 @@
 <script src="src/quests.js"></script>
 <script src="src/outworld.js"></script>
 <script src="src/onboarding.js"></script>
+<script src="src/mrules.js"></script>
+<script src="src/merchant.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>
