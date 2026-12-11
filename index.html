@@ -466,13 +466,41 @@
         <button class="gd-back" id="gdBack">‹ Back to Town</button>
       </header>
       <section class="gd-dock" aria-labelledby="gdDestH">
-        <div class="gd-dock-h"><img id="gdLedger" alt="" aria-hidden="true" onerror="this.remove()"><div><h3 id="gdDestH">Guild Destinations</h3><p>Pet Hub is open. Three spaces are set aside for future guild activities.</p></div></div>
+        <div class="gd-dock-h"><img id="gdLedger" alt="" aria-hidden="true" onerror="this.remove()"><div><h3 id="gdDestH">Guild Destinations</h3><p>Pet Hub and the Expedition Map are open. Two spaces are set aside for future guild activities.</p></div></div>
         <ul class="gd-list" id="gdList"></ul>
       </section>
     </div>
   </section>
 
   <!-- Pet Hub: inspect and train the existing Pals. A preview, never a battle; it doesn't change your active Pal or bond. -->
+  <!-- Expedition Map: personal timed expeditions reached from the Guild Hall. All pins, numbers, timers and rewards come
+       from the game (expeditions.js); the painting has no baked-in labels. -->
+  <section id="expeditions" class="screen gd-screen ex-screen" hidden aria-labelledby="exTitle">
+    <div class="gd-wrap ex-wrap">
+      <header class="gd-head">
+        <div class="gd-id"><img class="gd-crest" id="exIcon" alt="" aria-hidden="true" onerror="this.remove()"><div><h2 id="exTitle">Expedition Map</h2><p class="gd-crumb">Guild Hall / Personal expeditions</p></div></div>
+        <button class="gd-back" id="exBack">‹ Back to Guild</button>
+      </header>
+      <div class="ex-bar">
+        <p class="ex-sum" id="exSum"></p>
+        <div class="ex-acts"><button class="gd-go" id="exAuto" type="button">Auto Send</button><button class="gd-go ex-claimall" id="exClaimAll" type="button">Claim All</button></div>
+      </div>
+      <div class="ex-main">
+        <div class="ex-map" id="exMap">
+          <img class="ex-art" id="exArt" alt="" aria-hidden="true" decoding="async" draggable="false" onerror="this.closest('.ex-map').classList.add('ex-noart');this.remove()">
+          <div class="ex-pins" id="exPins" role="group" aria-label="Expedition sites on the map"></div>
+        </div>
+        <section class="ex-panel" id="exPanel" tabindex="-1" aria-labelledby="exPanelH"></section>
+      </div>
+      <section class="ex-listwrap" aria-labelledby="exListH">
+        <h3 id="exListH">All sites</h3>
+        <ol class="ex-list" id="exList"></ol>
+      </section>
+      <p class="ex-note">One hero per site. A hero away on an expedition still fights and trains normally; they just can’t take a second expedition until this one ends. Each site starts once per UTC day. Rewards are earned Gold and Training Marks only. Progress lives in this browser’s save and uses this device’s clock.</p>
+      <p class="sr-only" id="exLive" aria-live="polite"></p>
+    </div>
+  </section>
+
   <section id="pethub" class="screen gd-screen ph-screen" hidden aria-labelledby="phTitle">
     <img class="gd-bg" id="phBg" alt="" aria-hidden="true" decoding="async" draggable="false">
     <div class="gd-wrap">
@@ -567,6 +595,8 @@
 <script src="src/merchant.js"></script>
 <script src="src/guildrules.js"></script>
 <script src="src/guild.js"></script>
+<script src="src/exprules.js"></script>
+<script src="src/expeditions.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

@@ -19,13 +19,16 @@
   const E = NODE ? require('./engine.js') : root.HU_ENGINE;
 
   // Routes the UI knows how to open. A destination is enabled only if the JSON says so AND a route exists for it.
-  const ROUTES = { 'pet-hub': 'pethub' };
+  const ROUTES = { 'pet-hub': 'pethub', 'expedition-board': 'expeditions' };
+  // Destinations the layout JSON still lists as planned but the game has since built. The key stays the same; the
+  // title and caption describe what it is now (assets/expeditions/expedition-rules.json names its guildDestinationId).
+  const ACTIVATED = { 'expedition-board': { title: 'Expedition Map', caption: 'Send heroes on timed expeditions for earned Gold and Training Marks.' } };
   const STATUS = { enabled: 'Open', planned: 'Planned' };
   function destinations(R) {
     R = R || RULES;
     return R.destinations.filter(d => d && typeof d.id === 'string' && typeof d.title === 'string').map(d => {
-      const open = d.availability === 'enabled' && !!ROUTES[d.id];
-      return { id: d.id, title: d.title, kind: d.kind, icon: d.icon || null, caption: d.caption || '', backdrop: d.backdrop || null,
+      const act = ACTIVATED[d.id] || null, open = (d.availability === 'enabled' || !!act) && !!ROUTES[d.id];
+      return { id: d.id, title: open && act ? act.title : d.title, kind: d.kind, icon: d.icon || null, caption: (open && act ? act.caption : d.caption) || '', backdrop: d.backdrop || null,
         route: open ? ROUTES[d.id] : null, status: open ? 'enabled' : 'planned', statusText: open ? STATUS.enabled : STATUS.planned };
     });
   }
