@@ -12,10 +12,9 @@ const pics = {};
 if (fs.existsSync(artDir)) for (const f of fs.readdirSync(artDir)) if (f.endsWith('.webp')) {
   pics[f.replace(/\.webp$/, '')] = 'data:image/webp;base64,' + fs.readFileSync(path.join(artDir, f)).toString('base64');
 }
-// Town background: inline the WebP still, drop the video (too big to inline), so the single file shows the still
+// Inline the Town painting. Its SVG/CSS motion is already self-contained.
 html = html.replace(/src="(assets\/town\/[^"]+\.webp)"/g,
   (_, f) => `src="data:image/webp;base64,${fs.readFileSync(path.join(root, f)).toString('base64')}"`);
-html = html.replace(/<video class="townbg townvid"[\s\S]*?<\/video>/, '');
 // Hero page stages: inlined too, keyed by hero id
 const stageDir = path.join(root, 'assets', 'hero-stages');
 const stages = {};
