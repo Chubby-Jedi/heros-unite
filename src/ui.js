@@ -44,7 +44,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'story', 'quests', 'soulforge', 'arena', 'arenaSetup', 'arenaFight', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -1678,7 +1678,7 @@
     if (running || !$('battle').hidden || !$('result').hidden || !$('squad').hidden || !$('arenaFight').hidden) return;
     const disk = diskSave(); if (!disk) return;
     save = AR.normalize(disk);
-    if (!$('arena').hidden) renderArena(); else if (!$('arenaSetup').hidden) { /* keep the draft; Start/Save checks freshness */ }
+    if (!$('arenaLobby').hidden) renderArena(); else if (!$('arenaSetup').hidden) { /* keep the draft; Start/Save checks freshness */ }
     else if (!$('soulforge').hidden) renderSoulforge(); else if (!$('hero').hidden) renderHero(); else if (!$('heroes').hidden) renderHeroes(); else if (!$('hub').hidden) renderHub();
     sfBadge();
   });
@@ -1711,7 +1711,7 @@
   }
   function openArena() {
     for (const [id, k] of [['arBg', 'colosseum-lobby'], ['asBg', 'colosseum-lobby'], ['arCrest', 'arena-crest'], ['asCrest', 'arena-crest'], ['afBg', 'colosseum-battle']]) { const im = $(id); if (!im.getAttribute('src')) im.src = arPic(k); }
-    arSel = null; show('arena'); renderArena(); $('arBack').focus({ preventScroll: true });
+    arSel = null; show('arenaLobby'); renderArena(); $('arBack').focus({ preventScroll: true });
   }
   function renderArena() {
     const a = arState(), src = AR.PRACTICE, rivals = src.list(save);
@@ -1807,7 +1807,7 @@
     const q = sel => e.target.closest(sel);
     let b;
     if (q('#asTown')) { arSel = null; show('hub'); renderHub(); return; }
-    if (q('#asBackArena') || q('#asCancel') || q('#asCancel2')) { const wasDef = arSel && arSel.mode === 'defense'; arSel = null; show('arena'); renderArena(); if (wasDef) toast('Defense unchanged.'); const f = $(wasDef ? 'arEditDef' : 'arBack'); if (f) f.focus(); return; }
+    if (q('#asBackArena') || q('#asCancel') || q('#asCancel2')) { const wasDef = arSel && arSel.mode === 'defense'; arSel = null; show('arenaLobby'); renderArena(); if (wasDef) toast('Defense unchanged.'); const f = $(wasDef ? 'arEditDef' : 'arBack'); if (f) f.focus(); return; }
     if (q('#asStart')) return arStart();
     if (q('#asSave')) return arSaveDefense();
     let focusSel = null;
@@ -1827,7 +1827,7 @@
       const r = AR.saveDefense(save, arSel.team, { expectSeq: arSel.seqAt, data: D });
       if (!r.ok) { if (r.reason === 'stale') arSel.seqAt = arState().seq; renderSetup(); return toast(r.reason === 'stale' ? 'That screen was out of date. Press Save Defense again.' : (r.errors && r.errors[0]) || 'Can’t save that defense.'); }
       save = r.save; P.store(store, save); arSel = null;
-      show('arena'); renderArena(); toast('Defense saved.'); const f = $('arEditDef'); if (f) f.focus();
+      show('arenaLobby'); renderArena(); toast('Defense saved.'); const f = $('arEditDef'); if (f) f.focus();
     } finally { arBusy = false; }
   }
   function arStart() {
@@ -1837,7 +1837,7 @@
       if (!arFresh()) { arSel.seqAt = arState().seq; renderSetup(); return toast('Arena changed in another tab. Check the setup and press Start Battle again.'); }
       const live = AR.PRACTICE.get(arSel.rival.id), listed = live && AR.PRACTICE.list(save).some(x => x.id === live.id);
       if (!live || !listed || live.version !== arSel.rival.version) { // the opponent changed under the preview: show the new one, ask again
-        if (!live || !listed) { arSel = null; show('arena'); renderArena(); return toast('That opponent is no longer listed. Nothing was spent.'); }
+        if (!live || !listed) { arSel = null; show('arenaLobby'); renderArena(); return toast('That opponent is no longer listed. Nothing was spent.'); }
         arSel.rival = live; arSel.seqAt = arState().seq; renderSetup(); return toast('The opponent’s team changed. Check it and press Start Battle again.');
       }
       const r = AR.startMatch(save, { rivalId: arSel.rival.id, version: arSel.rival.version, team: arSel.team, expectSeq: arSel.seqAt, seed: Math.floor(cryptoRng() * 4294967295) + 1, at: Date.now() }, { data: D });
@@ -1927,14 +1927,14 @@
   $('afSpeed').addEventListener('click', () => { if (!arFight) return; arFight.speed = arFight.speed >= 4 ? 1 : arFight.speed * 2; $('afSpeed').textContent = `Speed ${arFight.speed}×`; });
   $('afSkip').addEventListener('click', () => { if (arFight && !arFight.done) arEnd(); });
   $('afResult').addEventListener('click', e => {
-    if (e.target.closest('#afBack')) { arFight = null; show('arena'); renderArena(); }
-    else if (e.target.closest('#afAgain')) { const id = arFight.match.rivalId; arFight = null; show('arena'); renderArena();
+    if (e.target.closest('#afBack')) { arFight = null; show('arenaLobby'); renderArena(); }
+    else if (e.target.closest('#afAgain')) { const id = arFight.match.rivalId; arFight = null; show('arenaLobby'); renderArena();
       if (AR.PRACTICE.list(save).some(r => r.id === id)) openSetup('attack', id); }
   });
   // ---- Lobby buttons and the log -------------------------------------------------------------------------
   $('goArena').addEventListener('click', openArena);
   $('arBack').addEventListener('click', () => { show('hub'); renderHub(); });
-  $('arena').addEventListener('click', e => {
+  $('arenaLobby').addEventListener('click', e => {
     const at = e.target.closest('[data-attack]'); if (at) return openSetup('attack', at.dataset.attack);
     if (e.target.closest('#arEditDef')) return openSetup('defense');
   });
