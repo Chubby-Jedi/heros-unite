@@ -296,7 +296,7 @@
     healer: { pic: 'tree', pack: PACK.healer, parts: arm([350, 350], 'raise') },
     drummer: { pic: 'goblin', pack: PACK.drummer, poses: packed('drummer', ['anticipation>windup', 'windup>release', 'strike>followthrough', 'followthrough>settle']) },
     mage: { pic: 'mishi', pack: PACK.mage, poses: packed('mage', ['windup>release', 'cast>followthrough']) },
-    guard: { pic: 'bear' }, spark: { pic: 'bunny' },
+    guard: { pic: 'bear', motion: true }, spark: { pic: 'bunny', motion: true },
     // portrait: <pic>-portrait.webp, the painted portrait used in detail panels. pal: true plays only when its bond fires.
     wickett: { pic: 'wickett', pack: PACK.wickett, poses: packed('wickett'), portrait: true },
     dockjaw: { pic: 'dockjaw', pack: PACK.dockjaw, poses: packed('dockjaw'), portrait: true },
@@ -317,7 +317,8 @@
       const file = k => (root.HU_PICS && root.HU_PICS[k]) || 'assets/art/' + k + '.webp';
       // pose frames (<pic>-windup.webp, -strike.webp, -hit.webp) sit stacked on top, hidden until ui.js flips to them
       const poses = poseNames(P).map(n => img(file(P.pic + '-' + n), `pose pz-${n}`)).join('');
-      const wrap = (still, extra) => `<span class="${cls || 'art'} pic${extra || ''}${P.flip ? ' flip' : ''}"><span class="rw"><span class="still">${still}</span>${poses}</span></span>`;
+      const motion = P.motion && (cls || '').split(' ').includes('palart') ? ` data-pal-motion="${id}"` : '';
+      const wrap = (still, extra) => `<span class="${cls || 'art'} pic${extra || ''}${P.flip ? ' flip' : ''}"${motion}><span class="rw"><span class="still">${still}</span>${poses}</span></span>`;
       if (!P.parts) return wrap(img(picSrc(id), 'pimg'));
       const parts = P.parts.map(q => img(file(P.pic + '-' + q.part), `part p-${q.part}`, `transform-origin:${(q.pivot[0] / 5.6).toFixed(2)}% ${(q.pivot[1] / 7.6).toFixed(2)}%`)).join('');
       return wrap(img(file(P.pic + '-base'), 'pimg') + parts, ' rigged');

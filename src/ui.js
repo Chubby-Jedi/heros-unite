@@ -1,6 +1,6 @@
 // Heros Unite interface: squad select, battle board, result screen. All rules live in engine.js.
 {
-  const D = window.HU_DATA, E = window.HU_ENGINE, P = window.HU_PROGRESS, S = window.HU_SPRITES;
+  const D = window.HU_DATA, E = window.HU_ENGINE, P = window.HU_PROGRESS, S = window.HU_SPRITES, PM = window.HU_PAL_MOTION;
   const SC = window.HU_CAMPAIGN, ART = window.HU_STORY_ART, P2 = window.HU_STORY_P2 || null, VAR = window.HU_STORY_VAR || null, Q = window.HU_QUESTS, QCFG = window.HU_QUEST_TRACKS;
   const STEP = 0.05;
   const $ = id => document.getElementById(id);
@@ -229,8 +229,11 @@
     const d = heroDef(id);
     if (!d) {
       const p = D.pals.find(x => x.id === id);
-      return `<div class="info-art">${infoArt(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span>${p.bond ? '' : ` <span class="lv">Lv ${P.palLevel(save, p.id, D)}</span>`}</h3>
-        <p>${esc(p.passive)} ${esc(p.trigger)}</p>${p.bond ? palBondUI(p) : palTrain(p)}</div>`;
+      const tm = !!PM.of(p.id);
+      const art = tm ? `<div class="palstage">${S.svg(p.id, 'art palart')}</div>` : infoArt(p.id);
+      return `<div class="info-art">${art}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span>${p.bond ? '' : ` <span class="lv">Lv ${P.palLevel(save, p.id, D)}</span>`}</h3>
+        <p>${esc(p.passive)} ${esc(p.trigger)}</p>${p.bond ? palBondUI(p) : palTrain(p)}
+        ${tm ? `<p><button class="trainb" data-palpreview="${esc(p.id)}" ${REDUCE ? 'aria-disabled="true"' : ''}>▶ Preview ${esc(nm(p))}'s reaction</button></p>` : ''}</div>`;
     }
     const pr = P.heroProgress(save, d.id);
     const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
@@ -260,12 +263,13 @@
   // Pal reaction preview (squad Pal tab): the trigger animation, then the optional hurt frame, on a little stage.
   // Cosmetic only; it never touches a battle.
   function previewPal(id) {
-    const def = S.PIC[id], box = $('info').querySelector('.info-art'); if (!def || !box) return;
+    const def = S.PIC[id], box = $('info').querySelector('.info-art'); if (palMotionReduced() || !def || !box) return;
     box.innerHTML = `<div class="palstage">${S.svg(id, 'art palart')}</div>`;
     const pic = box.querySelector('.pic'); pic.querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
     const p = D.pals.find(x => x.id === id);
     const ms = palPlay(pic, def, p && p.bond && p.bond.kind === 'bubble');
-    setTimeout(() => { if (!pic.isConnected || !def.poses.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
+    if (!def.poses?.hurt) return;
+    setTimeout(() => { if (!pic.isConnected || !def.poses?.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
       if (el) { track(el, [[0, 1], [h[1] * 2 - 0.3, 1], [h[1] * 2, 0]], h[1] * 2); track(pic.querySelector('.still'), [[0, 0], [h[1] * 2 - 0.3, 0], [h[1] * 2, 1]], h[1] * 2); } }, ms + 250);
   }
   function palTrain(p) {
@@ -779,9 +783,54 @@
     if (ev.bond === 'bubble') ring(c.x, c.y - c.w * 0.3, '#8ff0ff', c.w * 1.2, 520);
     setTimeout(() => el.remove(), ms + dur(120));
   }
+  const palMotionReduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const originalPalMotion = new WeakMap();
+  function stopOriginalPal(pic) {
+    const a = originalPalMotion.get(pic);
+    if (!a) return;
+    originalPalMotion.delete(pic);
+    a.body?.cancel(); a.fx?.cancel(); a.draw.remove();
+  }
+  function playOriginalPal(pic, kind) {
+    const m = PM.of(kind), body = pic?.querySelector('.rw');
+    if (!m || !body || palMotionReduced()) return 0;
+    stopOriginalPal(pic);
+    const draw = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    draw.setAttribute('class', `pm-effect pm-effect-${kind}`);
+    draw.setAttribute('viewBox', '0 0 100 100');
+    draw.setAttribute('aria-hidden', 'true');
+    draw.setAttribute('focusable', 'false');
+    draw.innerHTML = m.art;
+    pic.appendChild(draw);
+    const motion = { draw, body: anim(body, m.body, m.ms, { easing: 'linear' }), fx: anim(draw, m.fx, m.ms) };
+    if (!motion.body) { draw.remove(); return 0; }
+    originalPalMotion.set(pic, motion);
+    const end = () => {
+      if (originalPalMotion.get(pic) === motion) stopOriginalPal(pic);
+    };
+    motion.body.finished.then(end, end);
+    return dur(m.ms);
+  }
+  function originalPalReact(ev) {
+    const kind = PM.cueFor(B.pal.id, ev);
+    if (!refs || B.ow || !kind || palMotionReduced()) return;
+    const host = kind === 'guard' ? ev.target : B.heroes.find(h => h.alive)?.id;
+    if (!host) return;
+    const c = centerOf(host, .91); if (!c) return;
+    const w = Math.min(140, c.w * .85);
+    const x = Math.min(refs.arena.clientWidth - w * .56, Math.max(w * .58, c.x - c.w * .53));
+    const el = spawn(S.svg(kind, 'art palart'), 'palfx pm-battle', x, c.y);
+    el.style.width = w + 'px'; el.dataset.palReaction = kind;
+    const pic = el.querySelector('.pic'), ms = playOriginalPal(pic, kind);
+    if (!ms) { el.remove(); return; }
+    const fad = anim(el, [{ opacity: .2 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .84 }, { opacity: 0 }], PM.of(kind).ms);
+    const clear = () => { stopOriginalPal(pic); el.remove(); };
+    if (fad) fad.finished.then(clear, clear); else clear();
+  }
   // Plays a Pal's frames on the render clock and returns the ms until it's done. fromAction starts on the action pose.
   // A frame whose image is missing or broken shows the idle picture instead.
   function palPlay(pic, def, fromAction) {
+    if (def?.motion && pic?.dataset.palMotion) return playOriginalPal(pic, pic.dataset.palMotion);
     if (!pic || !def || !def.poses || REDUCE) return dur(600);
     if (!fromAction) { posePlay(pic, def, false, null); return dur(POSE_MS); }
     const F = def.poses.attack, ai = F.findIndex(f => f[0] === def.poses.action), list = F.slice(ai), tot = list.reduce((t, f) => t + f[1], 0), ms = POSE_MS * (1 - POSE_HIT);
@@ -989,6 +1038,7 @@
         case 'death': { const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#ffffff', c.w, 500); break; }
         case 'pal': {
           if (ev.bond) { palReact(ev); break; }
+          originalPalReact(ev);
           const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
         case 'wave': buildFoes(true); break;
         case 'foe-down': {
@@ -999,7 +1049,10 @@
         case 'fx': {
           const fs = isFoe(ev.source) ? ev.source : 'boss'; // the foe that did it, or the one being hit
           const bc = centerOf(fs);
-          if (ev.fx === 'ward-up' && bc) ring(bc.x, bc.y, '#8fd3ff', bc.w * 1.1, 700);
+          if (ev.fx === 'ward-up') {
+            if (bc) ring(bc.x, bc.y, '#8fd3ff', bc.w * 1.1, 700);
+            originalPalReact(ev);
+          }
           else if (ev.fx === 'pulse') {
             const me = centerOf(ev.source); const h = B.heroes.find(x => x.id === ev.source);
             if (me && bc && h) { const f = ev.n / Math.max(1, h.green.pulses - 1), x = me.x + (bc.x - bc.w * 0.2 - me.x) * f, y = me.y + (bc.y - me.y) * f; burst(x, y, '#ff4fc8', bc.w * 0.35, 380); ring(x, y, '#ffc4f0', bc.w * 0.3, 380); }
@@ -2418,10 +2471,13 @@
   // Stop any reaction that is still playing or queued: switching Pals or leaving never leaves effects behind.
   function phStop() {
     clearTimeout(phTimer); phTimer = 0;
-    const st = $('phStage'); if (st) st.querySelectorAll('*').forEach(el => el.getAnimations && el.getAnimations().forEach(a => a.cancel()));
+    const st = $('phStage');
+    if (!st) return;
+    const pic = st.querySelector('[data-pal-motion]'); if (pic) stopOriginalPal(pic);
+    st.querySelectorAll('*').forEach(el => el.getAnimations && el.getAnimations().forEach(a => { if (!a.animationName) a.cancel(); }));
   }
-  // A reaction preview exists only for Pals with real animation frames (today Jakob and Sizzle).
-  const phCanPreview = id => !!(S.PIC[id] && S.PIC[id].poses && S.PIC[id].poses.attack);
+  // The original two animate their painted sprites; Jakob and Sizzle retain their pose packs.
+  const phCanPreview = id => !!(PM.of(id) || S.PIC[id]?.poses?.attack);
   const PH_WHY = { 'max-level': () => 'Max level: nothing left to train.', 'bad-cost': () => 'Training cost can’t be read, so nothing can be spent.',
     'no-marks': v => `Training costs ${v.cost} ${markName('pal')}; you have ${v.marks}. Pal quests on the Quest board pay them.` };
   function renderPetHub() {
@@ -2450,11 +2506,12 @@
         ${S.svg(q.id, 'ph-face', true)}<span><b>${esc(q.name)}</b><small>${esc(q.type)}${q.trainable ? ` · Lv ${q.level}` : ''}${save.lastPal === q.id ? ' · in squad' : ''}</small></span></button>`).join('');
   }
   function phPreview() {
-    if (REDUCE || !phCanPreview(phSel)) return;
+    if (palMotionReduced() || !phCanPreview(phSel)) return;
     phStop();
     const def = S.PIC[phSel], pic = $('phStage').querySelector('.pic'); if (!pic) return;
     const p = D.pals.find(x => x.id === phSel), ms = palPlay(pic, def, p && p.bond && p.bond.kind === 'bubble');
-    phTimer = setTimeout(() => { if (!pic.isConnected || !def.poses.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
+    if (!def.poses?.hurt) return;
+    phTimer = setTimeout(() => { if (!pic.isConnected || !def.poses?.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
       if (el) { track(el, [[0, 1], [h[1] * 2 - 0.3, 1], [h[1] * 2, 0]], h[1] * 2); track(pic.querySelector('.still'), [[0, 0], [h[1] * 2 - 0.3, 0], [h[1] * 2, 1]], h[1] * 2); } }, ms + 250);
   }
   function phAskTrain() {
