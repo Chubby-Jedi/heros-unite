@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "tuningStatus": "playtest-defaults",
+  "title": "Expedition Map",
+  "guildDestinationId": "expedition-board",
+  "art": "assets/expeditions/guild-expedition-map.webp",
+  "canvas": {
+    "width": 1536,
+    "height": 1024
+  },
+  "rules": {
+    "heroesPerMission": 1,
+    "allowDuplicateActiveHero": false,
+    "globalDispatchCap": null,
+    "maxDurationMinutes": 240,
+    "powerSource": "heroCardPvE",
+    "payoutFormula": "floor(base*min(heroPower,targetPower)/targetPower)",
+    "dispatchCost": 0,
+    "timerContinuesOffline": true,
+    "releaseHeroAtCompletion": true,
+    "oneStartPerSitePerUtcDay": true,
+    "carryOverUnclaimed": true,
+    "heroCanFightNormally": true
+  },
+  "autoSend": {
+    "candidatePool": "all owned/free heroes",
+    "optimizer": "max pairs, max full payouts, max sum of payout ratios",
+    "requiresConfirmation": true
+  },
+  "missions": [
+    {
+      "id": "guild-crossing",
+      "name": "Guild Crossing",
+      "description": "Carry sealed supply orders to the river wardens.",
+      "minutes": 30,
+      "targetPower": 1600,
+      "rewards": {
+        "gold": 20
+      },
+      "pin": {
+        "x": 49,
+        "y": 42
+      }
+    },
+    {
+      "id": "goldleaf-grove",
+      "name": "Goldleaf Grove",
+      "description": "Gather sap and remedies beneath the oldest canopy.",
+      "minutes": 45,
+      "targetPower": 1900,
+      "rewards": {
+        "palMarks": 2
+      },
+      "pin": {
+        "x": 17,
+        "y": 42
+      }
+    },
+    {
+      "id": "mossgate-aqueduct",
+      "name": "Mossgate Aqueduct",
+      "description": "Inspect the stone channels and clear driftwood from the gates.",
+      "minutes": 60,
+      "targetPower": 2200,
+      "rewards": {
+        "gold": 38
+      },
+      "pin": {
+        "x": 14,
+        "y": 21
+      }
+    },
+    {
+      "id": "emberstone-quarry",
+      "name": "Emberstone Quarry",
+      "description": "Recover a stranded survey kit from the abandoned lifts.",
+      "minutes": 75,
+      "targetPower": 2500,
+      "rewards": {
+        "gold": 46,
+        "heroMarks": 2
+      },
+      "pin": {
+        "x": 17,
+        "y": 66
+      }
+    },
+    {
+      "id": "copperwake-ferry",
+      "name": "Copperwake Ferry",
+      "description": "Escort the quartermaster’s cargo across the narrows.",
+      "minutes": 90,
+      "targetPower": 2800,
+      "rewards": {
+        "gold": 60
+      },
+      "pin": {
+        "x": 46,
+        "y": 71
+      }
+    },
+    {
+      "id": "frostwatch-beacon",
+      "name": "Frostwatch Beacon",
+      "description": "Restock the lamps before the ridge fog rolls in.",
+      "minutes": 120,
+      "targetPower": 3200,
+      "rewards": {
+        "gold": 58,
+        "palMarks": 3
+      },
+      "pin": {
+        "x": 39,
+        "y": 17
+      }
+    },
+    {
+      "id": "sunken-archive",
+      "name": "Sunken Archive",
+      "description": "Retrieve waterproof route charts from the flooded rotunda.",
+      "minutes": 150,
+      "targetPower": 3600,
+      "rewards": {
+        "gold": 72,
+        "heroMarks": 3
+      },
+      "pin": {
+        "x": 82,
+        "y": 42
+      }
+    },
+    {
+      "id": "violet-observatory",
+      "name": "Violet Observatory",
+      "description": "Bring back readings from the old rift instruments.",
+      "minutes": 180,
+      "targetPower": 4100,
+      "rewards": {
+        "gold": 90,
+        "heroMarks": 3
+      },
+      "pin": {
+        "x": 66,
+        "y": 20
+      }
+    },
+    {
+      "id": "riftglass-crater",
+      "name": "Riftglass Crater",
+      "description": "Survey the resonant fissure and record safe passages.",
+      "minutes": 210,
+      "targetPower": 4650,
+      "rewards": {
+        "gold": 105,
+        "palMarks": 4
+      },
+      "pin": {
+        "x": 87,
+        "y": 21
+      }
+    },
+    {
+      "id": "ashen-citadel",
+      "name": "Ashen Citadel",
+      "description": "Recover the guild’s old field journal before the embers cover it.",
+      "minutes": 240,
+      "targetPower": 5250,
+      "rewards": {
+        "gold": 140,
+        "heroMarks": 4
+      },
+      "pin": {
+        "x": 86,
+        "y": 74
+      }
+    }
+  ]
+}

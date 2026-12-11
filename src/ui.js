@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD, MC = window.HU_MERCHANT, GH = window.HU_GUILD;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD, MC = window.HU_MERCHANT, GH = window.HU_GUILD, XP = window.HU_EXPEDITIONS;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -55,7 +55,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'onboard', 'outworld', 'merchant', 'guild', 'pethub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'onboard', 'outworld', 'merchant', 'guild', 'pethub', 'expeditions', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     syncTownMotion();
   }
@@ -2379,14 +2379,14 @@
   // path back (Pet Hub -> Guild -> Town). Browsing never writes the save; only a confirmed Pal training does.
   const gdPic = src => (src && window.HU_GUILD_PICS && HU_GUILD_PICS[src]) || src;
   let phSel = null, phQuote = null, phTimer = 0, phLock = 0;
-  const onGuildScreen = () => !$('guild').hidden || !$('pethub').hidden;
+  const onGuildScreen = () => !$('guild').hidden || !$('pethub').hidden || !$('expeditions').hidden;
   // History entries carry this page load's id: after a reload the old entries are ignored (they act like Town), so
   // Back never jumps into a screen from before the reload. A reload always starts on Town.
   const GH_SID = Math.random().toString(36).slice(2);
   const ghAt = st => (st && st.sid === GH_SID && st.hu) || null;
   if (history.state && history.state.hu) history.replaceState(null, '');
-  function openGuild(fromHistory) {
-    phStop();
+  function openGuild(fromHistory, focusRoute) {
+    phStop(); exStop();
     const G = GH.RULES, me = GH.identity();
     $('gdBg').src = gdPic(G.guild.landscape); $('gdCrest').src = gdPic(me.crest); $('gdLedger').src = gdPic(G.extras.dailyLedgerIcon);
     $('gdTitle').textContent = me.title; $('gdSub').textContent = `${me.title} / ${me.subtitle}: no guild joined yet`;
@@ -2396,7 +2396,7 @@
           : `<span class="gd-planned" aria-label="${esc(d.title)}: planned, not built yet">Planned</span>`}</li>`).join('');
     show('guild');
     if (!fromHistory && ghAt(history.state) !== 'guild') history.pushState({ hu: 'guild', sid: GH_SID }, '');
-    const go = $('gdList').querySelector('[data-gdroute]'); (go || $('gdBack')).focus({ preventScroll: true });
+    const go = $('gdList').querySelector(`[data-gdroute="${focusRoute || 'pethub'}"]`) || $('gdList').querySelector('[data-gdroute]'); (go || $('gdBack')).focus({ preventScroll: true });
   }
   function openPetHub(fromHistory) {
     const pet = GH.destinations().find(d => d.route === 'pethub');
@@ -2407,11 +2407,12 @@
     const b = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (b) b.focus({ preventScroll: true });
   }
   // Back buttons walk the history we added, so the browser's own Back/Forward stay in step.
-  const guildBack = () => { phStop(); if (ghAt(history.state)) history.back(); else goHub(); };
+  const guildBack = () => { phStop(); exStop(); if (ghAt(history.state)) history.back(); else goHub(); };
   window.addEventListener('popstate', e => {
     const at = ghAt(e.state);
-    if (!$('pethub').hidden && at !== 'pethub') return at === 'guild' ? openGuild(true) : goHub();
-    if (!$('guild').hidden && at !== 'guild') return at === 'pethub' ? openPetHub(true) : goHub();
+    if (!$('pethub').hidden && at !== 'pethub') return at === 'guild' ? openGuild(true, 'pethub') : goHub();
+    if (!$('expeditions').hidden && at !== 'expeditions') { exStop(); return at === 'guild' ? openGuild(true, 'expeditions') : goHub(); }
+    if (!$('guild').hidden && at !== 'guild') return at === 'pethub' ? openPetHub(true) : at === 'expeditions' ? openExpeditions(true) : goHub();
     if (!$('hub').hidden && at === 'guild') return openGuild(true); // browser Forward from Town
   });
   // Stop any reaction that is still playing or queued: switching Pals or leaving never leaves effects behind.
@@ -2478,7 +2479,7 @@
   $('goGuild').addEventListener('click', () => openGuild(false));
   $('gdBack').addEventListener('click', guildBack);
   $('phBack').addEventListener('click', guildBack);
-  $('gdList').addEventListener('click', e => { const b = e.target.closest('[data-gdroute]'); if (b && b.dataset.gdroute === 'pethub') openPetHub(false); });
+  $('gdList').addEventListener('click', e => { const b = e.target.closest('[data-gdroute]'); if (!b) return; if (b.dataset.gdroute === 'pethub') openPetHub(false); else if (b.dataset.gdroute === 'expeditions') openExpeditions(false); });
   $('pethub').addEventListener('click', e => {
     const pb = e.target.closest('[data-phpal]');
     if (pb) { phSel = pb.dataset.phpal; phQuote = null; renderPetHub(); const f = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (f) f.focus(); return; }
@@ -2495,7 +2496,174 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !onGuildScreen()) return;
     if (phQuote && !$('pethub').hidden) { e.preventDefault(); phQuote = null; renderPetHub(); const t = $('phTrain'); if (t) t.focus(); return; }
+    if (!$('expeditions').hidden && exMode.kind !== 'none') { e.preventDefault(); exClosePanel(); return; }
     e.preventDefault(); guildBack();
+  });
+
+  // ---------------- Expedition Map (expeditions.js): personal timed expeditions, reached from the Guild ----------------
+  // Browsing (map, list, panels, Auto Send preview) never writes the save. Only Send / Send All / Claim write, each from
+  // the latest stored save, and a failed write shows nothing as sent or paid.
+  const exPic = src => (src && window.HU_EXP_PICS && HU_EXP_PICS[src]) || src;
+  let exMode = { kind: 'none' }, exTimer = null, exSig = '', exLock = 0;
+  const exHeroes = () => D.heroes.filter(d => SF.owns(save, d.id, D)).map(d => ({ id: d.id, power: heroPower(d) }));
+  const exView = () => XP.view(save, Date.now(), exHeroes());
+  const exDur = m => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);
+  const exClock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(x => String(x).padStart(2, '0')).join(':'); };
+  const exResName = (k, n) => k === 'gold' ? 'Gold' : markName(k === 'heroMarks' ? 'hero' : 'pal').replace(/s$/, n === 1 ? '' : 's');
+  const exResIcon = k => k === 'gold' ? '<b class="ic gold">●</b>' : markIcon(k === 'heroMarks' ? 'hero' : 'pal');
+  const exRew = (r, base) => Object.keys(base || r).map(k => `<span class="ex-res">${exResIcon(k)} <b>${fmt(r[k] || 0)}</b>${base && base[k] !== r[k] ? `<small> of ${fmt(base[k])}</small>` : ''} ${esc(exResName(k, base ? base[k] : r[k]))}</span>`).join('');
+  const exPct = bps => `${Math.floor(bps / 100)}%`;
+  const exHeroName = id => { const d = heroDef(id); return d ? nm(d) : id; };
+  const EX_STATUS = { available: ['Available', '◆'], active: ['In progress', '⏳'], ready: ['Ready to claim', '★'], done: ['Completed today', '✓'] };
+  const exStatusText = s => s.status === 'active' ? `${EX_STATUS.active[0]} · <span data-ex-left="${s.run.completesAt}">${exClock(s.left)}</span>` : EX_STATUS[s.status][0];
+  const EX_WHY = { stale: 'Something changed since this preview (another tab?). Here is a fresh one; nothing was sent.', 'new-day': 'A new UTC day started. Here is a fresh preview; nothing was sent.',
+    changed: 'A hero’s Power or a site changed. Here is a fresh preview; nothing was sent.', 'site-busy': 'That site isn’t available any more. Nothing was sent.', 'hero-busy': 'That hero is already away. Nothing was sent.',
+    'not-owned': 'That hero isn’t in your roster. Nothing was sent.', conflict: 'Two picks clash. Nothing was sent.', clock: 'The device clock can’t be read. Nothing was changed.', empty: 'Nothing to send.' };
+  function exStop() { clearInterval(exTimer); exTimer = null; }
+  function openExpeditions(fromHistory) {
+    phStop(); const base = diskSave(); if (base) save = base;
+    const d = GH.destinations().find(x => x.route === 'expeditions');
+    if (d && d.icon) $('exIcon').src = gdPic(d.icon);
+    if (!$('exArt').getAttribute('src') && $('exArt').isConnected) $('exArt').src = exPic(XP.RULES.art);
+    exMode = { kind: 'none' }; show('expeditions'); renderExpeditions();
+    if (!fromHistory) history.pushState({ hu: 'expeditions', sid: GH_SID }, '');
+    $('exBack').focus({ preventScroll: true });
+    exStop(); exTimer = setInterval(exTick, 1000);
+  }
+  // Countdowns tick in place; when a run finishes (or the UTC day turns) the screen re-renders from the save.
+  function exTick() {
+    if ($('expeditions').hidden) return exStop();
+    const v = exView(); if (!v.ok) return;
+    const sig = v.day + '|' + v.sites.map(x => x.status).join(',');
+    if (sig !== exSig) return renderExpeditions(true);
+    document.querySelectorAll('#expeditions [data-ex-left]').forEach(el => { el.textContent = exClock(+el.dataset.exLeft - v.now); });
+    const r = $('exRoll'); if (r) r.textContent = exClock(v.toRollover);
+  }
+  function renderExpeditions(keepFocus) {
+    const v = exView();
+    if (!v.ok) { $('exSum').textContent = 'The device clock can’t be read, so expeditions are paused. Nothing was changed.'; return; }
+    exSig = v.day + '|' + v.sites.map(x => x.status).join(',');
+    const n = st => v.sites.filter(x => x.status === st).length;
+    $('exSum').innerHTML = `<b>${n('active')}</b> in progress · <b>${v.ready.length}</b> ready to claim · <b>${n('available')}</b> available · <b>${v.free.length}</b> of ${v.owned.length} heroes free · new daily starts in <span id="exRoll">${exClock(v.toRollover)}</span> (00:00 UTC)`;
+    $('exClaimAll').textContent = v.ready.length ? `Claim All (${v.ready.length})` : 'Claim All';
+    $('exClaimAll').setAttribute('aria-disabled', String(!v.ready.length));
+    $('exAuto').setAttribute('aria-disabled', String(!(n('available') && v.free.length)));
+    const sel = exMode.site;
+    $('exPins').innerHTML = v.sites.map((x, i) => `<button class="ex-pin st-${x.status}${sel === x.id ? ' on' : ''}" type="button" data-exsite="${esc(x.id)}" style="left:${x.pin.x}%;top:${x.pin.y}%"
+        aria-label="${i + 1}. ${esc(x.name)}: ${EX_STATUS[x.status][0]}"><span class="ex-num">${i + 1}</span><span class="ex-pl"><b>${esc(x.name)}</b><small><span aria-hidden="true">${EX_STATUS[x.status][1]}</span> ${exStatusText(x)}</small></span></button>`).join('');
+    $('exList').innerHTML = v.sites.map((x, i) => `<li class="ex-row st-${x.status}${sel === x.id ? ' on' : ''}">
+        <span class="ex-num">${i + 1}</span>
+        <div class="ex-rt"><b>${esc(x.name)}</b><small>${exDur(x.minutes)} · full payout at Power ${fmt(x.targetPower)}</small><span class="ex-rr">${x.run ? exRew(x.run.reward) : exRew(x.rewards)}</span></div>
+        <span class="ex-st"><span aria-hidden="true">${EX_STATUS[x.status][1]}</span> ${exStatusText(x)}${x.run ? `<small>${esc(exHeroName(x.run.hero))}</small>` : ''}</span>
+        ${x.status === 'ready' ? `<button class="gd-go ex-claim" type="button" data-exclaim="${esc(x.run.id)}">Claim</button>` : `<button class="gd-back" type="button" data-exsite="${esc(x.id)}" aria-label="Open ${esc(x.name)}">Open</button>`}</li>`).join('')
+      + v.orphans.map(r => `<li class="ex-row st-${r.completesAt <= v.now ? 'ready' : 'active'}"><span class="ex-num">·</span><div class="ex-rt"><b>Retired route</b><small>${esc(exHeroName(r.hero))}</small><span class="ex-rr">${exRew(r.reward)}</span></div>
+        ${r.completesAt <= v.now ? `<button class="gd-go ex-claim" type="button" data-exclaim="${esc(r.id)}">Claim</button>` : `<span class="ex-st">⏳ <span data-ex-left="${r.completesAt}">${exClock(r.completesAt - v.now)}</span></span>`}</li>`).join('');
+    exRenderPanel(v);
+    if (keepFocus && exMode.focus) { const f = document.querySelector(exMode.focus); if (f) f.focus({ preventScroll: true }); }
+  }
+  function exRenderPanel(v) {
+    const P2 = $('exPanel');
+    if (exMode.kind === 'auto') return exRenderAuto(v);
+    const x = exMode.kind === 'site' && v.sites.find(s => s.id === exMode.site);
+    if (!x) {
+      P2.innerHTML = `<h3 id="exPanelH">Plan an expedition</h3><p>Pick a site on the map or in the list to see its time, the Power needed for a full payout, and which heroes can go. <b>Auto Send</b> proposes a whole batch for you to check first.</p>
+        <p class="hp-note">${v.owned.length ? `A weaker hero can still go: the reward scales with Power (rounded down per reward).` : 'You don’t own any heroes yet. Recruit one in the Soulforge, then come back.'}</p>`;
+      return;
+    }
+    const idx = v.sites.indexOf(x) + 1;
+    let body = `<p class="ex-kind"><span aria-hidden="true">${EX_STATUS[x.status][1]}</span> ${EX_STATUS[x.status][0]} · Site ${idx}</p><h3 id="exPanelH">${esc(x.name)}</h3><p class="ex-desc">${esc(x.description || '')}</p>
+      <ul class="ex-facts"><li><span>Time</span><b>${exDur(x.minutes)}</b></li><li><span>Full payout at</span><b>Power ${fmt(x.targetPower)}</b></li><li><span>Full reward</span><b>${exRew(x.rewards)}</b></li></ul>`;
+    if (x.status === 'active' || x.status === 'ready') {
+      const r = x.run;
+      body += `<div class="ex-run"><p><b>${esc(exHeroName(r.hero))}</b> went with Power ${fmt(r.power)} (${exPct(XP.fractionBps(r.power, r.target))} payout).</p>
+        <p>Reward locked in: ${exRew(r.reward, r.base)}</p>
+        ${x.status === 'active' ? `<p>Back in <b data-ex-left="${r.completesAt}">${exClock(x.left)}</b> · ${esc(new Date(r.completesAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))} your time. ${esc(exHeroName(r.hero))} can still fight and train meanwhile.</p>`
+          : `<button class="gd-go" type="button" id="exClaimOne" data-exclaim="${esc(r.id)}">Claim reward</button>`}</div>`;
+    } else if (x.status === 'done') {
+      body += `<p class="ex-run">Already run today. It opens again at 00:00 UTC, in <b data-ex-left="${v.now + v.toRollover}">${exClock(v.toRollover)}</b>.</p>`;
+    } else {
+      const cs = XP.candidates(v, x.id);
+      if (!cs.length) body += `<p class="ex-run">${v.owned.length ? 'Every hero is out on an expedition. They come back as their runs finish.' : 'You don’t own any heroes yet.'}</p>`;
+      else {
+        const pick = cs.find(q => q.hero === exMode.hero) || cs[0];
+        exMode.quote = pick; exMode.rev = v.rev; exMode.day = v.day;
+        body += `<h4 id="exPickH">Choose a hero</h4><div class="ex-heroes" role="radiogroup" aria-labelledby="exPickH">${cs.map(q => `<button type="button" role="radio" aria-checked="${q.hero === pick.hero}" class="ex-hero${q.hero === pick.hero ? ' on' : ''}${q.full ? ' full' : ''}" data-exhero="${esc(q.hero)}" tabindex="${q.hero === pick.hero ? 0 : -1}">
+            ${S.svg(q.hero, 'face', true)}<span><b>${esc(exHeroName(q.hero))}</b><small>Power ${fmt(q.power)} · ${q.full ? 'full payout' : `${exPct(q.bps)} payout`}</small></span></button>`).join('')}</div>
+          <div class="ex-quote" aria-live="polite"><p>Your Power <b>${fmt(pick.power)}</b> of ${fmt(pick.target)} needed → <b>${pick.full ? '100%' : exPct(pick.bps)}</b> payout</p><p>You’d earn ${exRew(pick.reward, pick.base)}</p></div>
+          <button class="gd-go ex-send" type="button" id="exSend">Send ${esc(exHeroName(pick.hero))} · ${exDur(pick.minutes)}</button>`;
+      }
+    }
+    P2.innerHTML = body;
+  }
+  function exRenderAuto(v) {
+    const avail = v.sites.filter(s => s.status === 'available');
+    const on = exMode.off ? avail.filter(s => !exMode.off.has(s.id)).map(s => s.id) : avail.map(s => s.id);
+    const plan = XP.plan(v, on);
+    exMode.plan = plan; exMode.rev = v.rev; exMode.day = v.day;
+    const full = plan.filter(q => q.full).length;
+    $('exPanel').innerHTML = `<h3 id="exPanelH">Auto Send</h3>
+      <p>A proposal, not a send: uncheck sites you want to keep for later, check the plan, then <b>Send All</b>. It fills as many sites as it can, then aims for the most full payouts, then the highest payouts overall.</p>
+      ${avail.length ? `<fieldset class="ex-checks"><legend>Sites to include (${on.length} of ${avail.length})</legend>${avail.map(s => `<label><input type="checkbox" data-exchk="${esc(s.id)}" ${on.includes(s.id) ? 'checked' : ''}> ${esc(s.name)} <small>${exDur(s.minutes)}</small></label>`).join('')}</fieldset>` : '<p class="ex-run">No site is available right now.</p>'}
+      ${plan.length ? `<ol class="ex-plan">${plan.map(q => { const m = v.sites.find(s => s.id === q.site); return `<li><b>${esc(m.name)}</b><span>${esc(exHeroName(q.hero))} · Power ${fmt(q.power)} / ${fmt(q.target)}</span><span>${exDur(q.minutes)} · ${q.full ? '100%' : exPct(q.bps)}</span><span class="ex-rr">${exRew(q.reward, q.base)}</span></li>`; }).join('')}</ol>
+        <p class="ex-plansum"><b>${plan.length}</b> expedition${plan.length === 1 ? '' : 's'} · <b>${full}</b> at full payout</p>
+        <div class="ph-qb"><button class="gd-go" type="button" id="exSendAll">Send All (${plan.length})</button><button class="gd-back" type="button" id="exAutoClose">Cancel</button></div>`
+      : `<p class="ex-run">${v.free.length ? 'Nothing to plan: no site is selected.' : 'No free heroes right now.'}</p><div class="ph-qb"><button class="gd-back" type="button" id="exAutoClose">Close</button></div>`}`;
+  }
+  function exClosePanel() {
+    const back = exMode.kind === 'site' ? `[data-exsite="${exMode.site}"]` : '#exAuto';
+    exMode = { kind: 'none' }; renderExpeditions();
+    const f = document.querySelector(`#exPins ${back}`) || $(back.slice(1)) || $('exBack'); if (f) f.focus({ preventScroll: true });
+  }
+  function exOpenSite(id, from) {
+    exMode = { kind: 'site', site: id, focus: from }; renderExpeditions();
+    $('exPanel').focus({ preventScroll: !matchMedia('(max-width:900px)').matches });
+    if (matchMedia('(max-width:900px)').matches) $('exPanel').scrollIntoView({ block: 'start' });
+  }
+  // One write: Send (one quote) or Send All (the plan), re-checked in full against the latest stored save.
+  function exDispatch(items) {
+    if (performance.now() < exLock) return; // just sent: a double click does nothing (a repeat would be stale anyway)
+    const base = diskSave() || save; save = base;
+    const r = XP.dispatch(base, { rev: exMode.rev, day: exMode.day, items }, Date.now(), exHeroes());
+    if (!r.ok) { toast(EX_WHY[r.reason] || 'Couldn’t send. Nothing was changed.'); renderExpeditions(); return; }
+    if (!P.store(store, r.save)) { save = base; renderExpeditions(); return toast('Couldn’t save, so nothing was sent. Free up browser storage and try again.'); }
+    save = r.save; exLock = performance.now() + 700;
+    const msg = r.runs.length === 1 ? `${exHeroName(r.runs[0].hero)} set out for ${XP.missionOf(r.runs[0].site).name}.` : `${r.runs.length} expeditions sent.`;
+    exMode = r.runs.length === 1 ? { kind: 'site', site: r.runs[0].site } : { kind: 'none' };
+    renderExpeditions(); toast(msg); $('exLive').textContent = ''; $('exLive').textContent = msg;
+    ($('exClaimAll').getAttribute('aria-disabled') === 'false' ? $('exClaimAll') : $('exAuto')).focus({ preventScroll: true });
+  }
+  function exClaim(ids) {
+    if (performance.now() < exLock) return;
+    const base = diskSave() || save; save = base;
+    const r = XP.claim(base, ids, Date.now());
+    if (!r.ok) { renderExpeditions(); return toast(r.reason === 'overflow' ? 'That reward would overflow your wallet. Nothing was paid.' : r.reason === 'not-ready' ? 'That expedition isn’t finished yet.' : 'Nothing is ready to claim.'); }
+    if (!P.store(store, r.save)) { save = base; renderExpeditions(); return toast('Couldn’t save, so nothing was paid. Free up browser storage and try again.'); }
+    save = r.save; exLock = performance.now() + 700;
+    const got = Object.entries(r.total).filter(([, n]) => n).map(([k, n]) => `${fmt(n)} ${exResName(k, n)}`).join(', ') || 'nothing (rounded down to 0)';
+    const msg = `Claimed ${r.runs.length} expedition${r.runs.length === 1 ? '' : 's'}: ${got}.`;
+    renderExpeditions(); toast(msg); $('exLive').textContent = ''; $('exLive').textContent = msg;
+    const f = $('exSend') || $('exAuto'); if (f) f.focus({ preventScroll: true });
+  }
+  $('exBack').addEventListener('click', guildBack);
+  $('exAuto').addEventListener('click', () => { if ($('exAuto').getAttribute('aria-disabled') === 'true') return toast('No free hero or no available site right now.'); exMode = { kind: 'auto' }; renderExpeditions(); $('exPanel').focus({ preventScroll: !matchMedia('(max-width:900px)').matches }); if (matchMedia('(max-width:900px)').matches) $('exPanel').scrollIntoView({ block: 'start' }); });
+  $('exClaimAll').addEventListener('click', () => { if ($('exClaimAll').getAttribute('aria-disabled') === 'true') return toast('Nothing is ready to claim yet.'); exClaim(null); });
+  $('expeditions').addEventListener('click', e => {
+    const site = e.target.closest('[data-exsite]'); if (site) return exOpenSite(site.dataset.exsite, `[data-exsite="${site.dataset.exsite}"]`);
+    const cl = e.target.closest('[data-exclaim]'); if (cl) return exClaim([cl.dataset.exclaim]);
+    const h = e.target.closest('[data-exhero]'); if (h) { exMode.hero = h.dataset.exhero; renderExpeditions(); const f = $('exPanel').querySelector(`[data-exhero="${exMode.hero}"]`); if (f) f.focus(); return; }
+    if (e.target.closest('#exSend')) return exMode.quote && exDispatch([exMode.quote]);
+    if (e.target.closest('#exSendAll')) return exMode.plan && exMode.plan.length && exDispatch(exMode.plan);
+    if (e.target.closest('#exAutoClose')) return exClosePanel();
+  });
+  $('expeditions').addEventListener('change', e => {
+    const c = e.target.closest('[data-exchk]'); if (!c) return;
+    exMode.off = exMode.off || new Set(); if (c.checked) exMode.off.delete(c.dataset.exchk); else exMode.off.add(c.dataset.exchk);
+    renderExpeditions(); const f = $('exPanel').querySelector(`[data-exchk="${c.dataset.exchk}"]`); if (f) f.focus();
+  });
+  $('expeditions').addEventListener('keydown', e => { // arrow keys move between hero choices (radio group)
+    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const bs = [...$('exPanel').querySelectorAll('[data-exhero]')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); const nx = bs[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length]; nx.click();
   });
   $('sfBack').addEventListener('click', () => { sfHideReveal(); show('hub'); renderHub(); });
   $('sfPulls').addEventListener('click', e => { const b = e.target.closest('[data-pull]'); if (b) doPull(b); });

@@ -11,18 +11,18 @@ const { starterSave } = require('./saves.js');
 const root = path.join(__dirname, '..');
 const withMarks = (n, s) => Object.assign(s || P.newSave(), { marks: { hero: 0, pal: n } });
 
-test('destinations: Pet Hub is the only open one; the rest are Planned with no route', () => {
+test('destinations: Pet Hub and Expedition Map are open; the rest are Planned with no route', () => {
   const ds = GD.destinations();
   assert.deepStrictEqual(ds.map(d => d.id), ['pet-hub', 'expedition-board', 'training-yard', 'rift-beacon']);
   const open = ds.filter(d => d.status === 'enabled');
-  assert.deepStrictEqual(open.map(d => [d.id, d.route]), [['pet-hub', 'pethub']]);
+  assert.deepStrictEqual(open.map(d => [d.id, d.route, d.title]), [['pet-hub', 'pethub', 'Pet Hub'], ['expedition-board', 'expeditions', 'Expedition Map']]);
   for (const d of ds.filter(d => d.status === 'planned')) { assert.strictEqual(d.route, null); assert.strictEqual(d.statusText, 'Planned'); }
 });
 
 test('destinations: an "enabled" entry without a known route stays Planned', () => {
   const R = JSON.parse(JSON.stringify(GD.RULES));
-  R.destinations[1].availability = 'enabled';
-  assert.strictEqual(GD.destinations(R)[1].status, 'planned');
+  R.destinations[2].availability = 'enabled'; // Training Yard: no screen yet
+  assert.strictEqual(GD.destinations(R)[2].status, 'planned');
 });
 
 test('identity: generic title, no fake guild name, not a member', () => {

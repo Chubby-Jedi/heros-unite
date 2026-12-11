@@ -61,12 +61,15 @@ for (const f of walk(path.join(root, 'assets', 'merchant'))) { if (/\.webp$/.tes
 // Awakening art: constellation backdrop, passive and stat icons, keyed by path in awakening-rules.json
 const awPics = {};
 for (const f of walk(path.join(root, 'assets', 'awakening'))) { if (/\.webp$/.test(f)) awPics[path.relative(root, f).split(path.sep).join('/')] = 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64'); }
+// Expedition Map art, keyed by path in expedition-rules.json (set from JS)
+const expPics = {};
+for (const f of walk(path.join(root, 'assets', 'expeditions'))) { if (/\.webp$/.test(f)) expPics[path.relative(root, f).split(path.sep).join('/')] = 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64'); }
 // Guild Hall art: skyhold, crest, destination icons, Pet Hub garden, keyed by path in guild-layout.json (set from JS)
 const guildPics = {};
 for (const f of walk(path.join(root, 'assets', 'guild'))) { if (/\.webp$/.test(f)) guildPics[path.relative(root, f).split(path.sep).join('/')] = 'data:image/webp;base64,' + fs.readFileSync(f).toString('base64'); }
 html = html.replace(/src="(assets\/(?:soulforge|arena|armies|outworld|merchant)\/[^"]+\.webp)"/g,
   (_, f) => `src="data:image/webp;base64,${fs.readFileSync(path.join(root, f)).toString('base64')}"`);
-html = html.replace(/<script src=/, () => `<script>window.HU_SOUL_PICS=${JSON.stringify(soulPics)};window.HU_ARENA_PICS=${JSON.stringify(arenaPics)};window.HU_ARMIES_PICS=${JSON.stringify(armiesPics)};window.HU_RELIC_PICS=${JSON.stringify(relicPics)};window.HU_OW_PICS=${JSON.stringify(owPics)};window.HU_AW_PICS=${JSON.stringify(awPics)};window.HU_GUILD_PICS=${JSON.stringify(guildPics)};window.HU_MERCHANT_PICS=${JSON.stringify(mcPics)};window.HU_PROFILE_PICS=${JSON.stringify(profilePics)};window.HU_GLYPH_PICS=${JSON.stringify(glyphPics)};window.HU_GEAR_PICS=${JSON.stringify(gearPics)};window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);
+html = html.replace(/<script src=/, () => `<script>window.HU_SOUL_PICS=${JSON.stringify(soulPics)};window.HU_ARENA_PICS=${JSON.stringify(arenaPics)};window.HU_ARMIES_PICS=${JSON.stringify(armiesPics)};window.HU_RELIC_PICS=${JSON.stringify(relicPics)};window.HU_OW_PICS=${JSON.stringify(owPics)};window.HU_AW_PICS=${JSON.stringify(awPics)};window.HU_GUILD_PICS=${JSON.stringify(guildPics)};window.HU_EXP_PICS=${JSON.stringify(expPics)};window.HU_MERCHANT_PICS=${JSON.stringify(mcPics)};window.HU_PROFILE_PICS=${JSON.stringify(profilePics)};window.HU_GLYPH_PICS=${JSON.stringify(glyphPics)};window.HU_GEAR_PICS=${JSON.stringify(gearPics)};window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);
 html = html.replace(/<script src="([^"]+)"><\/script>/g,
   (_, f) => `<script>\n${fs.readFileSync(path.join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script')}\n</script>`);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
