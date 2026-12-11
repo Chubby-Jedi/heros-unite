@@ -133,6 +133,16 @@
   }
   const relicB = (h, hook) => (h && h.relic && h.relic.hook === hook ? h.relic.bonus : 0);
 
+  // ---- Skins (outworld.js decides who has which skin bonus) ----------------------------------------------
+  // skin: { stat, pct } for the hero's equipped skin, or null. Applied once, after every other stat source (the
+  // "pre-skin" stats), before Pal and in-fight buffs. Only Story, the standalone Rift and Outworld pass skins.
+  const SKIN_STATS = { hp: 1, patk: 1, matk: 1, armor: 1, mdef: 1 };
+  function skinStats(st, skin) {
+    if (!skin || !SKIN_STATS[skin.stat] || !(skin.pct > 0) || !(skin.stat in st)) return st;
+    st[skin.stat] = round(st[skin.stat] * (1 + Math.min(1, skin.pct)));
+    return st;
+  }
+
   // A hero's ability tiers, in display order. Most heroes have all four; a kit can leave out green and blue
   // (the roster-expansion heroes have a basic, an ultimate and a passive instead).
   const ALL_TIERS = ['gray', 'green', 'blue', 'ult'];
@@ -169,6 +179,32 @@
   function lineupKey(lineup, palId, data) {
     return formationOrder(lineup, data).map(p => p.id + '@' + p.row).join(',') + '|' + palId;
   }
+
+  // ---- Outworld lineups (outworld.js holds the save side: ownership, ranks, rewards) ---------------------------
+  // Exactly five different known heroes. No rows, no row caps, no Pal. requires: 'str' | 'agi' | 'int' checks each
+  // hero's live data `main` (never role, damage type, highest stat or art). Entries are ids or { id }; anything else
+  // on an entry (a row from another mode) is ignored, never used.
+  const OW_SIZE = 5;
+  const owId = p => (typeof p === 'string' ? p : p && typeof p === 'object' ? p.id : undefined);
+  function validateOutworld(lineup, data, requires) {
+    data = data || DEFAULT_DATA;
+    if (!Array.isArray(lineup)) return { ok: false, errors: ['No lineup.'] };
+    const errors = [], seen = new Set();
+    if (lineup.length !== OW_SIZE) errors.push(`Pick exactly ${OW_SIZE} heroes (you have ${lineup.length}).`);
+    for (const p of lineup) {
+      const id = owId(p), h = typeof id === 'string' ? data.heroes.find(x => x.id === id) : null;
+      if (!h) { errors.push(`Unknown hero "${id}".`); continue; }
+      if (seen.has(h.id)) errors.push(`${nameOf(h)} is in the lineup twice.`);
+      seen.add(h.id);
+      if (requires && h.main !== requires) errors.push(`${nameOf(h)} isn't a ${MAIN_NAME[requires] || requires} hero.`);
+    }
+    return { ok: errors.length === 0, errors };
+  }
+  const MAIN_NAME = { str: 'Strength', agi: 'Agility', int: 'Intelligence' };
+  // The fight runs in stable hero-id order whatever order the heroes were picked in, so the picked order (kept as
+  // h.pick, for display and hotkeys) never decides who acts first, who a basic hits or who wins a tie.
+  const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const NO_PAL = { id: 'none', name: 'No Pal', hpBonus: 0, energyBonus: 0, passive: '', trigger: '' };
 
   // ---- Stats ---------------------------------------------------------------------
   // Core stats (str/agi/int) feed the rest; levels then scale everything by statPerLevel.
@@ -242,15 +278,19 @@
   }
   function createBattle(opts) {
     const data = opts.data || DEFAULT_DATA;
-    const v = validateLineup(opts.lineup, opts.palId, data);
+    // opts.outworld: { boss: cfg (outworld.js bossAt), requires: 'str'|'agi'|'int', secs }. Its own validator and
+    // rowless targeting; every other mode keeps validateLineup, rows and its seeded results exactly as before.
+    const OW = opts.outworld || null;
+    const v = OW ? validateOutworld(opts.lineup, data, OW.requires) : validateLineup(opts.lineup, opts.palId, data);
     if (!v.ok) throw new Error('Invalid lineup: ' + v.errors.join(' '));
     const seed = opts.seed != null ? opts.seed >>> 0 : (Math.random() * 2 ** 31) >>> 0;
     const rng = mulberry32(seed);
-    const pal = palAt(data.pals.find(p => p.id === opts.palId), (opts.palLevels || {})[opts.palId], data);
+    const pal = OW ? NO_PAL : palAt(data.pals.find(p => p.id === opts.palId), (opts.palLevels || {})[opts.palId], data);
     const levels = opts.levels || {};
     const L = data.levels;
+    const order = OW ? opts.lineup.map((p, pick) => ({ id: owId(p), row: null, pick })).sort(byId) : formationOrder(opts.lineup, data);
 
-    const heroes = formationOrder(opts.lineup, data).map((p, slot) => {
+    const heroes = order.map((p, slot) => {
       const d = data.heroes.find(h => h.id === p.id);
       const lvl = Math.max(1, Math.min(L.max, levels[d.id] || 1));
       const gr = (opts.glyphs || {})[d.id];
@@ -258,11 +298,12 @@
       const so = opts.souls ? { star: (opts.souls.stars || {})[d.id] || 1, bonusPerStar: opts.souls.bonusPerStar || 0 } : null;
       // opts.relics: { heroId: { relicId: rank } }, passed by Story and the standalone Rift only (never Arena/Armies)
       const rr = opts.relics ? opts.relics[d.id] || null : null;
-      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so, rr, opts.relicDefs);
+      // opts.skins: { heroId: { stat, pct } } (Story, Rift, Outworld): the equipped skin's bonus, last
+      const st = skinStats(deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so, rr, opts.relicDefs), opts.skins ? opts.skins[d.id] : null);
       const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {
-        id: d.id, slot, row: p.row, name: nameOf(d), level: lvl, ult: d.ult, green: d.green, blue: d.blue, gray: d.gray,
+        id: d.id, slot, row: p.row, pick: p.pick != null ? p.pick : slot, name: nameOf(d), level: lvl, ult: d.ult, green: d.green, blue: d.blue, gray: d.gray,
         dmg: d.dmg, st, maxHp, hp: maxHp, aspd: d.aspd, healsOnAttack: d.healsOnAttack || 0,
         atkTimer: d.aspd * (0.3 + rng() * 0.7), energy: 0,
         // skills start part-way charged (staggered so they don't all go off at once). A kit without green/blue
@@ -284,7 +325,7 @@
     //  - Rift boss mode (no encounter, or a single-boss encounter): one wave holding one enemy, Krylex at a tier.
     //  - Story waves (encounter.waves, from campaign.js): exactly the listed waves, fought in order in one run.
     // Either way the enemies are "foes"; s.boss is the foe the heroes are currently hitting (see focus()).
-    const enc = opts.encounter ? JSON.parse(JSON.stringify(opts.encounter)) : null;
+    const enc = OW ? JSON.parse(JSON.stringify(OW.boss)) : opts.encounter ? JSON.parse(JSON.stringify(opts.encounter)) : null;
     const multi = !!(enc && enc.waves);
     const B = multi ? null : (enc || bossFor(data, opts.tier));
     const waveCfgs = multi ? enc.waves.map(w => w.enemies) : [[Object.assign({ eid: 'boss', boss: true }, B)]];
@@ -300,7 +341,10 @@
       multi, waveCfgs, waves: waveCfgs.length, wave: 0, waveT: 0, enemies: [], transition: 0,
       waveSecs: multi ? enc.waveSecs : null, transitionSecs: multi ? (enc.transitionSecs != null ? enc.transitionSecs : 2) : 0,
       encounter: multi ? { id: enc.id, name: enc.name, kind: enc.kind } : null,
+      // Outworld: the mechanic's state. Fresh every attempt: no brace, guard or cooldown carries over.
+      ow: OW ? { boss: enc.owId, rank: enc.rank, M: enc.ow, next: enc.ow.first, tell: null, braceT: 0, braceCd: 0, lastHit: null, counts: { tells: 0, countered: 0, landed: 0 } } : null,
     };
+    if (OW) s.waveSecs = OW.secs > 0 ? OW.secs : 90;
     spawnWave(s, 1, true);
     return s;
   }
@@ -414,6 +458,15 @@
       emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'guard', dtype: type });
       if (b.guard.hp <= 0) { b.guard = null; emit(s, { type: 'fx', fx: 'guard-break', source: b.eid }); }
     }
+    if (toBoss > 0 && b.fracture) { // Outworld Fracture Guard: its own shield, either damage type chips it
+      const absorbed = Math.min(b.fracture.hp, toBoss);
+      b.fracture.hp -= absorbed; toBoss -= absorbed;
+      s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
+      emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'fracture', dtype: type });
+      if (b.fracture.hp <= 0) breakFracture(s, b, h);
+    }
+    // Stormkite: the first damaging ult packet that lands during Static Dive's windup calls the dive off
+    if (o.kind === 'big' && amt > 0 && s.ow && s.ow.tell && s.ow.tell.kind === 'static_dive') diveCancel(s, b, h);
     if (toBoss > 0) {
       const lost = Math.min(b.hp, toBoss);
       b.hp -= lost;
@@ -425,6 +478,7 @@
 
   // Enemy hits that land directly (Rift Burn ticks never come through damageHero). Cinderjaw Buckle trims these.
   const DIRECT_HIT = { hit: 1, slam: 1, bolt: 1, blast: 1 };
+  const OW_DIRECT = { hit: 1, verdict: 1, anchor: 1, dive: 1 }; // Outworld boss hits that land directly
   // o.single: a single-target direct enemy hit (a basic attack, a one-target Rift Bolt, the Crushing Slam): the only
   // kind Hatch Guard intercepts. o.redirected: a hit Hatch Guard already moved (never moved again, no Pal bubble).
   function damageHero(s, h, raw, o) {
@@ -445,6 +499,7 @@
       emit(s, { type: 'dodge', target: h.id });
       return { lost: 0, absorbed: 0, dodged: true };
     }
+    if (s.ow && OW_DIRECT[o.kind]) s.ow.lastHit = h.id; // Coral Bulwark's Outworld fallback
     let amt = o.exact ? raw : raw * (1 - R.variance + s.rng() * 2 * R.variance);
     if (type === 'phys') amt *= mitigate(h.st.armor * (h.armorUpT > 0 ? 1 + h.armorUp : 1), SR.defenseK);
     else if (type === 'magic') amt *= mitigate(h.st.mdef * (h.mdefUpT > 0 ? 1 + h.mdefUp : 1), SR.defenseK);
@@ -467,6 +522,7 @@
   // ---- Roster expansion hooks (MOVESETS.md) ------------------------------------------------
   // Hatch Guard: a living Dockjaw with a waiting charge covers allies in his ult's rows. Never himself.
   function hatchFor(s, h) {
+    if (s.ow) return s.heroes.find(x => x !== h && x.alive && x.hatchT > 0) || null; // Outworld: no rows, covers any other hero
     return s.heroes.find(x => x !== h && x.alive && x.hatchT > 0 && x.ult.rows && x.ult.rows.includes(h.row)) || null;
   }
   // Keep the Light: spent by the first hit that takes HP. Heals only if the target survived it.
@@ -780,7 +836,8 @@
     coral: {
       cast(s, h, k) {
         const alive = living(s);
-        const t = alive.find(a => a.tauntT > 0) || alive.filter(a => a.row === alive[0].row).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const last = s.ow && alive.find(a => a.id === s.ow.lastHit); // Outworld: no rows. Taunter, else last direct victim, else lowest HP %
+        const t = alive.find(a => a.tauntT > 0) || (s.ow ? last || lowestSlot(s) : alive.filter(a => a.row === alive[0].row).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]);
         if (t.coral > 0) shatterCoral(s, t);
         t.coral = k.hits; t.coralT = k.secs; t.coralBy = h.id;
         return t.id;
@@ -794,7 +851,7 @@
     },
     beaconward: {
       cast(s, h, k, P) {
-        const back = living(s).filter(a => a.row === 'back'), pool = back.length ? back : living(s);
+        const back = s.ow ? [] : living(s).filter(a => a.row === 'back'), pool = back.length ? back : living(s); // Outworld: lowest HP % overall
         const t = pool.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         const amt = round(h.maxHp * k.pct * P); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt;
         return t.id;
@@ -939,6 +996,7 @@
     const alive = living(s);
     const t = alive.find(h => h.tauntT > 0);
     if (t) return t;
+    if (s.ow) return alive.length ? alive[Math.floor(s.rng() * alive.length)] : null; // Outworld: seeded pick in stable id order
     if (e.targets === 'lowest') return alive.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0] || null;
     const rows = e.targets === 'back' ? s.data.rules.rows.slice().reverse() : s.data.rules.rows;
     for (const r of rows) {
@@ -992,6 +1050,7 @@
       note(s, 'enrage', `${s.multi ? b.name : 'Boss'} enraged with ${round(100 * b.hp / b.maxHp)}% HP left.`, { bad: true });
     }
     if (C.guard) guardStep(s, b, dt);
+    if (C.ow && s.ow) { owStep(s, b, dt); if (s.over || s.ow.tell) return; } // no basics during a windup
     if (b.staggerT > 0 || b.stunT > 0) return;
     const mult = b.enraged ? 1 + C.enrage.atkPerSec * (T - C.enrage.at) : 1;
     // Lantern-style healers mend the most hurt foe (including themselves)
@@ -1054,6 +1113,137 @@
     for (const e of s.enemies) { if (!e.alive) continue; foeStep(s, e, dt); if (s.over) return; }
   }
 
+  // ---- Outworld boss mechanics ------------------------------------------------------------
+  // One telegraph at a time, on its own clock (first, then every interval after each start), separate from the Rift
+  // Ward, slam marks and Story guards. The boss throws no basics while a windup is up. Party hits land on every living
+  // hero in stable id order; taunt and Hatch Guard only ever touch single-target basics.
+  //  guard_break (The Glass Archivist): Fracture Guard, a barrier worth guardBaseHpFraction of the boss's max HP at this
+  //    rank, for the windup. Break it in time: Verdict is cancelled and the boss staggers. It holds: the barrier
+  //    clears and Verdict hits the whole party once for verdictAtkMult x attack (magic).
+  //  anchor_slam (The Anchorback): Anchor Slam hits the party for slamAtkMult x attack (physical, can't be dodged).
+  //    brace() inside the windup gives the squad a braceWindow-second guard and starts braceCooldown; if the guard is
+  //    still up at impact the slam deals slamIfBracedMult of its damage. Too early and it runs out first.
+  //  static_dive (The Stormkite): marks two different living heroes (one if only one is left), seeded, picked from
+  //    stable id order. Those two are hit at impact, whoever is standing then (no retargeting). The first damaging ult
+  //    packet that lands before impact cancels the whole dive and grounds the boss for `stagger` seconds.
+  // Same-instant rule (all modes): enemies act before heroes inside a tick, and a "win" with no hero standing is a loss.
+  function owStep(s, b, dt) {
+    const O = s.ow, M = O.M;
+    if (O.braceCd > 0) O.braceCd = Math.max(0, O.braceCd - dt);
+    if (O.braceT > 0 || O.tell) O.braceT -= dt; // runs out on the same clock as the windup (may go negative: spent)
+    if (!O.tell && s.waveT >= O.next - 1e-9) { O.next += M.interval; owTell(s, b); }
+    if (O.tell) { O.tell.left -= dt; if (O.tell.left <= 1e-9) owResolve(s, b); }
+  }
+  function owTell(s, b) {
+    const O = s.ow, M = O.M, T = { kind: M.kind, left: M.windup, total: M.windup, targets: null, braced: false };
+    O.tell = T; O.counts.tells++; O.braceT = 0;
+    if (M.kind === 'guard_break') {
+      const hp = Math.max(1, round(b.maxHp * M.guardBaseHpFraction));
+      b.fracture = { hp, max: hp };
+      emit(s, { type: 'fx', fx: 'fracture-up', source: b.eid, amount: hp });
+      note(s, 'ow-tell', `${b.name} raised Fracture Guard (${fmt(hp)}). Break it within ${sec(M.windup)} or Verdict hits everyone.`);
+    } else if (M.kind === 'anchor_slam') {
+      emit(s, { type: 'fx', fx: 'anchor-windup', source: b.eid });
+      note(s, 'ow-tell', `${b.name} heaved its anchor: Anchor Slam in ${sec(M.windup)}. Brace!`);
+    } else if (M.kind === 'static_dive') {
+      const pool = living(s).slice(); // already stable id order
+      const pick = [];
+      while (pick.length < 2 && pool.length) pick.push(pool.splice(Math.floor(s.rng() * pool.length), 1)[0]);
+      T.targets = pick.map(h => h.id);
+      emit(s, { type: 'fx', fx: 'dive-mark', source: b.eid, targets: T.targets.slice() });
+      note(s, 'ow-tell', `${b.name} lit up ${pick.map(h => h.name).join(' and ')}: Static Dive in ${sec(M.windup)}.`);
+    }
+  }
+  function owResolve(s, b) {
+    const O = s.ow, M = O.M, T = O.tell, atk = M.kind === 'anchor_slam' ? b.patk : b.matk;
+    O.tell = null;
+    let total = 0;
+    const hitAll = (raw, o) => { for (const h of living(s)) { total += damageHero(s, h, raw, o).lost; if (s.over) return; } };
+    if (M.kind === 'guard_break') {
+      b.fracture = null; O.counts.landed++;
+      emit(s, { type: 'fx', fx: 'verdict', source: b.eid });
+      hitAll(atk * M.verdictAtkMult, { kind: 'verdict', type: 'magic', noDodge: true });
+      note(s, 'ow-hit', `Fracture Guard held: Verdict hit the party for ${fmt(total)}.`, { bad: true, total });
+    } else if (M.kind === 'anchor_slam') {
+      const braced = T.braced && O.braceT - T.left >= -1e-6; // guard still up at impact (same clock as the windup)
+      O.braceT = 0;
+      if (braced) O.counts.countered++; else O.counts.landed++;
+      emit(s, { type: 'fx', fx: 'anchor-slam', source: b.eid, braced });
+      hitAll(atk * M.slamAtkMult * (braced ? M.slamIfBracedMult : 1), { kind: 'anchor', type: 'phys', noDodge: true });
+      note(s, 'ow-hit', braced ? `Braced! Anchor Slam hit for ${fmt(total)} (${Math.round(100 * M.slamIfBracedMult)}% damage).`
+        : `Anchor Slam hit the party for ${fmt(total)}${T.braced ? ' (the brace ran out before impact)' : ''}.`, braced ? { good: true, total } : { bad: true, total });
+    } else if (M.kind === 'static_dive') {
+      O.counts.landed++;
+      emit(s, { type: 'fx', fx: 'dive', source: b.eid, targets: T.targets.slice() });
+      for (const id of T.targets) {
+        const h = s.heroes.find(x => x.id === id); if (!h || !h.alive) continue; // a fallen target isn't swapped for another
+        total += damageHero(s, h, atk * M.diveAtkMult, { kind: 'dive', type: 'magic', noDodge: true }).lost;
+        if (s.over) break;
+      }
+      note(s, 'ow-hit', `Static Dive landed for ${fmt(total)}.`, { bad: true, total });
+    }
+  }
+  function breakFracture(s, b, h) {
+    const O = s.ow;
+    b.fracture = null;
+    if (!O || !O.tell || O.tell.kind !== 'guard_break') return;
+    const left = O.tell.left;
+    O.tell = null; O.counts.countered++;
+    b.staggerT = Math.max(b.staggerT, O.M.breakStagger);
+    emit(s, { type: 'fx', fx: 'fracture-break', source: b.eid, by: h && h.id });
+    note(s, 'ow-counter', `Broke Fracture Guard with ${sec(Math.max(0, left))} to spare: Verdict cancelled.`, { good: true, spare: left });
+  }
+  function diveCancel(s, b, h) {
+    const O = s.ow, left = O.tell.left;
+    O.tell = null; O.counts.countered++;
+    b.staggerT = Math.max(b.staggerT, O.M.stagger);
+    emit(s, { type: 'fx', fx: 'dive-cancel', source: b.eid, by: h.id });
+    note(s, 'ow-counter', `${h.name}'s ${h.ult.name} knocked the Stormkite out of its dive with ${sec(Math.max(0, left))} to spare.`, { good: true, spare: left });
+  }
+  // The Anchorback's Brace control (key B / the Brace button). Never throws: { ok, reason }.
+  //  no-brace: not this fight; no-windup: nothing to brace for (missed press, nothing spent);
+  //  cooldown / already: refused, no mitigation.
+  function brace(s) {
+    if (!s || !s.ow || s.ow.M.kind !== 'anchor_slam') return { ok: false, reason: 'no-brace' };
+    if (s.over) return { ok: false, reason: 'battle-over' };
+    const O = s.ow;
+    if (!O.tell) return { ok: false, reason: 'no-windup' };
+    if (O.tell.braced) return { ok: false, reason: 'already' };
+    if (O.braceCd > 0) return { ok: false, reason: 'cooldown', left: O.braceCd };
+    O.tell.braced = true; O.braceT = O.M.braceWindow; O.braceCd = O.M.braceCooldown;
+    emit(s, { type: 'fx', fx: 'brace', source: 'party' });
+    note(s, 'brace', `Braced with ${sec(Math.max(0, O.tell.left))} to impact.`);
+    return { ok: true };
+  }
+  // What the HUD and smart Auto read: the windup in progress (or null) and seconds to the next one.
+  function owStatus(s) {
+    if (!s || !s.ow) return null;
+    const O = s.ow, b = s.enemies[0];
+    return { kind: O.M.kind, tell: O.tell, nextIn: O.tell ? null : Math.max(0, O.next - s.waveT), braceCd: O.braceCd, braceT: Math.max(0, O.braceT),
+      fracture: b && b.fracture ? { hp: b.fracture.hp, max: b.fracture.max } : null };
+  }
+  // Smart Auto for Outworld: damage ults go into the counterplay (break the guard, stop the dive) unless there's time to
+  // recharge before the next windup; shields and heals wait for party hits. Auto never presses Brace.
+  const DAMAGE_ULT = { smash: 1, flurry: 1, volley: 1, hex: 1, tide: 1 };
+  function owAuto(s) {
+    const fired = [], O = s.ow, M = O.M, b = s.enemies[0];
+    const fire = h => { if (useUlt(s, h.slot).ok) fired.push(h.slot); };
+    const alive = living(s), avg = alive.reduce((a, h) => a + h.hp / h.maxHp, 0) / Math.max(1, alive.length);
+    for (const h of alive.filter(x => x.energy >= 100)) {
+      const T = O.tell, soon = T ? 0 : O.next - s.waveT, k = h.ult.key;
+      const party = T && (M.kind === 'anchor_slam' || (M.kind === 'guard_break' && b.fracture && b.fracture.hp > b.maxHp * 0.02));
+      if (DAMAGE_ULT[k] || k === 'rally') {
+        const recharge = 100 / (s.data.rules.energyPerAttack / h.aspd);
+        const counter = M.kind === 'static_dive' ? !!T : M.kind === 'guard_break' ? !!b.fracture : false;
+        if (counter || M.kind === 'anchor_slam' || b.staggerT > 0 || soon > recharge * s.data.rules.autoHold + 0.5) fire(h);
+      } else if (k === 'barrier') { if ((party && T.left <= 1.2) || (!T && avg < 0.6)) fire(h); }
+      else if (k === 'mend') { if (alive.some(x => x.hp / x.maxHp < 0.4) || avg < 0.6) fire(h); }
+      else if (k === 'light') { if (party || alive.some(x => x.hp / x.maxHp < 0.7)) fire(h); }
+      else fire(h); // taunt, hatch, strings (refused with no target: energy kept)
+    }
+    return fired;
+  }
+
   // ---- Main step ---------------------------------------------------------------------
   function step(s, dt) {
     if (s.over) return;
@@ -1112,6 +1302,7 @@
     const fire = h => { if (useUlt(s, h.slot).ok) fired.push(h.slot); };
     const ready = living(s).filter(h => h.energy >= 100);
     if (skill === 'basic') { ready.forEach(fire); return fired; }
+    if (s.ow) return owAuto(s);
 
     if (s.transition > 0) return fired; // hold ults through the wave pause
     const b = mechOwner(s), B = b.cfg, T = s.waveT;
@@ -1173,6 +1364,16 @@
     const standing = living(s).length;
     let headline, tip;
 
+    if (s.ow) {
+      const O = s.ow, M = O.M, b = s.enemies[0], C = O.counts;
+      const what = { guard_break: 'Fracture Guard', anchor_slam: 'Anchor Slam', static_dive: 'Static Dive' }[M.kind];
+      const how = { guard_break: 'Break Fracture Guard with any damage before the windup ends.', anchor_slam: 'Press Brace (B) in the last ' + M.braceWindow + 's before the anchor lands. Too early and the guard runs out.', static_dive: 'Land a damaging ult (not a heal or a basic) while its wings glow.' }[M.kind];
+      const record = `${what}: ${C.countered} countered, ${C.landed} landed.`;
+      if (s.winner === 'heroes') { headline = `${b.name} down in ${sec(s.time)} with ${standing} of ${s.heroes.length} heroes standing.`; tip = C.landed ? `${record} ${how}` : `${record} Clean.`; }
+      else if (s.endReason === 'timeout') { headline = `Out of time: ${b.name} had ${round(100 * b.hp / b.maxHp)}% HP left.`; tip = `${record} More damage, or more counters (a stagger is free damage time).`; }
+      else { headline = `Squad defeated at ${sec(s.time)}. ${b.name} had ${round(100 * b.hp / b.maxHp)}% HP left.`; tip = `${record} ${how}`; }
+      return { win: s.winner === 'heroes', time: s.time, headline, tip, timeline: tl, meter, standing, bossHpPct: b.hp / b.maxHp, wave: 1, waves: 1, fallen: s.fallen.slice(), ow: { boss: O.boss, rank: O.rank, counts: Object.assign({}, C), endReason: s.endReason } };
+    }
     if (s.winner === 'heroes') {
       headline = s.multi ? `All ${s.waves} waves cleared in ${sec(s.time)} with ${standing} of ${s.heroes.length} heroes standing.`
         : `Boss down in ${sec(s.time)} with ${standing} of ${s.heroes.length} heroes standing.`;
@@ -1212,7 +1413,7 @@
       wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, RELIC_HOOKS, RELIC_BASE, relicProfile, relicRanksFor, relicStats, relicSig, relicPreview, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
+  const api = { validateOutworld, OW_SIZE, MAIN_NAME, skinStats, brace, owStatus, tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, RELIC_HOOKS, RELIC_BASE, relicProfile, relicRanksFor, relicStats, relicSig, relicPreview, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

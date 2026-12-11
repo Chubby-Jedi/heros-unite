@@ -89,6 +89,7 @@
       <div class="purse" title="Earned in play only. Never sold.">
         <span class="coin off"><b class="ic gem">◆</b> Gems <i>soon</i></span>
         <span class="coin" title="Gold, earned in Story missions"><b class="ic gold">●</b> <span id="hubGold">0</span></span>
+        <span class="coin" title="Veilstones, earned in Outworld boss fights. They level hero Skins."><img class="ic vsi" src="assets/outworld/veilstone.webp" alt="Veilstones"> <span id="hubVeil">0</span></span>
         <span class="coin" id="hubEnergy" title="Campaign Energy: spent to try Story missions. 1 point every 3 minutes, up to 500."></span>
       </div>
       <div class="sidebtns">
@@ -111,6 +112,7 @@
         <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
         <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
         <button class="navb" id="navQuests" aria-label="Quests"><span class="ni">📜</span>Quests<b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
+        <button class="navb ow-nav" id="navOutworld" aria-label="Outworld: ranked boss fights"><span class="ni"><img src="assets/outworld/veilstone.webp" alt="" onerror="this.remove()"></span>Outworld</button>
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
     </div>
@@ -412,6 +414,7 @@
         <div class="seg" id="speedSeg" role="group" aria-label="Speed">
           <button data-s="0.5">×0.5</button><button data-s="1" class="on">×1</button><button data-s="2">×2</button>
         </div>
+        <button class="brace" id="braceBtn" hidden aria-disabled="true" aria-keyshortcuts="B">Brace (B)</button>
         <button class="autob" id="autoBtn" aria-pressed="false">Auto <i></i></button>
         <div class="lab" id="labSeg" role="group" aria-label="Auto and animation options">
           <span title="What Auto does with a ready ult">Auto</span><button data-lab="autoMode:basic" title="Fire every ult the moment it's ready">Instant</button><button data-lab="autoMode:smart" title="Hold damage ults for the Rift Ward and save defensive ults for the slam">Smart</button>
@@ -419,8 +422,25 @@
         </div>
       </div>
     </div>
-    <p class="hint">Click a hero or press 1–5 to fire their ult when it says READY. Space pauses (you can still fire while paused).</p>
+    <p class="hint" id="battleHint">Click a hero or press 1–5 to fire their ult when it says READY. Space pauses (you can still fire while paused).</p>
     <div class="toast" id="toast" role="status"></div>
+  </section>
+
+  <!-- Outworld: three ranked bosses (src/outworld.js) -->
+  <section id="outworld" class="screen ar-screen ow-screen" hidden aria-labelledby="owTitle">
+    <img class="ar-bg" id="owBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="ar-wrap">
+      <header class="ar-head">
+        <button class="ar-btn ghost" id="owBack">‹ Town</button>
+        <img class="ar-crest" src="assets/outworld/veilstone.webp" alt="" aria-hidden="true" onerror="this.remove()">
+        <div class="ar-titles"><small>Heros Unite</small><h2 id="owTitle">Outworld</h2></div>
+        <span class="ow-bal" id="owBal"></span>
+      </header>
+      <p class="ow-intro">Three bosses, each with its own rank. Each one only lets heroes of one attribute in. Wins pay Veilstones, which level hero Skins.</p>
+      <div class="ow-bosses" id="owBosses" role="group" aria-label="Outworld bosses"></div>
+      <section class="ar-panel ow-detail" id="owDetail" aria-labelledby="owBossH" aria-live="polite"></section>
+      <details class="ar-rules"><summary>How Outworld works</summary><div id="owRules"></div></details>
+    </div>
   </section>
 
   <!-- Result -->
@@ -474,6 +494,7 @@
 <script src="src/glyphs.js"></script>
 <script src="src/relics.js"></script>
 <script src="src/engine.js"></script>
+<script src="src/owrules.js"></script>
 <script src="src/classgear.js"></script>
 <script src="src/soulrules.js"></script>
 <script src="src/soulforge.js"></script>
@@ -489,6 +510,7 @@
 <script src="src/storyvariety.js"></script>
 <script src="src/questtracks.js"></script>
 <script src="src/quests.js"></script>
+<script src="src/outworld.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

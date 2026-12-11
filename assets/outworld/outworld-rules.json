@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "tuningStatus": "proposal",
+  "bosses": [
+    {
+      "id": "glass-archivist",
+      "name": "The Glass Archivist",
+      "arena": "Prismatic Archive",
+      "bossMain": "int",
+      "requiresMain": "str",
+      "tag": "Break its crystal guard before the Verdict.",
+      "hp": 15000,
+      "atk": 110,
+      "armor": 120,
+      "mdef": 120,
+      "attackEvery": 2.4,
+      "mechanic": {
+        "kind": "guard_break",
+        "first": 10,
+        "interval": 18,
+        "windup": 4,
+        "guardBaseHpFraction": 0.075,
+        "verdictAtkMult": 1.7,
+        "breakStagger": 1.5
+      },
+      "accent": "#d6adff",
+      "bossAsset": "assets/outworld/orrery-boss.webp",
+      "arenaAsset": "assets/outworld/orrery-arena.webp",
+      "cardAsset": "assets/outworld/orrery-card.webp"
+    },
+    {
+      "id": "anchorback",
+      "name": "The Anchorback",
+      "arena": "The Wreckfield",
+      "bossMain": "str",
+      "requiresMain": "agi",
+      "tag": "Brace the squad just before the anchor hits.",
+      "hp": 12500,
+      "atk": 125,
+      "armor": 145,
+      "mdef": 100,
+      "attackEvery": 3.3,
+      "mechanic": {
+        "kind": "anchor_slam",
+        "first": 9,
+        "interval": 15,
+        "windup": 2.6,
+        "slamAtkMult": 2,
+        "slamIfBracedMult": 0.5,
+        "braceCooldown": 22,
+        "braceWindow": 0.9
+      },
+      "accent": "#ffbf80",
+      "bossAsset": "assets/outworld/behemoth-boss.webp",
+      "arenaAsset": "assets/outworld/behemoth-arena.webp",
+      "cardAsset": "assets/outworld/behemoth-card.webp"
+    },
+    {
+      "id": "stormkite",
+      "name": "The Stormkite",
+      "arena": "Thunder Shelf",
+      "bossMain": "agi",
+      "requiresMain": "int",
+      "tag": "Time a damaging ultimate while its wings glow.",
+      "hp": 15500,
+      "atk": 95,
+      "armor": 110,
+      "mdef": 135,
+      "attackEvery": 1.8,
+      "mechanic": {
+        "kind": "static_dive",
+        "first": 8,
+        "interval": 16,
+        "windup": 3.2,
+        "diveAtkMult": 0.95,
+        "stagger": 1.6
+      },
+      "accent": "#9eece9",
+      "bossAsset": "assets/outworld/kite-boss.webp",
+      "arenaAsset": "assets/outworld/kite-arena.webp",
+      "cardAsset": "assets/outworld/kite-card.webp"
+    }
+  ],
+  "team": {
+    "size": 5,
+    "ownedOnly": true,
+    "allowDuplicates": false,
+    "usesRows": false,
+    "palsEnabled": false
+  },
+  "progression": {
+    "startingRank": 1,
+    "rankIncrementOnWin": 1,
+    "hpGainPerRank": 0.08,
+    "atkGainPerRank": 0.045,
+    "softCurveAfterRank": 25,
+    "softCurveBonusPerRank": 0.25,
+    "timerSeconds": 90
+  },
+  "rewards": {
+    "currency": "veilstone",
+    "displayName": "Veilstones",
+    "icon": "assets/outworld/veilstone.webp",
+    "winBase": 12,
+    "winCap": 50,
+    "daily": {
+      "enabled": false,
+      "base": 4,
+      "cap": 15,
+      "formula": "min(cap, base + floor(bestRank/3))",
+      "requiresBossClear": true
+    }
+  },
+  "skins": {
+    "defaultSkinId": "default",
+    "displayName": "Default Skin",
+    "startLevel": 0,
+    "maxLevel": 10,
+    "upgradeCost": [
+      6,
+      10,
+      14,
+      20,
+      28,
+      38,
+      50,
+      65,
+      82,
+      100
+    ],
+    "rankStatScale": 0.005,
+    "stackUnequipped": false,
+    "rankedEnabled": false,
+    "byHero": {
+      "taunt": "hp",
+      "warden": "hp",
+      "anvil": "patk",
+      "duelist": "patk",
+      "archer": "patk",
+      "hexer": "matk",
+      "healer": "matk",
+      "drummer": "hp",
+      "mage": "matk",
+      "wickett": "matk",
+      "dockjaw": "armor",
+      "alice": "matk"
+    }
+  }
+}
