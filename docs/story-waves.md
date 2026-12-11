@@ -134,7 +134,7 @@ before a big hit (Cloudhorn: shipped as a timed guard instead).
 
 ## Mission loot (class gear)
 
-Story missions are the only source of new gear. Quests pay Training Marks, and standalone Rift fights pay XP only.
+Story missions are the main source of new gear (Story and limited Merchant stock: the Quartermaster re-sells a few Common/Uncommon pieces your cleared missions already drop, one a day). Quests pay Training Marks, and standalone Rift fights pay XP only.
 
 `campaign.lootOf(mid)` returns one frozen table per mission. Its tier comes from the chapter band: 1-4 Common, 5-8
 Uncommon, 9-12 Rare, 13-16 Epic, 17-19 Legendary, 20 Mythic. Items are class gear, `'<class>:<slot>:<tier>'`

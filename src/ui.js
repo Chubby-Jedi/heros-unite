@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD, MC = window.HU_MERCHANT, GH = window.HU_GUILD;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -55,29 +55,16 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'onboard', 'outworld', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'onboard', 'outworld', 'merchant', 'guild', 'pethub', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
-    townVideo();
+    syncTownMotion();
   }
 
-  // Town background loop: plays only while the hub is on screen and the tab is visible, never under
-  // reduced motion. If play() is refused (autoplay blocked, file missing) the WebP still stays.
-  const motionQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  function townVideo() {
-    const v = $('townVid'); if (!v) return;
-    const want = !$('hub').hidden && !document.hidden && !(motionQ && motionQ.matches);
-    if (!want) { if (!v.paused) v.pause(); if (motionQ && motionQ.matches) v.classList.remove('on'); return; }
-    if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => v.classList.remove('on')); }
+  // The new map uses lightweight SVG motion; the painted still remains visible without it.
+  function syncTownMotion() {
+    $('town').classList.toggle('cliff-paused', document.hidden || $('hub').hidden);
   }
-  {
-    const v = $('townVid');
-    if (v) {
-      v.addEventListener('playing', () => v.classList.add('on'));
-      v.addEventListener('error', () => v.classList.remove('on'), true);
-      document.addEventListener('visibilitychange', townVideo);
-      if (motionQ) (motionQ.addEventListener ? motionQ.addEventListener('change', townVideo) : motionQ.addListener(townVideo));
-    }
-  }
+  document.addEventListener('visibilitychange', syncTownMotion);
 
   let toastT = 0;
   function toast(msg) {
@@ -1550,7 +1537,7 @@
       <li>Reward: ${OW.rules().rewards.winBase} Veilstones at rank 1, +${OW.WIN_PER_RANK} per rank, up to ${OW.rules().rewards.winCap}. Difficulty keeps rising after the reward caps.</li>
       <li>A loss, a timeout, giving up or a reload costs nothing and changes nothing. No Energy, no entry fee, no paid retries.</li>
       <li>Heroes fight with their Story builds: level, skills, gear, Glyphs, Soul Stars and skins. Relics stay Story/Rift only; no Pal.</li>
-      <li>Veilstones level hero Skins (hero page → Skins). They aren’t sold and buy nothing else.</li></ul>`;
+      <li>Veilstones level hero Skins (hero page → Skins), their main use. They aren’t sold. The Town Merchant’s Rift slot also takes a few for Energy or Skill Points.</li></ul>`;
   }
   function owPick(id) {
     const b = owSel.boss, line = owLineup(b), i = line.indexOf(id);
@@ -2017,8 +2004,8 @@
       return `<button class="aw-pt ${ps.cls}${on ? ' on' : ''}" data-awpage="${p.number}" aria-pressed="${on}"${on ? ' aria-current="page"' : ''} aria-label="Page ${p.number}, ${esc(p.label)}: ${esc(ps.text)}${on ? ', viewing' : ''}">
         <b>${String(p.number).padStart(2, '0')} ${esc(p.label)}</b><small>${on ? 'Viewing · ' : ''}${esc(ps.text)}</small></button>`; }).join('');
     // the trail: this page's nodes in order, on one connected path (positions are display only)
-    const pts = here.map((n, i) => ({ n, x: 16 + (here.length > 1 ? (72 * i) / (here.length - 1) : 36), y: i % 2 ? 34 : 62 }));
-    const line = [{ x: 5, y: 80 }].concat(pts).map(q => `${q.x},${q.y}`).join(' ');
+    const pts = here.map((n, i) => ({ n, x: 24 + (here.length > 1 ? (64 * i) / (here.length - 1) : 32), y: i % 2 ? 26 : 66 }));
+    const line = [{ x: 5, y: 93 }].concat(pts).map(q => `${q.x},${q.y}`).join(' ');
     const nodeState = n => (st.learned.has(n.id) ? 'learned' : st.next && st.next.id === n.id ? 'nx' : 'future'); // not 'next': the battle HUD hides .next on phones
     const trail = pts.map(({ n, x, y }) => { const ns = nodeState(n), ms = n.kind === 'passive', live = !ms || AW.passiveOk(d.id, n, D);
       const stateTxt = ns === 'learned' ? 'learned' : ns === 'nx' ? 'next to learn' : 'not learned yet';
@@ -2065,9 +2052,9 @@
       <div class="aw-pages" role="group" aria-label="Awakening pages">${tabs}</div>
       <div class="aw-grid">
         <div class="aw-trail"><p class="aw-pg"><small>Page ${page.number} / ${st.pages.length}</small><b>${esc(page.label)}</b><span>${page.done} / ${page.total} here · ${fmt(page.cost)} Gold for the page</span></p>
-          <svg class="aw-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>
+          <div class="aw-field"><svg class="aw-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>
           <span class="aw-start" aria-hidden="true">${S.svg(d.id, 'face', true)}</span>
-          <ol class="aw-nodes" aria-label="Page ${page.number} nodes, in order">${trail}</ol>
+          <ol class="aw-nodes" aria-label="Page ${page.number} nodes, in order">${trail}</ol></div>
           <div class="aw-miles"><small>Awakening milestones</small><ul>${miles}</ul></div></div>
         <div class="gl-detail aw-detail">
           <p class="aw-k">${sel.kind === 'passive' ? 'Passive milestone' : 'Stat node'} · node ${sel.order} of ${st.total}${nx && nx.id === sel.id ? ' · <b>next</b>' : ''}</p>
@@ -2236,6 +2223,280 @@
     } finally { sfBusy = false; }
   }
   $('goSoul').addEventListener('click', openSoulforge);
+
+  // ---------------- Town Merchant (merchant.js): earned currency only, new stock at 00:00 UTC ----------------
+  // The day's board is minted on the first open of a UTC day and stored; after that only funds and caps update.
+  const mcPic = src => (src && window.HU_MERCHANT_PICS && HU_MERCHANT_PICS[src]) || src;
+  let mcSel = { stall: 'supplies' }, mcQuote = null, mcLock = 0, mcTimer = null, mcErr = null;
+  const MC_CUR = {
+    gold: { name: 'Gold', src: 'Gold comes from Story wins.', icon: () => '<b class="ic gold mc-ci">●</b>' },
+    heroMarks: { name: () => markName('hero'), src: 'Hero Training Marks come from Quests.', icon: () => markIcon('hero') },
+    palMarks: { name: () => markName('pal'), src: 'Pal Training Marks come from Quests.', icon: () => markIcon('pal') },
+    veilstones: { name: 'Veilstones', src: 'Veilstones come from Outworld boss wins.', icon: () => veil('mc-ci vs-i') },
+  };
+  const curName = c => { const x = MC_CUR[c]; return typeof x.name === 'function' ? x.name() : x.name; };
+  const MC_REWARD = { energy: 'Story Energy', skillPoints: 'Skill Points', heroMarks: () => markName('hero'), palMarks: () => markName('pal') };
+  const rewardName = k => { const x = MC_REWARD[k]; return typeof x === 'function' ? x() : x; };
+  const hms = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = t % 60; return [h, m, s2].map(x => String(x).padStart(2, '0')).join(':'); };
+  // Adopt the latest stored save, then mint today's board if this is the first open of the UTC day. A failed write keeps
+  // showing the board but says so: nothing can be bought until it saves.
+  function mcBoard() {
+    const base = diskSave() || save, r = MC.open(base, Date.now(), { data: D });
+    if (!r.ok) { mcErr = 'The device clock can’t be read, so no stock is shown. Nothing was changed.'; return null; }
+    if (r.changed) { if (!P.store(store, r.save)) { mcErr = 'Couldn’t save today’s stock. Free up browser storage, then reopen the Merchant.'; save = r.save; return r.board; } mcQuote = null; }
+    mcErr = null; save = r.save; return r.board;
+  }
+  function openMerchant() {
+    pgCtx = null; running = false; mcQuote = null;
+    const bg = $('mcBg'); if (!bg.getAttribute('src')) bg.src = mcPic(MC.RULES.art.backdrop);
+    $('mcCrest').src = mcPic(MC.RULES.art.townIcon);
+    show('merchant'); renderMerchant(); $('mcBack').focus({ preventScroll: true });
+    clearInterval(mcTimer); mcTimer = setInterval(mcTick, 1000);
+  }
+  function mcTick() {
+    if ($('merchant').hidden) { clearInterval(mcTimer); mcTimer = null; return; }
+    const st = MC.stateOf(save), key = MC.dayKey(Date.now());
+    if (st && st.day && key && key > st.day.key) { renderMerchant(); toast('New stock is in. Anything you hadn’t confirmed was not bought.'); return; }
+    mcClock();
+  }
+  function mcClock() {
+    const ms = MC.msToRollover(Date.now()), st = MC.stateOf(save), back = st && st.day && MC.dayKey(Date.now()) < st.day.key;
+    $('mcClock').innerHTML = ms == null ? '<small>New stock</small><b>—</b><span>Clock unavailable</span>'
+      : `<small>${back ? 'Clock set back: today’s stock stays' : 'New stock in'}</small><b>${hms(ms)}</b><span>00:00 UTC daily</span>`;
+    $('mcClock').setAttribute('aria-label', ms == null ? 'New stock time unavailable' : `New stock in ${hms(ms)}, at 00:00 UTC`);
+  }
+  function mcWhy(i) {
+    const L = i.listing, cn = curName(i.currency), q = L.reward ? L.reward.quantity : 1, rm = i.rooms;
+    switch (i.why) {
+      case 'sold': return i.gear ? 'Sold out: you bought this one today.' : 'Sold out today. New stock at 00:00 UTC.';
+      case 'gear-limit': return 'Daily gear limit reached: 1 gear purchase a day.';
+      case 'energy-cap': return `Merchant Energy is capped at ${MC.RULES.supplies.maxEnergyFromMerchantPerDay} a day (${i.capLeft} left today), so +${q} won’t fit.`;
+      case 'energy-room': return `Energy is ${fmt(rm.energy)} / ${fmt(rm.energyCap)}: no room for +${q}.`;
+      case 'sp-room': return `Skill Points are ${rm.sp} / ${rm.spCap}: no room for +${q}. Spend some on the hero pages first.`;
+      case 'no-funds': return `Needs ${fmt(i.cost)} ${cn}; you have ${fmt(i.balance)}. ${MC_CUR[i.currency].src}`;
+      case 'no-outworld': return 'Veilstones aren’t available in this build.';
+      case 'bad-balance': return `Your ${cn} balance can’t be read, so nothing can be spent.`;
+      case 'unsupported': case 'mismatch': return 'This listing no longer matches this version of the game, so it can’t be bought. Nothing is charged.';
+      default: return '';
+    }
+  }
+  const mcEffect = L => L.reward ? `+${fmt(L.reward.quantity)} ${rewardName(L.reward.kind)}` : `${L.className} · ${L.rarity}`;
+  function mcCard(board, L, gear) {
+    const offer = gear ? 'qm:' + L.sku : L.offer, i = MC.offerInfo(save, board, offer, Date.now(), { data: D });
+    const icon = gear ? gearPic(L.icon) : mcPic(L.asset), on = mcQuote && mcQuote.offer === offer;
+    const state = i.why === 'sold' ? 'sold' : i.why === 'gear-limit' ? 'limit' : i.why ? 'blocked' : 'ok';
+    const price = `${fmt(L.tender.price)} ${MC_CUR[L.tender.currency].icon()} <span>${esc(curName(L.tender.currency))}</span>`;
+    const btn = state === 'sold' ? `<span class="mc-btn sold" aria-hidden="true">Sold out · ${price}</span>`
+      : `<button class="mc-btn${state === 'ok' ? '' : ' no'}" data-mcbuy="${esc(offer)}" ${state === 'ok' ? '' : 'aria-disabled="true"'} aria-describedby="mcw-${esc(offer.replace(/[^a-z0-9]/gi, '-'))}">Buy · ${price}</button>`;
+    return `<article class="mc-card ${state}${on ? ' on' : ''}" aria-label="${esc(L.name)}: ${esc(mcEffect(L))} for ${fmt(L.tender.price)} ${esc(curName(L.tender.currency))}${state === 'sold' ? ', sold out' : ''}">
+      <div class="mc-ct"><img class="mc-ic${gear ? ' gear' : ''}" src="${esc(icon)}" alt="" draggable="false"><div><h3>${esc(L.name)}</h3>
+        <p class="mc-eff">${esc(mcEffect(L))}</p><p class="mc-k">${gear ? `${esc(L.className)} ${esc(D.gear.slots.find(x => x.id === L.slot).name)} · 1 piece for your bag` : 'Granted immediately'}</p></div></div>
+      ${btn}<p class="mc-why" id="mcw-${esc(offer.replace(/[^a-z0-9]/gi, '-'))}">${esc(mcWhy(i))}</p></article>`;
+  }
+  function renderMerchant() {
+    const board = mcBoard(), now = Date.now(), w = MC.wallet(save), rm = MC.rooms(save, now, D);
+    mcClock();
+    $('mcWallet').innerHTML = Object.keys(w).map(c => `<span class="mc-coin">${MC_CUR[c].icon()}<small>${esc(curName(c))}</small><b>${fmt(w[c])}</b></span>`).join('')
+      + `<span class="mc-coin mc-room"><small>Story Energy</small><b>${fmt(rm.energy)} / ${fmt(rm.energyCap)}</b></span><span class="mc-coin mc-room"><small>Skill Points</small><b>${rm.sp} / ${rm.spCap}</b></span>`;
+    for (const t of document.querySelectorAll('.mc-tab')) { const on = t.dataset.stall === mcSel.stall; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; t.classList.toggle('on', on); }
+    $('mcPanel').setAttribute('aria-labelledby', mcSel.stall === 'supplies' ? 'mcTabSup' : 'mcTabQm');
+    const Q = MC.RULES.quartermaster, E = MC.RULES.supplies.maxEnergyFromMerchantPerDay;
+    if (!board) { $('mcPanel').innerHTML = `<p class="mc-empty">${esc(mcErr)}</p>`; $('mcRule').textContent = ''; $('mcConfirm').hidden = true; return; }
+    const left = board.gearBought ? 0 : Q.maxGearPurchasesPerDay;
+    $('mcRule').textContent = mcSel.stall === 'supplies' ? `One purchase per listed offer. Merchant Energy today: ${board.energy || 0} / ${E}.` : `1 gear purchase allowed per day. Remaining today: ${left}.`;
+    const err = mcErr ? `<p class="mc-empty warn">${esc(mcErr)}</p>` : '';
+    if (mcSel.stall === 'supplies') $('mcPanel').innerHTML = err + `<div class="mc-grid">${board.supplies.map(L => mcCard(board, L, false)).join('')}</div>`;
+    else $('mcPanel').innerHTML = err + (board.gear.length ? `<div class="mc-grid">${board.gear.map(L => mcCard(board, L, true)).join('')}</div>`
+      : `<div class="mc-empty"><b>Nothing on the Quartermaster’s shelf today.</b><p>${esc(board.gearEmpty ? board.gearEmpty.text : '')}</p><p class="mc-k">Stock is set when the day’s board opens, so a mission you clear now shows up from the next 00:00 UTC.</p></div>`);
+    $('mcNotes').innerHTML = mcSel.stall === 'supplies'
+      ? '<p><b>Boosts apply immediately</b>No paid refreshes. Sold items return only if they’re stocked again on another day.</p><p><b>Earned currency only</b>Gold comes from Story, Marks from Quests, Veilstones from Outworld. Nothing here pays Gold or Veilstones back.</p>'
+      : `<p><b>Story gear stays the main source</b>The Quartermaster only stocks ${esc(D.gear.rarity[0].name)} and ${esc(D.gear.rarity[Q.maxGearTier - 1].name)} class pieces that Story missions you’ve cleared already drop, for classes you have a hero of. Pieces go to your bag; equip them on the hero page as usual.</p><p><b>Earned currency only</b>Gold comes from Story. Gear can’t be sold back.</p>`;
+    mcConfirmRender(board);
+  }
+  // The checkout review: exactly what will be spent and received, from this board's revision. Compact on purpose.
+  function mcConfirmRender(board) {
+    const box = $('mcConfirm');
+    if (!mcQuote || !board || mcQuote.rev !== board.rev) { box.hidden = true; box.innerHTML = ''; mcQuote = null; return; }
+    const i = MC.offerInfo(save, board, mcQuote.offer, Date.now(), { data: D }), L = i.listing, cn = curName(i.currency), rm = i.rooms;
+    let gets = '';
+    if (i.gear) gets = `<li><span>You get</span><b>1 × ${esc(L.rarity)} ${esc(L.name)}</b><small>${esc(L.className)} only · into your bag</small></li>`;
+    else { const k = L.reward.kind, q = L.reward.quantity;
+      const now2 = k === 'energy' ? [rm.energy, rm.energyCap] : k === 'skillPoints' ? [rm.sp, rm.spCap] : [P.marksOf(save)[k === 'heroMarks' ? 'hero' : 'pal'], null];
+      gets = `<li><span>You get</span><b>+${fmt(q)} ${esc(rewardName(k))}</b><small>${fmt(now2[0])} → ${fmt(now2[0] + q)}${now2[1] ? ` of ${fmt(now2[1])}` : ''}</small></li>`; }
+    box.hidden = false;
+    box.innerHTML = `<h3 id="mcConfH">Confirm: ${esc(L.name)}</h3>
+      <ul class="mc-q"><li><span>Stall</span><b>${mcQuote.stall === 'supplies' ? 'Town Supplies' : 'Quartermaster'}</b><small>Stock for ${esc(board.key)} (UTC)</small></li>${gets}
+        <li><span>You pay</span><b>${fmt(i.cost)} ${MC_CUR[i.currency].icon()} ${esc(cn)}</b><small>${i.balance == null ? '—' : `${fmt(i.balance)} → ${fmt(i.after)}`} · ${esc(MC_CUR[i.currency].src)}</small></li></ul>
+      ${i.why ? `<p class="mc-why bad">${esc(mcWhy(i))}</p>` : ''}
+      <div class="mc-qb"><button class="ar-btn main" id="mcOk" ${i.why ? 'disabled' : ''}>Confirm · ${fmt(i.cost)} ${esc(cn)}</button><button class="ar-btn ghost" id="mcNo">Cancel</button></div>`;
+  }
+  function mcPick(offer) {
+    const board = mcBoard(); if (!board) return renderMerchant();
+    const i = MC.offerInfo(save, board, offer, Date.now(), { data: D });
+    if (!i) { renderMerchant(); return toast('That offer changed. Here is the current stock.'); }
+    if (i.why) { renderMerchant(); return toast(mcWhy(i)); } // low funds, no room or capped: said before any confirmation
+    mcQuote = MC.quoteFor(board, offer); renderMerchant();
+    $('mcConfirm').focus({ preventScroll: false }); $('mcConfirm').scrollIntoView({ block: 'nearest' });
+  }
+  const MC_FAIL = { stale: 'That offer changed since you opened it. Here is the current stock; nothing was spent.', 'new-day': 'New stock arrived at 00:00 UTC. Nothing was spent.',
+    tender: 'That currency isn’t accepted here. Nothing was spent.', amount: 'That amount isn’t valid. Nothing was spent.', clock: 'The device clock can’t be read. Nothing was spent.' };
+  function mcConfirmBuy() {
+    if (performance.now() < mcLock || !mcQuote) return; // a double click spends once
+    mcLock = performance.now() + 600;
+    const q = mcQuote, now = Date.now(), base = diskSave() || save; // the latest stored save: another tab may have spent
+    const o = MC.open(base, now, { data: D });
+    if (!o.ok || o.changed) { mcQuote = null; if (o.ok && P.store(store, o.save)) save = o.save; renderMerchant(); return toast(MC_FAIL[o.ok ? 'new-day' : 'clock']); }
+    const r = MC.buy(base, q, now, { data: D });
+    if (!r.ok) { save = base; mcQuote = null; renderMerchant(); return toast(MC_FAIL[r.reason] || (r.info ? mcWhy(r.info) : 'Can’t buy that. Nothing was spent.')); }
+    if (!P.store(store, r.save)) { save = base; renderMerchant(); return toast('Couldn’t save, so nothing was spent and nothing was added. Free up browser storage and try again.'); }
+    save = r.save; mcQuote = null; renderMerchant();
+    const got = r.granted.item ? `1 ${itemName(r.granted.item)} (in your bag)` : `+${fmt(r.granted.quantity)} ${rewardName(r.granted.kind)}`;
+    $('mcLive').textContent = ''; $('mcLive').textContent = `Bought ${r.listing.name}: ${got}. Spent ${fmt(r.cost)} ${curName(r.currency)}, ${fmt(MC.balanceOf(save, r.currency))} left.`;
+    toast(`${r.listing.name}: ${got} (−${fmt(r.cost)} ${curName(r.currency)}).`);
+    const card = document.querySelector(`[data-mcbuy="${CSS.escape(q.offer)}"]`) || document.querySelector('.mc-card .mc-btn:not(.sold)');
+    (card || $('mcTabSup')).focus({ preventScroll: true });
+  }
+  $('goMerchant').addEventListener('click', openMerchant);
+  $('mcBack').addEventListener('click', () => { clearInterval(mcTimer); mcTimer = null; goHub(); });
+  $('merchant').addEventListener('click', e => {
+    const t = e.target.closest('.mc-tab'); if (t) { mcSel.stall = t.dataset.stall; mcQuote = null; renderMerchant(); return $(t.id).focus(); }
+    const b = e.target.closest('[data-mcbuy]'); if (b) return mcPick(b.dataset.mcbuy);
+    if (e.target.closest('#mcOk')) return mcConfirmBuy();
+    if (e.target.closest('#mcNo')) { const off = mcQuote && mcQuote.offer; mcQuote = null; renderMerchant(); const c = off && document.querySelector(`[data-mcbuy="${CSS.escape(off)}"]`); return c && c.focus(); }
+  });
+  document.addEventListener('keydown', e => { // Esc = Back to Town from anywhere on the Merchant screen (a confirm closes first)
+    if (e.key !== 'Escape' || $('merchant').hidden || e.defaultPrevented) return;
+    e.preventDefault(); clearInterval(mcTimer); mcTimer = null; goHub();
+  });
+  $('merchant').addEventListener('keydown', e => {
+    const t = e.target.closest && e.target.closest('.mc-tab');
+    if (t && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); mcSel.stall = mcSel.stall === 'supplies' ? 'quartermaster' : 'supplies'; mcQuote = null; renderMerchant(); $(mcSel.stall === 'supplies' ? 'mcTabSup' : 'mcTabQm').focus(); return; }
+    if (e.key === 'Escape' && mcQuote) { e.preventDefault(); e.stopPropagation(); const off = mcQuote.offer; mcQuote = null; renderMerchant(); const c = document.querySelector(`[data-mcbuy="${CSS.escape(off)}"]`); if (c) c.focus(); return; }
+  });
+
+  // ---------------- Guild Hall + Pet Hub (guild.js): phase 1, no guild backend ----------------
+  // Town -> Guild -> Pet Hub. Each step adds one browser-history entry, so the browser's Back button walks the same
+  // path back (Pet Hub -> Guild -> Town). Browsing never writes the save; only a confirmed Pal training does.
+  const gdPic = src => (src && window.HU_GUILD_PICS && HU_GUILD_PICS[src]) || src;
+  let phSel = null, phQuote = null, phTimer = 0, phLock = 0;
+  const onGuildScreen = () => !$('guild').hidden || !$('pethub').hidden;
+  // History entries carry this page load's id: after a reload the old entries are ignored (they act like Town), so
+  // Back never jumps into a screen from before the reload. A reload always starts on Town.
+  const GH_SID = Math.random().toString(36).slice(2);
+  const ghAt = st => (st && st.sid === GH_SID && st.hu) || null;
+  if (history.state && history.state.hu) history.replaceState(null, '');
+  function openGuild(fromHistory) {
+    phStop();
+    const G = GH.RULES, me = GH.identity();
+    $('gdBg').src = gdPic(G.guild.landscape); $('gdCrest').src = gdPic(me.crest); $('gdLedger').src = gdPic(G.extras.dailyLedgerIcon);
+    $('gdTitle').textContent = me.title; $('gdSub').textContent = `${me.title} / ${me.subtitle}: no guild joined yet`;
+    $('gdList').innerHTML = GH.destinations().map(d => `<li class="gd-dest ${d.status}">
+        ${d.icon ? `<img src="${esc(gdPic(d.icon))}" alt="" onerror="this.remove()">` : ''}<div class="gd-dt"><h4>${esc(d.title)}</h4><p>${esc(d.caption)}</p></div>
+        ${d.route ? `<button class="gd-go" data-gdroute="${esc(d.route)}" aria-label="Open ${esc(d.title)}">Open ${esc(d.title)} ›</button>`
+          : `<span class="gd-planned" aria-label="${esc(d.title)}: planned, not built yet">Planned</span>`}</li>`).join('');
+    show('guild');
+    if (!fromHistory && ghAt(history.state) !== 'guild') history.pushState({ hu: 'guild', sid: GH_SID }, '');
+    const go = $('gdList').querySelector('[data-gdroute]'); (go || $('gdBack')).focus({ preventScroll: true });
+  }
+  function openPetHub(fromHistory) {
+    const pet = GH.destinations().find(d => d.route === 'pethub');
+    $('phBg').src = gdPic(pet.backdrop); $('phIcon').src = gdPic(pet.icon);
+    if (!phSel || !D.pals.some(p => p.id === phSel)) phSel = D.pals.some(p => p.id === save.lastPal) ? save.lastPal : D.pals[0].id;
+    phQuote = null; show('pethub'); renderPetHub();
+    if (!fromHistory) history.pushState({ hu: 'pethub', sid: GH_SID }, '');
+    const b = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (b) b.focus({ preventScroll: true });
+  }
+  // Back buttons walk the history we added, so the browser's own Back/Forward stay in step.
+  const guildBack = () => { phStop(); if (ghAt(history.state)) history.back(); else goHub(); };
+  window.addEventListener('popstate', e => {
+    const at = ghAt(e.state);
+    if (!$('pethub').hidden && at !== 'pethub') return at === 'guild' ? openGuild(true) : goHub();
+    if (!$('guild').hidden && at !== 'guild') return at === 'pethub' ? openPetHub(true) : goHub();
+    if (!$('hub').hidden && at === 'guild') return openGuild(true); // browser Forward from Town
+  });
+  // Stop any reaction that is still playing or queued: switching Pals or leaving never leaves effects behind.
+  function phStop() {
+    clearTimeout(phTimer); phTimer = 0;
+    const st = $('phStage'); if (st) st.querySelectorAll('*').forEach(el => el.getAnimations && el.getAnimations().forEach(a => a.cancel()));
+  }
+  // A reaction preview exists only for Pals with real animation frames (today Jakob and Sizzle).
+  const phCanPreview = id => !!(S.PIC[id] && S.PIC[id].poses && S.PIC[id].poses.attack);
+  const PH_WHY = { 'max-level': () => 'Max level: nothing left to train.', 'bad-cost': () => 'Training cost can’t be read, so nothing can be spent.',
+    'no-marks': v => `Training costs ${v.cost} ${markName('pal')}; you have ${v.marks}. Pal quests on the Quest board pay them.` };
+  function renderPetHub() {
+    phStop();
+    const v = GH.palView(save, phSel, D), active = save.lastPal === v.id, pv = phCanPreview(v.id);
+    const [tName, tText] = (v.trigger.match(/^([^:]{2,30}):\s*(.*)$/) || [null, null, v.trigger]).slice(1);
+    let body = '';
+    if (v.trainable) {
+      body = `<p class="ph-lv"><b>Pal level ${v.level} / ${v.max}</b></p>
+        <p class="ph-eff">Team passive now: <b>${esc(v.effect)}</b>${v.cost != null ? `<br>At level ${v.level + 1}: <b>${esc(v.nextEffect)}</b>` : ''}</p>
+        <p class="hp-note">Levels grow the team passive only; the trigger stays the same.</p>`;
+      if (phQuote && phQuote.pal === v.id) body += `<div class="ph-confirm" id="phConfirm" tabindex="-1" role="group" aria-labelledby="phConfH"><h4 id="phConfH">Train ${esc(v.name)}?</h4>
+          <ul><li><span>Level</span><b>${phQuote.from} → ${phQuote.to}</b></li><li><span>You pay</span><b>${phQuote.cost} ${markIcon('pal')} ${esc(markName('pal'))}</b><small>${phQuote.marks} → ${phQuote.marks - phQuote.cost}</small></li>
+          <li><span>Team passive</span><b>${esc(v.nextEffect)}</b></li></ul>
+          <div class="ph-qb"><button class="gd-go" id="phOk">Confirm · ${phQuote.cost} ${esc(markName('pal'))}</button><button class="gd-back" id="phNo">Cancel</button></div></div>`;
+      else body += v.why === 'max-level' ? `<p class="ph-why ok">${esc(PH_WHY['max-level'](v))}</p>`
+        : `<button class="gd-go ph-train${v.why ? ' no' : ''}" id="phTrain" ${v.why ? 'aria-disabled="true"' : ''} aria-describedby="phWhy">Train → Lv ${v.level + 1} · ${v.cost} ${markIcon('pal')}</button><p class="ph-why" id="phWhy">${v.why ? esc(PH_WHY[v.why](v)) : ''}</p>`;
+    } else body = `<p class="hp-note">${esc(v.name)} has no team passive, so there are no training levels and nothing to spend ${esc(markName('pal'))} on. Bond ${esc(v.name)} to a hero in your squad setup (Rift Bosses → Pal); the bond fires once per battle and stops if that hero falls.</p>`;
+    $('phDetail').innerHTML = `<p class="ph-kind">${esc(v.type)} · ${esc(v.label)}${active ? ' · <b>your current squad Pal</b>' : ''}</p><h3>${esc(v.name)}</h3>
+      <p class="ph-ab"><b>${esc(tName || 'Trigger')}</b> ${esc(tText)}</p>${body}
+      ${pv ? `<button class="gd-back ph-pv" id="phPreview" ${REDUCE ? 'aria-disabled="true"' : ''}>▶ Preview reaction</button>${REDUCE ? '<p class="hp-note">Reduced motion is on, so the reaction doesn’t play.</p>' : ''}` : '<p class="hp-note">No reaction animation for this Pal yet.</p>'}
+      <p class="ph-tag">Preview only: browsing here never changes your squad’s Pal or bond.</p>`;
+    $('phStage').innerHTML = `<div class="palstage ph-art">${S.svg(v.id, 'art palart')}</div><span class="ph-cos">${pv ? 'Reaction preview' : 'Pal portrait'}</span>`;
+    $('phMarks').innerHTML = `${markIcon('pal')} ${esc(markName('pal'))}: <b>${P.marksOf(save).pal}</b>`;
+    $('phPals').innerHTML = GH.pals(save, D).map(q => `<button class="ph-pal${q.id === v.id ? ' on' : ''}" data-phpal="${esc(q.id)}" aria-pressed="${q.id === v.id}">
+        ${S.svg(q.id, 'ph-face', true)}<span><b>${esc(q.name)}</b><small>${esc(q.type)}${q.trainable ? ` · Lv ${q.level}` : ''}${save.lastPal === q.id ? ' · in squad' : ''}</small></span></button>`).join('');
+  }
+  function phPreview() {
+    if (REDUCE || !phCanPreview(phSel)) return;
+    phStop();
+    const def = S.PIC[phSel], pic = $('phStage').querySelector('.pic'); if (!pic) return;
+    const p = D.pals.find(x => x.id === phSel), ms = palPlay(pic, def, p && p.bond && p.bond.kind === 'bubble');
+    phTimer = setTimeout(() => { if (!pic.isConnected || !def.poses.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
+      if (el) { track(el, [[0, 1], [h[1] * 2 - 0.3, 1], [h[1] * 2, 0]], h[1] * 2); track(pic.querySelector('.still'), [[0, 0], [h[1] * 2 - 0.3, 0], [h[1] * 2, 1]], h[1] * 2); } }, ms + 250);
+  }
+  function phAskTrain() {
+    const base = diskSave() || save; save = base; // the latest stored save decides what the quote says
+    const v = GH.palView(save, phSel, D);
+    if (!v.trainable) { renderPetHub(); return toast(`${v.name} has no training levels.`); }
+    if (v.why) { renderPetHub(); return toast(PH_WHY[v.why](v)); }
+    phQuote = GH.quote(save, phSel, D); renderPetHub(); const c = $('phConfirm'); if (c) c.focus();
+  }
+  function phConfirmTrain() {
+    if (performance.now() < phLock || !phQuote) return; // a double click trains once
+    phLock = performance.now() + 600;
+    const q = phQuote, base = diskSave() || save, r = GH.train(base, q, D);
+    phQuote = null;
+    if (!r.ok) { save = base; renderPetHub(); return toast(r.reason === 'stale' ? 'That Pal changed since you opened this (another tab?). Nothing was spent; check and try again.' : r.reason === 'no-marks' ? `Not enough ${markName('pal')}. Nothing was spent.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train that Pal.'); }
+    if (!P.store(store, r.save)) { save = base; renderPetHub(); return toast('Couldn’t save, so nothing was spent. Free up browser storage and try again.'); }
+    save = r.save; renderPetHub();
+    $('phLive').textContent = ''; $('phLive').textContent = `${r.pal} trained to level ${r.level}. Spent ${r.cost} ${markName('pal')}, ${P.marksOf(save).pal} left.`;
+    toast(`${r.pal} trained to level ${r.level} (−${r.cost} ${markName('pal')}).`);
+    ($('phTrain') || $('phDetail').querySelector('button') || $('phBack')).focus();
+  }
+  $('goGuild').addEventListener('click', () => openGuild(false));
+  $('gdBack').addEventListener('click', guildBack);
+  $('phBack').addEventListener('click', guildBack);
+  $('gdList').addEventListener('click', e => { const b = e.target.closest('[data-gdroute]'); if (b && b.dataset.gdroute === 'pethub') openPetHub(false); });
+  $('pethub').addEventListener('click', e => {
+    const pb = e.target.closest('[data-phpal]');
+    if (pb) { phSel = pb.dataset.phpal; phQuote = null; renderPetHub(); const f = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (f) f.focus(); return; }
+    if (e.target.closest('#phPreview')) return phPreview();
+    if (e.target.closest('#phTrain')) return phAskTrain();
+    if (e.target.closest('#phOk')) return phConfirmTrain();
+    if (e.target.closest('#phNo')) { phQuote = null; renderPetHub(); const t = $('phTrain'); if (t) t.focus(); }
+  });
+  $('phPals').addEventListener('keydown', e => { // arrows move between Pals (focus only; Enter/Space selects)
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const bs = [...$('phPals').querySelectorAll('[data-phpal]')], i = bs.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault(); e.stopPropagation(); bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !onGuildScreen()) return;
+    if (phQuote && !$('pethub').hidden) { e.preventDefault(); phQuote = null; renderPetHub(); const t = $('phTrain'); if (t) t.focus(); return; }
+    e.preventDefault(); guildBack();
+  });
   $('sfBack').addEventListener('click', () => { sfHideReveal(); show('hub'); renderHub(); });
   $('sfPulls').addEventListener('click', e => { const b = e.target.closest('[data-pull]'); if (b) doPull(b); });
   $('sfReveal').addEventListener('click', sfHideReveal);

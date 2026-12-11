@@ -4,112 +4,83 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heros Unite</title>
-<meta name="claude:search" content="An original browser squad RPG prototype. Pick five heroes and a pal, place them in front, middle and back rows, then fight a rift boss whose shield must be broken in time and whose slam must be blocked. Heroes auto-attack while you time each hero's ultimate; the result screen explains what swung the fight. Colorful cartoon fantasy, similar to team-building auto-battler RPGs, with no shop or paid power.">
+<meta name="claude:search" content="An original browser squad RPG prototype. Pick five heroes and a pal, place them in front, middle and back rows, then fight a rift boss whose shield must be broken in time and whose slam must be blocked. Heroes auto-attack while you time each hero's ultimate; the result screen explains what swung the fight. Colorful cartoon fantasy, similar to team-building auto-battler RPGs, without paid power.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="src/style.css">
+<link rel="stylesheet" href="src/town-cliffside.css">
 </head>
 <body>
 <header class="top">
   <h1>Heros Unite</h1>
-  <span class="tag">v0.1 · one boss · no shop, ever</span>
+  <span class="tag">Squad RPG · Earned currency only.</span>
 </header>
 
 <main>
   <!-- Town hub -->
   <section id="hub" class="screen">
-    <div class="town" id="town">
-      <svg class="townbg" viewBox="0 0 1600 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <linearGradient id="tSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a6a"/><stop offset=".5" stop-color="#2d6a8a"/><stop offset="1" stop-color="#8fd0c0"/></linearGradient>
-          <linearGradient id="tGnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fae6a"/><stop offset="1" stop-color="#2f6a44"/></linearGradient>
-          <linearGradient id="tStone" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8dcc4"/><stop offset="1" stop-color="#9a8a70"/></linearGradient>
-          <linearGradient id="tRoof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e05a4a"/><stop offset="1" stop-color="#8a2420"/></linearGradient>
-          <linearGradient id="tRoofB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a7ae0"/><stop offset="1" stop-color="#1f3a8a"/></linearGradient>
-          <radialGradient id="tRift" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff0f8"/><stop offset=".3" stop-color="#ff7ab3"/><stop offset=".7" stop-color="#7a2aa0"/><stop offset="1" stop-color="#2a0a3a"/></radialGradient>
-          <radialGradient id="tGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff4f9a" stop-opacity=".6"/><stop offset="1" stop-color="#ff4f9a" stop-opacity="0"/></radialGradient>
-          <radialGradient id="tSun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d0"/><stop offset="1" stop-color="#fff6d0" stop-opacity="0"/></radialGradient>
-        </defs>
-        <rect width="1600" height="760" fill="url(#tSky)"/>
-        <circle cx="1180" cy="170" r="220" fill="url(#tSun)" opacity=".5"/>
-        <g fill="#fff" opacity=".8"><ellipse cx="300" cy="120" rx="90" ry="22"/><ellipse cx="360" cy="105" rx="60" ry="22"/><ellipse cx="1350" cy="90" rx="100" ry="20"/><ellipse cx="1290" cy="80" rx="50" ry="18"/></g>
-        <path d="M0 380 L140 250 L260 330 L400 200 L540 320 L700 230 L860 330 L1000 210 L1160 320 L1300 220 L1460 300 L1600 240 L1600 460 L0 460Z" fill="#5a7aa0"/>
-        <path d="M400 200 l-40 37 l20 -4 l20 14 l20 -14 l20 4Z M1000 210 l-44 40 l22 -4 l22 14 l22 -14 l22 4Z M1300 220 l-36 33 l18 -4 l18 12 l18 -12 l18 4Z" fill="#fff" opacity=".9"/>
-        <path d="M0 470 Q400 400 800 440 Q1200 400 1600 450 L1600 760 L0 760Z" fill="url(#tGnd)"/>
-        <!-- tower (back right) -->
-        <g><rect x="1240" y="140" width="90" height="330" fill="url(#tStone)" stroke="#3a2a1a" stroke-width="4"/><path d="M1225 145 L1285 40 L1345 145Z" fill="url(#tRoofB)" stroke="#1a1a3a" stroke-width="4"/>
-          <rect x="1270" y="200" width="30" height="46" rx="15" fill="#2a2a4a"/><rect x="1270" y="290" width="30" height="46" rx="15" fill="#2a2a4a"/><circle cx="1285" cy="380" r="16" fill="#ffd76a"/></g>
-        <!-- castle / campaign (back center-left) -->
-        <g stroke="#3a2a1a" stroke-width="4"><rect x="520" y="240" width="260" height="200" fill="url(#tStone)"/>
-          <rect x="500" y="190" width="60" height="250" fill="url(#tStone)"/><rect x="740" y="190" width="60" height="250" fill="url(#tStone)"/>
-          <path d="M490 195 L530 120 L570 195Z M730 195 L770 120 L810 195Z" fill="url(#tRoof)"/><path d="M610 380 a40 40 0 0 1 80 0 v60 h-80Z" fill="#3a2410"/>
-          <path d="M530 120 v-30 l26 10 l-26 10 M770 120 v-30 l26 10 l-26 10" fill="#ffc845"/></g>
-        <!-- arena colosseum (right) -->
-        <g stroke="#3a2a1a" stroke-width="4"><ellipse cx="1120" cy="470" rx="170" ry="50" fill="#b89a70"/><path d="M950 470 L950 370 Q1120 320 1290 370 L1290 470 Q1120 520 950 470Z" fill="url(#tStone)"/>
-          <g fill="#5a3a20" stroke="none"><rect x="980" y="400" width="26" height="44" rx="13"/><rect x="1030" y="392" width="26" height="44" rx="13"/><rect x="1080" y="388" width="26" height="44" rx="13"/><rect x="1130" y="388" width="26" height="44" rx="13"/><rect x="1180" y="392" width="26" height="44" rx="13"/><rect x="1230" y="400" width="26" height="44" rx="13"/></g>
-          <path d="M1060 350 v-40 l30 12 l-30 12" fill="#ff4f9a"/></g>
-        <!-- guild hall (left) -->
-        <g stroke="#3a2a1a" stroke-width="4"><rect x="110" y="420" width="210" height="140" fill="#c9a27e"/><path d="M90 425 L215 320 L340 425Z" fill="url(#tRoofB)"/>
-          <rect x="190" y="480" width="50" height="80" rx="25" fill="#5a3a20"/><circle cx="215" cy="390" r="22" fill="#ffc845"/></g>
-        <!-- forge (right front) -->
-        <g stroke="#3a2a1a" stroke-width="4"><rect x="1330" y="520" width="200" height="120" fill="#8a7a6a"/><path d="M1310 525 L1430 450 L1550 525Z" fill="url(#tRoof)"/>
-          <rect x="1490" y="420" width="34" height="70" fill="#6a5a4a"/><rect x="1400" y="570" width="60" height="70" rx="6" fill="#ff8a3d"/></g>
-        <g fill="#c9c9c9" opacity=".6"><circle cx="1507" cy="400" r="14"/><circle cx="1520" cy="372" r="18"/><circle cx="1500" cy="340" r="22"/></g>
-        <!-- path + plaza -->
-        <path d="M640 760 Q700 600 800 560 Q900 600 960 760Z" fill="#d8c8a0" opacity=".9"/>
-        <ellipse cx="800" cy="600" rx="300" ry="70" fill="#e4d6b4" stroke="#a8946a" stroke-width="4"/>
-        <ellipse cx="800" cy="600" rx="200" ry="44" fill="none" stroke="#c8b488" stroke-width="3" stroke-dasharray="14 10"/>
-        <!-- rift portal (center) -->
-        <g class="riftportal">
-          <circle cx="800" cy="390" r="190" fill="url(#tGlow)"/>
-          <path d="M680 560 L680 380 Q680 250 800 250 Q920 250 920 380 L920 560" fill="none" stroke="#3a2a4a" stroke-width="40"/>
-          <path d="M680 560 L680 380 Q680 250 800 250 Q920 250 920 380 L920 560" fill="none" stroke="#9a7ad0" stroke-width="24"/>
-          <path d="M700 560 L700 382 Q700 270 800 270 Q900 270 900 382 L900 560Z" fill="url(#tRift)"/>
-          <g class="swirl"><path d="M800 410 m-70 0 a70 70 0 1 1 140 0 a50 50 0 1 1 -100 0 a30 30 0 1 1 60 0" fill="none" stroke="#ffd6e8" stroke-width="6" opacity=".8"/></g>
-          <path d="M760 300 L748 340 L770 360 L752 400" stroke="#fff" stroke-width="4" fill="none" opacity=".8"/>
-          <ellipse cx="800" cy="470" rx="34" ry="22" fill="#ffe066" stroke="#1a1222" stroke-width="4"/><ellipse cx="797" cy="470" rx="7" ry="19" fill="#1a0f24"/>
-          <path d="M690 560 L910 560" stroke="#3a2a4a" stroke-width="14"/>
-          <path d="M650 250 l18 -50 l18 50Z M916 250 l18 -50 l18 50Z" fill="#ff4f9a" stroke="#1a1222" stroke-width="3"/>
-        </g>
-        <!-- trees -->
-        <g stroke="#1a3a1a" stroke-width="3"><circle cx="420" cy="560" r="40" fill="#3f8a4a"/><circle cx="460" cy="590" r="34" fill="#2f7a3a"/><circle cx="1240" cy="600" r="38" fill="#3f8a4a"/><circle cx="60" cy="640" r="50" fill="#2f7a3a"/><circle cx="1570" cy="690" r="50" fill="#3f8a4a"/></g>
-        <g fill="#fff" opacity=".85"><circle cx="300" cy="200" r="2"/><circle cx="900" cy="100" r="2"/><circle cx="1500" cy="160" r="2"/></g>
-      </svg>
-      <!-- Painted town: the WebP still sits over the drawn SVG; the looping video sits over that and only shows once it is actually playing.
-           Reduced motion or blocked autoplay leaves the still. -->
-      <img class="townbg townimg" src="assets/town/town-hub.webp" alt="" aria-hidden="true" decoding="async">
-      <video class="townbg townvid" id="townVid" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1">
-        <source src="assets/town/town-hub.webm" type="video/webm">
-        <source src="assets/town/town-hub.mp4" type="video/mp4">
-      </video>
-
-      <!-- player plate -->
-      <button class="plate" id="hubProfile" type="button" aria-haspopup="dialog" aria-label="Open player profile"><span class="pframe" id="hubAvatar"></span><span class="pname" id="hubName">Chubbyjedi</span><span class="plv" id="hubLv">Lv 1</span></button>
-      <!-- currencies: earned only, so there is no "+" to buy more -->
-      <div class="purse" title="Earned in play only. Never sold.">
-        <span class="coin off"><b class="ic gem">◆</b> Gems <i>soon</i></span>
+    <div class="cliff-town" id="town">
+      <header class="cliff-heading">
+        <button class="plate" id="hubProfile" type="button" aria-haspopup="dialog" aria-label="Open player profile"><span class="pframe" id="hubAvatar"></span><span class="pname" id="hubName">Chubbyjedi</span><span class="plv" id="hubLv">Lv 1</span></button>
+        <div class="cliff-title">
+          <p>Heros Unite <span aria-hidden="true">/</span> Town</p>
+          <h2>Cliffside Town</h2>
+        </div>
+        <div class="purse" title="Earned in play only. Never sold.">
         <span class="coin" title="Gold, earned in Story missions"><b class="ic gold">●</b> <span id="hubGold">0</span></span>
         <span class="coin" title="Veilstones, earned in Outworld boss fights. They level hero Skins."><img class="ic vsi" src="assets/outworld/veilstone.webp" alt="Veilstones"> <span id="hubVeil">0</span></span>
         <span class="coin" id="hubEnergy" title="Campaign Energy: spent to try Story missions. 1 point every 3 minutes, up to 500."></span>
       </div>
-      <div class="sidebtns">
-        <button class="sign off" disabled>Daily Quests <i>soon</i></button>
-        <button class="sign off" disabled>Mail <i>soon</i></button>
-        <button class="sign off" disabled>Free Battle Pass <i>soon</i></button>
+      </header>
+      <button class="ob-banner cliff-recruit" id="obBanner" type="button" hidden></button>
+      <div class="cliff-map">
+        <div class="cliff-scene" aria-hidden="true">
+          <img class="cliff-art" src="assets/town/cliffside-town.webp" alt="" decoding="async" fetchpriority="high">
+          <svg class="cliff-motion" viewBox="0 0 1536 1024" aria-hidden="true" focusable="false">
+            <defs>
+              <clipPath id="cliffPortalMask"><ellipse cx="1354" cy="407" rx="56" ry="60" /></clipPath>
+              <radialGradient id="cliffPortalGlow">
+                <stop stop-color="#dffffc" stop-opacity=".7" />
+                <stop offset=".66" stop-color="#44f8e9" stop-opacity=".1" />
+                <stop offset="1" stop-color="#44f8e9" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id="cliffLampGlow">
+                <stop stop-color="#fff2a2" stop-opacity=".95" />
+                <stop offset=".29" stop-color="#ffd46b" stop-opacity=".5" />
+                <stop offset="1" stop-color="#ff8d18" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <g clip-path="url(#cliffPortalMask)">
+              <ellipse cx="1354" cy="407" rx="61" ry="64" fill="url(#cliffPortalGlow)" />
+              <g class="cliff-vortex" fill="none" stroke="#c4fffb" stroke-width="3" stroke-linecap="round">
+                <path d="M1359.0 407.0 L1359.8 407.5 L1360.6 408.1 L1361.3 408.9 L1361.9 409.8 L1362.4 410.8 L1362.8 411.9 L1363.0 413.1 L1363.1 414.3 L1363.1 415.6 L1362.9 417.0 L1362.5 418.4 L1362.0 419.8 L1361.2 421.1 L1360.3 422.5 L1359.3 423.8 L1358.0 425.0 L1356.6 426.1 L1355.0 427.0 L1353.3 427.9 L1351.4 428.6 L1349.5 429.1 L1347.4 429.5 L1345.2 429.6 L1343.0 429.5 L1340.7 429.2 L1338.3 428.7 L1336.0 428.0 L1333.7 427.0 L1331.5 425.7 L1329.3 424.2 L1327.2 422.5 L1325.2 420.5 L1323.4 418.4 L1321.7 416.0 L1320.3 413.4 L1319.0 410.6 L1318.0 407.6 L1317.3 404.5 L1316.8 401.3 L1316.6 398.0 L1316.7 394.6 L1317.1 391.2 L1317.8 387.7 L1318.8 384.3 L1320.2 380.9 L1321.9 377.6 L1324.0 374.4 L1326.3 371.3 L1329.0 368.4 L1331.9 365.7 L1335.1 363.2 L1338.6 360.9 L1342.4 359.0 L1346.3 357.4 L1350.5 356.1 L1354.8 355.1 L1359.3 354.5 L1363.8 354.3 L1368.5 354.5 L1373.1 355.2 L1377.8 356.2 L1382.4 357.7 L1386.9 359.5 L1391.4 361.8 L1395.6 364.6 L1399.7 367.7 L1403.5 371.2 L1407.1 375.0 L1410.3 379.3 L1413.2 383.8 L1415.8 388.7 L1417.9 393.8 L1419.7 399.1 L1420.9 404.6 L1421.7 410.3 L1422.0 416.1 L1421.8 422.0 L1421.1 427.9 L1419.9 433.8 L1418.2 439.7" />
+                <path d="M1351.5 411.3 L1350.7 411.8 L1349.7 412.1 L1348.7 412.4 L1347.7 412.4 L1346.5 412.4 L1345.4 412.2 L1344.2 411.8 L1343.1 411.3 L1342.0 410.6 L1340.9 409.7 L1339.9 408.7 L1339.0 407.5 L1338.1 406.2 L1337.4 404.8 L1336.9 403.2 L1336.4 401.5 L1336.2 399.7 L1336.1 397.9 L1336.2 395.9 L1336.6 394.0 L1337.1 392.0 L1337.9 390.0 L1338.8 388.1 L1340.0 386.2 L1341.4 384.3 L1343.0 382.6 L1344.8 381.0 L1346.9 379.5 L1349.1 378.1 L1351.4 377.0 L1354.0 376.0 L1356.7 375.3 L1359.5 374.8 L1362.4 374.6 L1365.3 374.6 L1368.4 374.9 L1371.4 375.5 L1374.5 376.4 L1377.5 377.6 L1380.5 379.1 L1383.4 380.9 L1386.2 382.9 L1388.8 385.3 L1391.2 387.9 L1393.5 390.8 L1395.5 393.9 L1397.3 397.3 L1398.8 400.9 L1400.0 404.6 L1400.8 408.5 L1401.4 412.6 L1401.6 416.7 L1401.4 420.9 L1400.8 425.2 L1399.9 429.4 L1398.5 433.7 L1396.8 437.8 L1394.7 441.8 L1392.2 445.8 L1389.3 449.5 L1386.1 453.0 L1382.5 456.3 L1378.6 459.2 L1374.4 461.9 L1369.9 464.3 L1365.2 466.2 L1360.3 467.8 L1355.1 468.9 L1349.9 469.7 L1344.5 469.9 L1339.0 469.7 L1333.5 469.0 L1328.0 467.8 L1322.6 466.1 L1317.3 464.0 L1312.1 461.4 L1307.1 458.2 L1302.3 454.7 L1297.8 450.7 L1293.6 446.2" />
+                <path d="M1351.5 402.7 L1351.5 401.7 L1351.7 400.7 L1352.0 399.8 L1352.5 398.8 L1353.1 397.9 L1353.8 397.0 L1354.7 396.2 L1355.8 395.4 L1356.9 394.8 L1358.2 394.3 L1359.6 393.9 L1361.1 393.7 L1362.6 393.7 L1364.2 393.8 L1365.9 394.1 L1367.5 394.5 L1369.2 395.2 L1370.9 396.1 L1372.4 397.2 L1374.0 398.4 L1375.4 399.9 L1376.8 401.5 L1378.0 403.3 L1379.0 405.3 L1379.9 407.4 L1380.6 409.7 L1381.1 412.1 L1381.4 414.6 L1381.5 417.2 L1381.3 419.8 L1380.8 422.5 L1380.1 425.1 L1379.1 427.8 L1377.9 430.5 L1376.4 433.0 L1374.6 435.5 L1372.5 437.8 L1370.2 440.0 L1367.7 442.1 L1364.9 443.9 L1362.0 445.5 L1358.8 446.9 L1355.4 448.0 L1351.9 448.8 L1348.3 449.3 L1344.6 449.5 L1340.8 449.3 L1336.9 448.8 L1333.1 448.0 L1329.2 446.8 L1325.5 445.2 L1321.8 443.3 L1318.2 441.1 L1314.8 438.5 L1311.6 435.5 L1308.7 432.2 L1305.9 428.7 L1303.5 424.8 L1301.3 420.7 L1299.5 416.4 L1298.1 411.8 L1297.1 407.1 L1296.4 402.2 L1296.2 397.2 L1296.4 392.2 L1297.1 387.1 L1298.2 382.0 L1299.8 377.0 L1301.8 372.1 L1304.3 367.3 L1307.2 362.7 L1310.6 358.2 L1314.3 354.1 L1318.5 350.2 L1323.0 346.7 L1327.9 343.5 L1333.1 340.7 L1338.6 338.4 L1344.3 336.5 L1350.2 335.1" />
+              </g>
+            </g>
+            <g class="cliff-lamp"><circle cx="181" cy="789" r="24" fill="url(#cliffLampGlow)" /></g>
+            <g class="cliff-lamp"><circle cx="388" cy="774" r="24" fill="url(#cliffLampGlow)" /></g>
+            <g class="cliff-lamp"><circle cx="650" cy="637" r="19" fill="url(#cliffLampGlow)" /></g>
+            <g class="cliff-lamp"><circle cx="1017" cy="296" r="17" fill="url(#cliffLampGlow)" /></g>
+          </svg>
+          <div class="townhero" id="townHero"></div>
+        </div>
+        <div class="cliff-landmarks" role="group" aria-label="Town landmarks">
+          <button class="cliff-link cliff-market" id="goMerchant" type="button" aria-label="Town Merchant: daily stock for earned currency">Merchant</button>
+          <button class="cliff-link cliff-arena" id="goArena" type="button" aria-label="Arena: Practice squad fights">Arena</button>
+          <button class="cliff-link cliff-forge" id="goSoul" type="button" aria-label="Soulforge"><img id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" onerror="this.remove()">Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
+          <button class="cliff-link cliff-story" id="goStory" type="button">Story Portal</button>
+          <button class="cliff-link cliff-guild" id="goGuild" type="button" aria-label="Guild Hall: Pet Hub and future guild activities">Guild Hall</button>
+        </div>
       </div>
-
-      <button class="sign loc live" id="goRift" style="left:50%;top:26%">Rift Bosses</button>
-      <button class="sign loc live l-camp" id="goStory" style="left:40.6%;top:12%">Story</button>
-      <button class="sign loc off l-tower" disabled style="left:80.3%;top:15%">Tower <i>soon</i></button>
-      <button class="sign loc open l-arena" id="goArena" style="left:70%;top:41%" aria-label="Arena: Practice squad fights"><img class="sgi" src="assets/arena/arena-crest.webp" alt="" onerror="this.remove()">Arena</button>
-      <button class="sign loc off l-guild" disabled style="left:13.4%;top:55%">Guild Hall <i>soon</i></button>
-      <button class="sign loc open soul l-forge" id="goSoul" style="left:89%;top:54%" aria-label="Soulforge"><img class="sgi" id="goSoulImg" src="assets/soulforge/soul-shard.webp" alt="" onerror="this.remove()">Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
-
-      <button class="ob-banner" id="obBanner" hidden></button>
-      <div class="townhero" id="townHero"></div>
-      <div class="bubble" id="townQuip"></div>
-
-      <nav class="hubnav">
+      <div class="cliff-travel">
+        <p id="townQuip" class="cliff-quip"></p>
+        <div class="cliff-side-links" role="group" aria-label="Other destinations">
+          <button class="cliff-link" id="goRift" type="button">Rift Bosses</button>
+          <button class="cliff-link" type="button" disabled>Tower <span>Soon</span></button>
+        </div>
+      </div>
+      <nav class="hubnav" aria-label="Game menu">
         <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
         <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
         <button class="navb" id="navQuests" aria-label="Quests"><span class="ni">📜</span>Quests<b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
@@ -117,7 +88,7 @@
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
     </div>
-    <p class="hubnote">No shop. Gems and gold will only come from playing.</p>
+    <p class="hubnote">Earned currency only. Gold, Energy and Veilstones come from playing.</p>
   </section>
 
   <!-- Onboarding (proposed): a free prologue with loaned starters, then "Recruit your team" -->
@@ -449,6 +420,63 @@
     </div>
   </section>
 
+  <!-- Town Merchant: Town Supplies and Quartermaster, earned currency only, new stock at 00:00 UTC -->
+  <section id="merchant" class="screen ar-screen mc-screen" hidden aria-labelledby="mcTitle">
+    <img class="ar-bg" id="mcBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="ar-wrap">
+      <header class="ar-head mc-head">
+        <button class="ar-btn ghost" id="mcBack">‹ Back to Town</button>
+        <img class="ar-crest" id="mcCrest" src="assets/merchant/merchant-crest.webp" alt="" aria-hidden="true" onerror="this.remove()">
+        <div class="ar-titles"><small>Heros Unite · Town</small><h2 id="mcTitle">Town Merchant</h2><p class="mc-sub">Trade what you earn in play.</p></div>
+        <div class="mc-clock" id="mcClock" role="timer" aria-live="off"></div>
+      </header>
+      <div class="mc-wallet" id="mcWallet" aria-label="Your balances"></div>
+      <div class="mc-bar"><div class="mc-tabs" role="tablist" aria-label="Stalls">
+        <button class="mc-tab" role="tab" id="mcTabSup" data-stall="supplies" aria-controls="mcPanel">Town Supplies</button>
+        <button class="mc-tab" role="tab" id="mcTabQm" data-stall="quartermaster" aria-controls="mcPanel">Quartermaster</button>
+      </div><p class="mc-rule" id="mcRule"></p></div>
+      <section class="mc-panel" id="mcPanel" role="tabpanel" aria-labelledby="mcTabSup"></section>
+      <section class="ar-panel mc-confirm" id="mcConfirm" hidden aria-labelledby="mcConfH" tabindex="-1"></section>
+      <div class="mc-notes" id="mcNotes"></div>
+      <p class="sr-only" id="mcLive" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- Guild Hall (phase 1): a separate screen off the Town's Guild Hall sign. No guild backend yet: local preview. -->
+  <section id="guild" class="screen gd-screen" hidden aria-labelledby="gdTitle">
+    <img class="gd-bg" id="gdBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="gd-wrap">
+      <header class="gd-head">
+        <div class="gd-id"><img class="gd-crest" id="gdCrest" alt="" aria-hidden="true" onerror="this.remove()"><div><h2 id="gdTitle">Guild Hall</h2><p class="gd-crumb" id="gdSub"></p></div></div>
+        <button class="gd-back" id="gdBack">‹ Back to Town</button>
+      </header>
+      <section class="gd-dock" aria-labelledby="gdDestH">
+        <div class="gd-dock-h"><img id="gdLedger" alt="" aria-hidden="true" onerror="this.remove()"><div><h3 id="gdDestH">Guild Destinations</h3><p>Pet Hub is open. Three spaces are set aside for future guild activities.</p></div></div>
+        <ul class="gd-list" id="gdList"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- Pet Hub: inspect and train the existing Pals. A preview, never a battle; it doesn't change your active Pal or bond. -->
+  <section id="pethub" class="screen gd-screen ph-screen" hidden aria-labelledby="phTitle">
+    <img class="gd-bg" id="phBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <div class="gd-wrap">
+      <header class="gd-head">
+        <div class="gd-id"><img class="gd-crest" id="phIcon" alt="" aria-hidden="true" onerror="this.remove()"><div><h2 id="phTitle">Pet Hub</h2><p class="gd-crumb">Guild Hall / Companion sanctuary</p></div></div>
+        <button class="gd-back" id="phBack">‹ Back to Guild</button>
+      </header>
+      <div class="ph-main">
+        <section class="ph-card" id="phDetail" aria-live="polite"></section>
+        <div class="ph-stage" id="phStage" aria-hidden="true"></div>
+      </div>
+      <section class="ph-dock" aria-labelledby="phPalsH">
+        <div class="ph-dock-h"><h3 id="phPalsH">Your Pals</h3><span id="phMarks"></span></div>
+        <div class="ph-pals" id="phPals" role="group" aria-label="Choose a Pal to view"></div>
+      </section>
+      <p class="sr-only" id="phLive" aria-live="polite"></p>
+    </div>
+  </section>
+
   <!-- Result -->
   <section id="result" class="screen" hidden>
     <div class="res-head">
@@ -520,6 +548,10 @@
 <script src="src/quests.js"></script>
 <script src="src/outworld.js"></script>
 <script src="src/onboarding.js"></script>
+<script src="src/mrules.js"></script>
+<script src="src/merchant.js"></script>
+<script src="src/guildrules.js"></script>
+<script src="src/guild.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>
