@@ -35,6 +35,9 @@
     'mend.healScale': { kind: 'scale', tier: 'ult', key: 'mend' },
     'rally.attackBuffDuration': { kind: 'add', tier: 'ult', key: 'rally' }, // + seconds of the attack buff; energy untouched
     'tide.hitScale': { kind: 'scale', tier: 'ult', key: 'tide' },          // the direct hit only; Undertow/ward cut untouched
+    'light.healScale': { kind: 'scale', tier: 'ult', key: 'light' },       // Keep the Light's triggered heal only (not Spare Wick)
+    'hatch.takenCut': { kind: 'sub', tier: 'ult', key: 'hatch', min: 0.5 }, // - share of the transferred hit Dockjaw takes
+    'strings.duration': { kind: 'add', tier: 'ult', key: 'strings' },     // + seconds the redirect mark waits; the rules stay
   };
   const FLAT_GLYPH = { apen: 1, mpen: 1, dodge: 1 }; // flat ratings; crit is percentage points; the rest are fractions
   const rankIn = (r, cap) => { r = Math.floor(+r); return r > 0 && isFinite(r) ? Math.min(r, cap) : 0; };
@@ -57,9 +60,14 @@
   // One formula for battle and the Glyphs tab preview.
   function sigApply(sig, hook, base) {
     if (!sig || sig.hook !== hook || !sig.bonus) return base;
-    const H = GLYPH_HOOKS[hook], v = H.kind === 'add' ? base + sig.bonus : base * (1 + sig.bonus);
-    return H.max != null ? Math.min(H.max, v) : v;
+    const H = GLYPH_HOOKS[hook], v = H.kind === 'add' ? base + sig.bonus : H.kind === 'sub' ? base - sig.bonus : base * (1 + sig.bonus);
+    return H.max != null ? Math.min(H.max, v) : H.min != null ? Math.max(H.min, v) : v;
   }
+
+  // A hero's ability tiers, in display order. Most heroes have all four; a kit can leave out green and blue
+  // (the roster-expansion heroes have a basic, an ultimate and a passive instead).
+  const ALL_TIERS = ['gray', 'green', 'blue', 'ult'];
+  const tiersOf = d => ALL_TIERS.filter(t => d && d[t]);
 
   // ---- Lineup validation ------------------------------------------------------
   // lineup: [{ id: 'taunt', row: 'front' }, ...]
@@ -180,8 +188,12 @@
         id: d.id, slot, row: p.row, name: nameOf(d), level: lvl, ult: d.ult, green: d.green, blue: d.blue, gray: d.gray,
         dmg: d.dmg, st, maxHp, hp: maxHp, aspd: d.aspd, healsOnAttack: d.healsOnAttack || 0,
         atkTimer: d.aspd * (0.3 + rng() * 0.7), energy: 0,
-        // skills start part-way charged (staggered so they don't all go off at once)
-        cd: { green: d.green.cd * (0.35 + rng() * 0.3), blue: d.blue.cd * (0.45 + rng() * 0.3) }, held: { green: 0, blue: 0 },
+        // skills start part-way charged (staggered so they don't all go off at once). A kit without green/blue
+        // draws no dice for them, so every existing hero's fight is unchanged.
+        cd: { green: d.green ? d.green.cd * (0.35 + rng() * 0.3) : Infinity, blue: d.blue ? d.blue.cd * (0.45 + rng() * 0.3) : Infinity }, held: { green: 0, blue: 0 },
+        passive: d.passive || null,
+        lightT: 0, lightBy: null, spareUsed: false, // Keep the Light mark on this hero (lightBy: Wickett's id); Spare Wick spent
+        hatchT: 0, // Dockjaw: a Hatch Guard charge is waiting while > 0
         shield: 0, shieldT: 0, burnT: 0, burnDps: 0, tauntT: 0, buffT: 0, alive: true,
         armorUpT: 0, armorUp: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, temperUp: 0, hasteT: 0, haste: 0, rallyUp: 0, sureCrits: 0,
         coral: 0, coralT: 0, coralBy: null,
@@ -203,8 +215,10 @@
     const stats = {};
     heroes.forEach(h => { stats[h.id] = { dmg: 0, pdmg: 0, mdmg: 0, heal: 0, shield: 0, ults: 0, skills: 0 }; });
 
+    // Bonded Pals (pal.bond): bound to one hero in the lineup. opts.palBond picks them; otherwise the front-most hero.
+    const bondId = pal.bond ? (heroes.some(h => h.id === opts.palBond) ? opts.palBond : heroes[0].id) : null;
     const s = {
-      data, B, seed, rng, pal, palUsed: false, time: 0, heroes, boss: null, stats,
+      data, B, seed, rng, pal, palUsed: false, bondId, time: 0, heroes, boss: null, stats,
       heroDeaths: 0, fallen: [], later: [], events: [], timeline: [], over: false, winner: null, endReason: null,
       multi, waveCfgs, waves: waveCfgs.length, wave: 0, waveT: 0, enemies: [], transition: 0,
       waveSecs: multi ? enc.waveSecs : null, transitionSecs: multi ? (enc.transitionSecs != null ? enc.transitionSecs : 2) : 0,
@@ -228,6 +242,7 @@
       underT: 0, underVuln: 0, underDown: 0, slowT: 0, slow: 0, tideT: 0, tideLonger: 0, tideWeaker: 0,
       nextWard: 0, nextMark: 0, healT: cfg.heal ? cfg.heal.every : Infinity,
       guard: null, guardT: cfg.guard ? (cfg.guard.when === 'every' ? cfg.guard.first : 0) : Infinity, guardHalf: false,
+      strT: 0, strBy: null, threadT: 0, threadSlow: 0, // Alice: Pull the Strings mark; Loose Thread wind-up slow
     };
     return f;
   }
@@ -256,6 +271,8 @@
     emit(s, { type: 'foe-down', target: e.eid });
     note(s, 'wave-clear', `Wave ${s.wave} cleared.`, { good: true });
     s.later = [];
+    // short-lived guard and heal statuses end with the wave: no heal, no Spare Wick, no refund
+    for (const h of s.heroes) { h.lightT = 0; h.lightBy = null; h.hatchT = 0; }
     s.transition = s.transitionSecs;
     if (s.transition <= 0) spawnWave(s, s.wave + 1);
   }
@@ -299,6 +316,7 @@
     if (b.underT > 0) amt *= type === 'phys' ? 1 - b.underDown : 1 + b.underVuln;
     if (b.staggerT > 0 && W) amt *= 1 + W.staggerVuln;
     amt = round(amt);
+    amt = pouncePal(s, h, b, amt, o);
     let toBoss = amt;
     if (b.ward) {
       const wm = o.wardMult || 1;
@@ -326,11 +344,21 @@
     }
   }
 
+  // o.single: a single-target direct enemy hit (a basic attack, a one-target Rift Bolt, the Crushing Slam): the only
+  // kind Hatch Guard intercepts. o.redirected: a hit Hatch Guard already moved (never moved again, no Pal bubble).
   function damageHero(s, h, raw, o) {
     if (!h.alive || s.over) return { lost: 0, absorbed: 0 };
     o = o || {};
     const R = s.data.rules;
     const SR = s.data.statRules, type = o.type || 'phys';
+    const dj = o.single && !o.redirected && hatchFor(s, h);
+    if (dj) { // the charge is spent first, so the transferred hit gets no Hard Shell on top of Dockjaw's defenses
+      dj.hatchT = 0;
+      emit(s, { type: 'fx', fx: 'hatch', source: dj.id, target: h.id });
+      note(s, 'hatch', `${dj.name}'s Hatch Guard took a hit meant for ${h.name}.`, { good: true });
+      const r = damageHero(s, dj, raw * sigApply(dj.sig, 'hatch.takenCut', dj.ult.taken), Object.assign({}, o, { redirected: true }));
+      return { lost: 0, absorbed: 0, intercepted: dj.id, moved: r };
+    }
     if (h.coral > 0 && (o.kind === 'hit' || o.kind === 'bolt')) return blockCoral(s, h);
     if (type === 'phys' && !o.noDodge && h.st.dodge > 0 && s.rng() < Math.min(SR.dodgeCap, h.st.dodge / (h.st.dodge + SR.dodgeK))) {
       emit(s, { type: 'dodge', target: h.id });
@@ -339,16 +367,97 @@
     let amt = o.exact ? raw : raw * (1 - R.variance + s.rng() * 2 * R.variance);
     if (type === 'phys') amt *= mitigate(h.st.armor * (h.armorUpT > 0 ? 1 + h.armorUp : 1), SR.defenseK);
     else if (type === 'magic') amt *= mitigate(h.st.mdef * (h.mdefUpT > 0 ? 1 + h.mdefUp : 1), SR.defenseK);
+    if (type === 'phys' && h.hatchT > 0 && h.passive && h.passive.key === 'hardshell') amt *= 1 - h.passive.physCut; // Hard Shell
     amt = round(amt);
     const absorbed = Math.min(h.shield, amt);
     h.shield -= absorbed;
-    const lost = Math.min(h.hp, amt - absorbed);
+    const toHp = bubblePal(s, h, amt - absorbed, type, o);
+    const lost = Math.min(h.hp, toHp);
     h.hp -= lost;
     gainEnergy(s, h, (lost / h.maxHp) * R.energyPerHpLost);
     emit(s, { type: 'dmg', target: h.id, amount: lost, absorbed, kind: o.kind || 'hit', dtype: type });
+    if (lost > 0 && h.lightT > 0) keepLight(s, h); // the first hit that takes HP spends the mark, lethal or not
     if (h.hp <= 0) killHero(s, h, o.kind);
     else guardPalCheck(s, h);
     return { lost, absorbed };
+  }
+
+  // ---- Roster expansion hooks (MOVESETS.md) ------------------------------------------------
+  // Hatch Guard: a living Dockjaw with a waiting charge covers allies in his ult's rows. Never himself.
+  function hatchFor(s, h) {
+    return s.heroes.find(x => x !== h && x.alive && x.hatchT > 0 && x.ult.rows && x.ult.rows.includes(h.row)) || null;
+  }
+  // Keep the Light: spent by the first hit that takes HP. Heals only if the target survived it.
+  function keepLight(s, h) {
+    const src = s.heroes.find(x => x.id === h.lightBy);
+    h.lightT = 0; h.lightBy = null;
+    if (h.hp <= 0 || !src) { emit(s, { type: 'fx', fx: 'light-out', target: h.id }); return; }
+    const before = h.hp;
+    healHero(s, src, h, sigApply(src.sig, 'light.healScale', h.maxHp * src.ult.pct * src.pw.ult));
+    emit(s, { type: 'fx', fx: 'light-heal', target: h.id, source: src.id, amount: h.hp - before });
+    note(s, 'light', `${src.name}'s Keep the Light healed ${h.name} for ${fmt(h.hp - before)}.`, { good: true });
+  }
+  // Spare Wick (Wickett's passive, once per battle): the mark ran out unused and its target is alive.
+  function lightExpired(s, h) {
+    const src = s.heroes.find(x => x.id === h.lightBy);
+    h.lightT = 0; h.lightBy = null;
+    if (!src || src.spareUsed || !h.alive || !src.passive || src.passive.key !== 'sparewick') return;
+    src.spareUsed = true;
+    const before = h.hp;
+    healHero(s, src, h, h.maxHp * src.passive.pct);
+    emit(s, { type: 'fx', fx: 'spare-wick', target: h.id, source: src.id, amount: h.hp - before });
+  }
+  // Bonded Pals. Both are once per battle (s.palUsed survives wave changes) and only act while their hero lives.
+  // Ember Pounce: + bonus on the bonded hero's first direct hit with damage after defenses, before ward/guard.
+  function pouncePal(s, h, b, amt, o) {
+    const P = s.pal.bond;
+    if (!P || P.kind !== 'pounce' || s.palUsed || h.id !== s.bondId || !h.alive || o.bonus || !(amt > 0)) return amt;
+    s.palUsed = true;
+    const out = round(amt * (1 + P.bonus));
+    emit(s, { type: 'pal', pal: s.pal.id, bond: 'pounce', source: h.id, target: b.eid, amount: out - amt, text: nameOf(s.pal) + ' pounces' });
+    note(s, 'pal', `${nameOf(s.pal)} pounced with ${h.name}: +${fmt(out - amt)} damage.`, { good: true });
+    return out;
+  }
+  // Bubble Guard: absorbs pct of the first enemy magic hit that would still reach the bonded hero's HP after defenses
+  // and shields, capped at cap x their max HP. Nothing reaching HP: no charge spent.
+  function bubblePal(s, h, toHp, type, o) {
+    const P = s.pal.bond;
+    if (!P || P.kind !== 'bubble' || s.palUsed || h.id !== s.bondId || type !== 'magic' || o.redirected || !(toHp > 0)) return toHp;
+    const cut = Math.min(round(toHp * P.pct), round(h.maxHp * P.cap));
+    if (!(cut > 0)) return toHp;
+    s.palUsed = true;
+    emit(s, { type: 'pal', pal: s.pal.id, bond: 'bubble', target: h.id, amount: cut, text: nameOf(s.pal) + ' bubbles' });
+    note(s, 'pal', `${nameOf(s.pal)}'s bubble soaked ${fmt(cut)} magic damage on ${h.name}.`, { good: true });
+    return toHp - cut;
+  }
+  // Pull the Strings: who can be marked (no bosses, nothing control-immune), strongest basic attack first.
+  const foeHit = e => (e.dmg === 'magic' ? e.matk : e.patk); // its basic attack's base damage
+  function stringsTarget(s) {
+    const pool = s.enemies.map((e, i) => ({ e, i })).filter(x => x.e.alive && !x.e.isBoss && !x.e.cfg.controlImmune);
+    pool.sort((a, b) => foeHit(b.e) - foeHit(a.e) || a.i - b.i);
+    return pool.length ? pool[0].e : null;
+  }
+  // The redirected attack lands on the nearest other living foe (by formation position; earlier one on a tie).
+  function stringsRecipient(s, e) {
+    const i = s.enemies.indexOf(e);
+    return s.enemies.map((x, j) => ({ x, d: Math.abs(j - i), j })).filter(c => c.x !== e && c.x.alive)
+      .sort((a, b) => a.d - b.d || a.j - b.j).map(c => c.x)[0] || null;
+  }
+  // One damage resolution on a foe, from a foe: the recipient's defenses, then its ward/guard, then HP.
+  // Credited to the hero who pulled the strings. No crits, no Pal bonus, no on-hit effects.
+  function damageFoeByFoe(s, src, t, raw, by) {
+    const R = s.data.rules, SR = s.data.statRules, type = src.dmg;
+    let amt = raw * (1 - R.variance + s.rng() * 2 * R.variance);
+    amt = round(amt * mitigate(type === 'phys' ? t.armor : t.mdef, SR.defenseK));
+    const credit = n => { if (by && s.stats[by]) { s.stats[by].dmg += n; s.stats[by][type === 'phys' ? 'pdmg' : 'mdmg'] += n; } };
+    let left = amt;
+    if (t.ward && left > 0) { const a = Math.min(t.ward.hp, left); t.ward.hp -= a; left -= a; credit(a); emit(s, { type: 'dmg', target: t.eid, amount: a, kind: 'ward', dtype: type, forced: true }); if (t.ward.hp <= 0) breakWard(s, t); }
+    if (t.guard && left > 0) { const a = Math.min(t.guard.hp, left); t.guard.hp -= a; left -= a; credit(a); emit(s, { type: 'dmg', target: t.eid, amount: a, kind: 'guard', dtype: type, forced: true }); if (t.guard.hp <= 0) { t.guard = null; emit(s, { type: 'fx', fx: 'guard-break', source: t.eid }); } }
+    if (left > 0) {
+      const lost = Math.min(t.hp, left); t.hp -= lost; credit(lost);
+      emit(s, { type: 'dmg', target: t.eid, amount: lost, kind: 'forced', dtype: type, forced: true });
+      if (t.hp <= 0) foeDown(s, t);
+    }
   }
 
   function guardPalCheck(s, h) {
@@ -372,6 +481,7 @@
 
   function killHero(s, h, cause) {
     h.alive = false; h.hp = 0; h.energy = 0; h.shield = 0; h.burnT = 0; h.tauntT = 0; h.coral = 0;
+    h.lightT = 0; h.lightBy = null; h.hatchT = 0; // a mark on the fallen ends with no heal; a fallen Dockjaw guards no one
     s.heroDeaths++; // every death, whole run
     if (!s.fallen.includes(h.id)) s.fallen.push(h.id); // distinct heroes who fell this run (Story stars); a revive never removes one
     emit(s, { type: 'death', target: h.id });
@@ -408,13 +518,15 @@
     h.coral = 0; h.coralT = 0; h.coralBy = null;
     emit(s, { type: 'fx', fx: 'coral-burst', target: h.id, source: src && src.id });
     if (!src || !src.alive) return;
-    damageBoss(s, src, src.maxHp * src.blue.burst * src.pw.blue, { kind: 'skill', type: 'magic' });
+    damageBoss(s, src, src.maxHp * src.blue.burst * src.pw.blue, { kind: 'skill', type: 'magic', bonus: true });
     if (!s.over) undertow(s, src, src.bf.blue);
   }
   // Things that land a moment after they're cast (Riptide Orb pulses as it travels)
   function later(s, delay, run) { s.later.push({ at: s.time + delay, run }); }
 
   // ---- Ultimates -----------------------------------------------------------------
+  // Ults that need a target: checked before any energy is spent (useUlt returns 'no-target').
+  const ULT_CAN = { strings: s => !!stringsTarget(s) };
   const ULTS = {
     taunt(s, h) {
       h.tauntT = sigApply(h.sig, 'taunt.duration', 4 * h.bf.ult);
@@ -441,6 +553,22 @@
       damageBoss(s, h, sigApply(h.sig, 'tide.hitScale', atkOf(h) * u.mult * h.pw.ult), { kind: 'big' });
       if (!s.over) undertow(s, h, h.bf.ult);
     },
+    light(s, h) { // the living ally with the lowest HP %, ties to the earlier slot; recasting moves the mark (no stacking)
+      const t = living(s).slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
+      for (const a of s.heroes) if (a.lightBy === h.id) { a.lightT = 0; a.lightBy = null; }
+      t.lightT = h.ult.secs; t.lightBy = h.id;
+      emit(s, { type: 'fx', fx: 'light-mark', source: h.id, target: t.id });
+      return t.id;
+    },
+    hatch(s, h) { h.hatchT = h.ult.secs; emit(s, { type: 'fx', fx: 'hatch-ready', source: h.id }); },
+    strings(s, h) {
+      const e = stringsTarget(s); // useUlt checked there is one before spending energy
+      for (const x of s.enemies) if (x.strBy === h.id) { x.strT = 0; x.strBy = null; }
+      e.strT = sigApply(h.sig, 'strings.duration', h.ult.secs); e.strBy = h.id;
+      emit(s, { type: 'fx', fx: 'strings', source: h.id, target: e.eid });
+      note(s, 'strings', `${h.name} pulled the strings on ${e.name}.`);
+      return e.eid;
+    },
     rally(s, h) {
       living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = sigApply(h.sig, 'rally.attackBuffDuration', 5); a.rallyUp = 0.15 * h.bf.ult; });
     },
@@ -458,6 +586,9 @@
     'mend.healScale': { label: 'Heals each ally (of their max HP)', unit: '%', base: (d, st, pw) => (d.ult.pct || 0.25) * pw.ult },
     'rally.attackBuffDuration': { label: 'Attack buff lasts', unit: 's', base: () => 5 },
     'tide.hitScale': { label: 'Direct hit (before defense)', unit: 'n', base: (d, st, pw) => (d.dmg === 'phys' ? st.patk : st.matk) * d.ult.mult * pw.ult },
+    'light.healScale': { label: 'Triggered heal (of the target\'s max HP)', unit: '%', base: (d, st, pw) => d.ult.pct * pw.ult },
+    'hatch.takenCut': { label: 'Share of the moved hit Dockjaw takes', unit: '%', base: d => d.ult.taken },
+    'strings.duration': { label: 'Mark waits for an attack', unit: 's', base: d => d.ult.secs },
   };
   function sigPreview(d, st, sl, rank, G, data) {
     data = data || DEFAULT_DATA;
@@ -545,7 +676,8 @@
 
   function skillStep(s, h, dt) {
     for (const tier of ['green', 'blue']) {
-      const k = h[tier], def = SKILLS[k.key];
+      const k = h[tier]; if (!k) continue; // this kit has no skill in that tier
+      const def = SKILLS[k.key];
       if (h.cd[tier] > 0) { h.cd[tier] -= dt; continue; }
       if (def.ready && !def.ready(s, h, k)) { h.held[tier] += dt; if (h.held[tier] < (k.hold || 0)) continue; }
       h.held[tier] = 0; h.cd[tier] = k.cd;
@@ -565,10 +697,13 @@
     if (!h.alive) return { ok: false, reason: 'hero-down' };
     if (h.energy < 100) return { ok: false, reason: 'not-enough-energy' };
     if (s.transition > 0) return { ok: false, reason: 'between-waves' };
+    const can = ULT_CAN[h.ult.key];
+    if (can && !can(s, h)) return { ok: false, reason: 'no-target' };
     h.energy = 0;
     s.stats[h.id].ults++;
     emit(s, { type: 'ult', source: h.id, text: `${h.name}: ${h.ult.name}` });
-    ULTS[h.ult.key](s, h);
+    const target = ULTS[h.ult.key](s, h);
+    if (target) s.events.filter(e => e.type === 'ult' && e.source === h.id).pop().target = target;
     return { ok: true };
   }
 
@@ -634,12 +769,12 @@
     if (!h || !h.alive) return;
     const ready = living(s).filter(x => x !== h && x.energy >= 100 && ['taunt', 'barrier', 'mend'].includes(x.ult.key)).map(x => x.name);
     emit(s, { type: 'fx', fx: 'slam', target: h.id, source: e.eid });
-    const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true, type: 'phys', noDodge: true });
-    const how = m.target !== m.first ? 'taunt' : r.absorbed > 0 ? 'shield' : 'hp';
+    const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true, type: 'phys', noDodge: true, single: true });
+    const how = r.intercepted ? 'hatch' : m.target !== m.first ? 'taunt' : r.absorbed > 0 ? 'shield' : 'hp';
     if (!h.alive) {
       note(s, 'slam', `Crushing Slam killed ${h.name}.`, { bad: true, killed: true, hero: h.id, ready, windup: M.windup });
     } else {
-      const why = how === 'taunt' ? ' (taunted)' : how === 'shield' ? ` (shield soaked ${fmt(r.absorbed)})` : '';
+      const why = how === 'hatch' ? ' (Hatch Guard took it)' : how === 'taunt' ? ' (taunted)' : how === 'shield' ? ` (shield soaked ${fmt(r.absorbed)})` : '';
       note(s, 'slam', `${h.name} survived Crushing Slam${why}.`, { good: true, killed: false, hero: h.id });
     }
   }
@@ -685,6 +820,9 @@
     if (b.underT > 0) b.underT -= dt;
     if (b.slowT > 0) b.slowT -= dt;
     if (b.tideT > 0) b.tideT -= dt;
+    // Alice's mark and Loose Thread's window run on the clock, stunned or not
+    if (b.strT > 0) { b.strT -= dt; if (b.strT <= 0) { b.strT = 0; b.strBy = null; } }
+    if (b.threadT > 0) { b.threadT -= dt; if (b.threadT <= 0) b.threadT = 0; }
 
     if (C.ward && b.nextWard < C.ward.times.length && T >= C.ward.times[b.nextWard]) { b.nextWard++; startWard(s, b); }
     if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s, b); if (s.over) return; } }
@@ -723,17 +861,33 @@
         });
         for (const t of order.slice(0, C.bolt.targets || 1)) {
           emit(s, { type: 'fx', fx: 'bolt', target: t.id, source: b.eid });
-          damageHero(s, t, b.matk * C.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic' });
+          damageHero(s, t, b.matk * C.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic', single: (C.bolt.targets || 1) === 1 });
           if (s.over) return;
         }
       }
     }
-    b.atkTimer -= dt * (b.slowT > 0 ? 1 - b.slow : 1);
+    b.atkTimer -= dt * (b.slowT > 0 ? 1 - b.slow : 1) * (b.threadT > 0 ? 1 - b.threadSlow : 1);
     if (b.atkTimer > 0) return;
     b.atkTimer += b.aspd;
+    b.threadT = 0; // Loose Thread: one slowed wind-up at most
     const target = foeTarget(s, b);
     const weak = 1 - b.weaken; b.weaken = 0;
-    if (target) { emit(s, { type: 'attack', source: b.eid, target: target.id }); damageHero(s, target, (b.dmg === 'magic' ? b.matk : b.patk) * mult * weak, { type: b.dmg, kind: 'hit' }); }
+    if (!target) return;
+    const raw = (b.dmg === 'magic' ? b.matk : b.patk) * mult * weak;
+    if (b.strT > 0) { // Pull the Strings: this basic is spent on the nearest other foe, or lands normally if there's none
+      const by = s.heroes.find(x => x.id === b.strBy), to = stringsRecipient(s, b);
+      b.strT = 0; b.strBy = null;
+      if (to && by) {
+        emit(s, { type: 'attack', source: b.eid, target: to.eid, forced: true, from: target.id });
+        emit(s, { type: 'fx', fx: 'strings-pull', source: b.eid, target: to.eid, by: by.id });
+        note(s, 'strings', `${b.name}'s attack was pulled into ${to.name}.`, { good: true });
+        damageFoeByFoe(s, b, to, raw * by.ult.mult, by.id);
+        if (b.alive && by.passive && by.passive.key === 'loosethread') { b.threadT = by.passive.secs; b.threadSlow = by.passive.slow; }
+        return;
+      }
+    }
+    emit(s, { type: 'attack', source: b.eid, target: target.id });
+    damageHero(s, target, raw, { type: b.dmg, kind: 'hit', single: true });
   }
   function bossStep(s, dt) {
     for (const e of s.enemies) { if (!e.alive) continue; foeStep(s, e, dt); if (s.over) return; }
@@ -767,6 +921,8 @@
       if (h.mdefUpT > 0) h.mdefUpT -= dt;
       if (h.temperT > 0) h.temperT -= dt;
       if (h.hasteT > 0) h.hasteT -= dt;
+      if (h.hatchT > 0) { h.hatchT -= dt; if (h.hatchT <= 0) h.hatchT = 0; }
+      if (h.lightT > 0) { h.lightT -= dt; if (h.lightT <= 0) lightExpired(s, h); }
       if (h.coral > 0) { h.coralT -= dt; if (h.coralT <= 0) { shatterCoral(s, h); if (s.over) return; } }
       skillStep(s, h, dt);
       if (s.over) return;
@@ -826,8 +982,19 @@
           break;
         }
         case 'tide': // an uptime effect: weaker wards and bolts, longer control. Keep it rolling.
+        case 'strings': // fires only when there is a foe it can mark (useUlt refuses otherwise, keeping the energy)
           fire(h);
           break;
+        case 'light': { // cast before the blow: a slam is coming, someone is hurt, or nothing big is left
+          const tgt = mark && s.heroes.find(x => x.id === mark.target);
+          if ((tgt && tgt.alive) || alive.some(x => x.hp / x.maxHp < 0.7) || (!marksLeft && avg < 0.85)) fire(h);
+          break;
+        }
+        case 'hatch': { // a slam is aimed at someone he covers, or there's no slam left to save it for
+          const tgt = mark && s.heroes.find(x => x.id === mark.target);
+          if ((tgt && tgt !== h && h.ult.rows.includes(tgt.row)) || !marksLeft) fire(h);
+          break;
+        }
         default: { // smash, flurry, volley, hex, rally: save for the ward unless there's time to recharge first
           const recharge = 100 / (s.data.rules.energyPerAttack * (1 + s.pal.energyBonus) / h.aspd);
           if (wardFoe() || b.staggerT > 0 || wardSoon > recharge * s.data.rules.autoHold + 0.5) fire(h);
@@ -884,7 +1051,7 @@
       wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { mulberry32, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA };
+  const api = { tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

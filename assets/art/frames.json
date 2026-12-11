@@ -824,6 +824,426 @@
       ],
       "actionPose": "cast",
       "previewHurtMs": 120
+    },
+    "wickett": {
+      "atlas": "wickett/battle-atlas.png (handoff only; the game uses the individual frames)",
+      "frames": {
+        "idle": {
+          "file": "wickett/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "wickett/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "wickett/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "wickett/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "wickett/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "wickett/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "wickett/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "wickett/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120,
+      "grounded": true,
+      "previewGroundOffsetPx": 0
+    },
+    "dockjaw": {
+      "atlas": "dockjaw/battle-atlas.png (handoff only; the game uses the individual frames)",
+      "frames": {
+        "idle": {
+          "file": "dockjaw/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "dockjaw/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "dockjaw/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "dockjaw/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "guard": {
+          "file": "dockjaw/guard.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "dockjaw/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "dockjaw/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "dockjaw/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "guard",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "guard",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "guard",
+      "previewHurtMs": 120,
+      "grounded": true,
+      "previewGroundOffsetPx": 0
+    },
+    "alice": {
+      "atlas": "alice/battle-atlas.png (handoff only; the game uses the individual frames)",
+      "frames": {
+        "idle": {
+          "file": "alice/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "alice/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "alice/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "alice/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "cast": {
+          "file": "alice/cast.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "alice/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "alice/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "alice/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "cast",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "cast",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "cast",
+      "previewHurtMs": 120,
+      "grounded": true,
+      "previewGroundOffsetPx": 0
+    },
+    "jakob": {
+      "atlas": "jakob/battle-atlas.png (handoff only; the game uses the individual frames)",
+      "frames": {
+        "idle": {
+          "file": "jakob/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "jakob/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "jakob/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "jakob/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "pounce": {
+          "file": "jakob/pounce.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "jakob/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "jakob/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "jakob/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "pounce",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "pounce",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "pounce",
+      "previewHurtMs": 120,
+      "grounded": true,
+      "previewGroundOffsetPx": 17
+    },
+    "sizzle": {
+      "atlas": "sizzle/battle-atlas.png (handoff only; the game uses the individual frames)",
+      "frames": {
+        "idle": {
+          "file": "sizzle/idle.png",
+          "atlasX": 0,
+          "atlasY": 0
+        },
+        "anticipation": {
+          "file": "sizzle/anticipation.png",
+          "atlasX": 768,
+          "atlasY": 0
+        },
+        "windup": {
+          "file": "sizzle/windup.png",
+          "atlasX": 1536,
+          "atlasY": 0
+        },
+        "release": {
+          "file": "sizzle/release.png",
+          "atlasX": 2304,
+          "atlasY": 0
+        },
+        "ward": {
+          "file": "sizzle/ward.png",
+          "atlasX": 0,
+          "atlasY": 512
+        },
+        "followthrough": {
+          "file": "sizzle/followthrough.png",
+          "atlasX": 768,
+          "atlasY": 512
+        },
+        "settle": {
+          "file": "sizzle/settle.png",
+          "atlasX": 1536,
+          "atlasY": 512
+        },
+        "hurt": {
+          "file": "sizzle/hurt.png",
+          "atlasX": 2304,
+          "atlasY": 512
+        }
+      },
+      "attack": [
+        "anticipation",
+        "windup",
+        "release",
+        "ward",
+        "followthrough",
+        "settle",
+        "idle"
+      ],
+      "previewAttackTimings": [
+        {
+          "pose": "anticipation",
+          "holdMs": 55
+        },
+        {
+          "pose": "windup",
+          "holdMs": 85
+        },
+        {
+          "pose": "release",
+          "holdMs": 50
+        },
+        {
+          "pose": "ward",
+          "holdMs": 65
+        },
+        {
+          "pose": "followthrough",
+          "holdMs": 75
+        },
+        {
+          "pose": "settle",
+          "holdMs": 75
+        }
+      ],
+      "actionPose": "ward",
+      "previewHurtMs": 120,
+      "grounded": false,
+      "previewGroundOffsetPx": 58
     }
   },
   "bindings": {
@@ -878,6 +1298,33 @@
       "pack": "rift-lord",
       "pic": "keys",
       "boss": true
+    },
+    "Wickett": {
+      "id": "wickett",
+      "pack": "wickett",
+      "pic": "wickett"
+    },
+    "Dockjaw": {
+      "id": "dockjaw",
+      "pack": "dockjaw",
+      "pic": "dockjaw"
+    },
+    "Alice": {
+      "id": "alice",
+      "pack": "alice",
+      "pic": "alice"
+    },
+    "Jakob": {
+      "id": "jakob",
+      "pack": "jakob",
+      "pic": "jakob",
+      "pal": true
+    },
+    "Sizzle": {
+      "id": "sizzle",
+      "pack": "sizzle",
+      "pic": "sizzle",
+      "pal": true
     }
   }
 }

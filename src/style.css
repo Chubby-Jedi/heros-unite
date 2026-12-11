@@ -828,3 +828,24 @@ body.dlg-open{overflow:hidden}
   .gl-arc{grid-template-columns:repeat(2,1fr)}.gl-opt.s1,.gl-opt.s2{transform:none}
   .gl-ch span{min-width:0}
 }
+
+/* ---- Roster expansion: Wickett, Dockjaw, Alice, Jakob, Sizzle ---- */
+.ab.t-passive{background:linear-gradient(#4b3a5e,#2b2036);border-color:#a78bd0}
+.hsk-row.t-passive{opacity:.95}
+.cdp.none{visibility:hidden}
+.info-art img.portrait{width:100%;height:auto;border-radius:10px;display:block}
+.palstage{width:100%;aspect-ratio:560/760;background:radial-gradient(circle at 50% 70%,#24605a,#143936 70%);border-radius:10px;overflow:hidden}
+.palstage .art{width:100%;height:100%}
+.pal-bond .bond-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.bondb{font:inherit;font-weight:800;padding:6px 10px;border-radius:9px;border:2px solid #b8862a;background:#2a1d12;color:#f5f3ea;cursor:pointer;min-height:36px}
+.bondb[aria-pressed="true"]{background:#ffc845;color:#2a1d12}
+.bondb:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.thread{position:absolute;height:3px;transform-origin:0 50%;border-radius:2px;box-shadow:0 0 6px currentColor;pointer-events:none;z-index:40}
+.palfx{position:absolute;transform:translate(-50%,-100%);pointer-events:none;z-index:45}
+.palfx .art{width:100%;height:100%}
+.aura.light{width:70%;aspect-ratio:1;bottom:15%;border-radius:50%;background:radial-gradient(circle,rgba(255,220,120,.45),transparent 70%);box-shadow:0 0 18px #ffd36b}
+.unit.show-light .aura.light{display:block}
+.aura.hatch{width:104%;height:84%;bottom:2%;border-radius:30%;border:3px dashed #3fc6b8;box-shadow:0 0 12px #3fc6b8}
+.unit.show-hatch .aura.hatch{display:block}
+.unit.foe.strung .body{filter:drop-shadow(0 0 6px #e0233d)}
+.hp-hit{margin-left:6px}

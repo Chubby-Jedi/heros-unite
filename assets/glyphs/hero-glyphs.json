@@ -246,6 +246,63 @@
         "units": "fraction more direct hit damage only",
         "icon": "assets/glyphs/pearl-tide.png"
       }
+    },
+    "wickett": {
+      "name": "Wickett",
+      "role": "Healer",
+      "common": [
+        "matk",
+        "hp",
+        "mdef"
+      ],
+      "signature": {
+        "id": "steady-flame",
+        "name": "Steady Flame",
+        "ability": "Keep the Light",
+        "hook": "light.healScale",
+        "step": 0.02,
+        "units": "fraction more triggered heal",
+        "icon": "assets/glyphs/brimming-cup.png",
+        "iconNote": "Placeholder icon: reuses existing glyph art until a dedicated icon is drawn."
+      }
+    },
+    "dockjaw": {
+      "name": "Dockjaw",
+      "role": "Tank",
+      "common": [
+        "hp",
+        "armor",
+        "patk"
+      ],
+      "signature": {
+        "id": "reinforced-hatch",
+        "name": "Reinforced Hatch",
+        "ability": "Hatch Guard",
+        "hook": "hatch.takenCut",
+        "step": 0.01,
+        "units": "less of the transferred hit taken (share of damage)",
+        "icon": "assets/glyphs/gatehold.png",
+        "iconNote": "Placeholder icon: reuses existing glyph art until a dedicated icon is drawn."
+      }
+    },
+    "alice": {
+      "name": "Alice",
+      "role": "Disruptor",
+      "common": [
+        "matk",
+        "dodge",
+        "mpen"
+      ],
+      "signature": {
+        "id": "taut-thread",
+        "name": "Taut Thread",
+        "ability": "Pull the Strings",
+        "hook": "strings.duration",
+        "step": 0.2,
+        "units": "seconds longer the mark waits for an attack",
+        "icon": "assets/glyphs/lingering-latch.png",
+        "iconNote": "Placeholder icon: reuses existing glyph art until a dedicated icon is drawn."
+      }
     }
   }
 }

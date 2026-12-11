@@ -96,6 +96,36 @@
           text: 'Grows a coral shell on the front-line ally taking hits. It blocks the next 2 Claws or Rift Bolts outright; each block gives Mishi +10 energy and slows the boss\'s attacks 25% for 3s. On the second block (or after 10s) it shatters for 0.4x Mishi\'s max HP as magic damage and starts the Undertow.' },
         ult: { key: 'tide', name: 'Abyssal Tide', mult: 2, secs: 6, longer: 0.5, weaker: 0.15,
           text: '2x magic hit and the Undertow. For 10s the field floods: every Undertow, stun and slam delay lasts 50% longer, and the Rift Ward, its explosion and Rift Bolts are 20% weaker (a ward already up loses 20% of what\'s left).' } },
+
+      // ---- Roster expansion (MOVESETS.md). These three have a basic, an ultimate and a passive, and no green or
+      // blue skill: their kits are written that way. Every number is a provisional starting point for playtesting.
+      { id: 'wickett', name: 'Wickett', label: 'Lantern Healer', role: 'Healer', special: 'Lightkeeper', tone: 'weird', rows: ['back'],
+        main: 'int', dmg: 'magic', aspd: 1.3,
+        core: { str: 15, agi: 10, int: 38 },
+        base: { hp: 520, patk: 0, matk: 8, armor: 24, mdef: 80, apen: 0, mpen: 0, dodge: 0, crit: 10 },
+        gray: { name: 'Lantern Spark', text: 'A modest lantern-light bolt. 0.8x magic.', mult: 0.8 },
+        ult: { key: 'light', name: 'Keep the Light', secs: 5, pct: 0.2,
+          text: 'Marks the ally with the lowest HP % for 5s. After the next enemy hit that actually takes HP from them, heals them for 20% of their max HP if they survived. No heal on a lethal or fully absorbed hit. Cast it before the blow.' },
+        passive: { key: 'sparewick', name: 'Spare Wick', pct: 0.05,
+          text: 'Once per battle: if Keep the Light runs out unused and its target is alive, they are soothed for 5% of max HP.' } },
+      { id: 'dockjaw', name: 'Dockjaw', label: 'Hatch Tank', role: 'Tank', special: 'Interceptor', tone: 'weird', rows: ['front'],
+        main: 'str', dmg: 'phys', aspd: 1.5,
+        core: { str: 36, agi: 18, int: 10 },
+        base: { hp: 1700, patk: 12, matk: 0, armor: 290, mdef: 120, apen: 0, mpen: 0, dodge: 0, crit: 10 },
+        gray: { name: 'Crate Cracker', text: 'One big claw hit. 1x physical.' },
+        ult: { key: 'hatch', name: 'Hatch Guard', secs: 4, taken: 0.8, rows: ['back'],
+          text: 'For 4s, the first single-target enemy hit aimed at a back-row ally hits Dockjaw instead, through his defenses, at 80% damage. Area hits and burns don\'t count, and a weak hit can spend it before the big one.' },
+        passive: { key: 'hardshell', name: 'Hard Shell', physCut: 0.1,
+          text: 'While a Hatch Guard charge is waiting, he takes 10% less physical damage. Ends when the charge is used or runs out.' } },
+      { id: 'alice', name: 'Alice', label: 'String Disruptor', role: 'Disruptor', special: 'Puppeteer', tone: 'dark', rows: ['middle'],
+        main: 'int', dmg: 'magic', aspd: 1.3,
+        core: { str: 14, agi: 18, int: 44 },
+        base: { hp: 560, patk: 0, matk: 28, armor: 20, mdef: 66, apen: 0, mpen: 20, dodge: 60, crit: 10 },
+        gray: { name: 'Snip', text: 'A red thread snaps at the target. 0.9x magic.', mult: 0.9 },
+        ult: { key: 'strings', name: 'Pull the Strings', secs: 5, mult: 0.6,
+          text: 'Marks the enemy with the strongest basic attack for 5s (not bosses). Its next single-target basic attack hits the nearest other enemy instead, at 60% damage, and your hero takes none. Needs a valid target, or no energy is spent.' },
+        passive: { key: 'loosethread', name: 'Loose Thread', slow: 0.15, secs: 3,
+          text: 'After a redirect, the marked enemy\'s next basic attack winds up 15% slower (that one attack, within 3s).' } },
     ],
 
     // How core stats turn into the rest. Damage taken = raw x K / (K + defense), so 600 defense halves it.
@@ -115,6 +145,14 @@
       { id: 'spark', name: 'Sparks', label: 'Spark Pal', hpBonus: 0, energyBonus: 0.10, growth: { energyBonus: 0.005 },
         passive: '+10% energy gain for the whole team.',
         trigger: 'When Rift Ward goes up, every hero gets +20 energy.' },
+      // Bonded Pals (MOVESETS.md): no team passive, one once-per-battle effect on the hero they're bonded to.
+      // bond.kind names the engine hook. No growth: Pal levels have nothing to grow, so training is closed for them.
+      { id: 'jakob', name: 'Jakob', label: 'Ember Pal', hpBonus: 0, energyBonus: 0, bond: { kind: 'pounce', bonus: 0.12 },
+        passive: 'No team passive. Bonds with one hero.',
+        trigger: 'Ember Pounce: once per battle, the bonded hero\'s first hit that does damage deals +12%.' },
+      { id: 'sizzle', name: 'Sizzle', label: 'Bubble Pal', hpBonus: 0, energyBonus: 0, bond: { kind: 'bubble', pct: 0.3, cap: 0.08 },
+        passive: 'No team passive. Bonds with one hero.',
+        trigger: 'Bubble Guard: once per battle, absorbs 30% of the first enemy magic hit that would reach the bonded hero\'s HP (up to 8% of their max HP).' },
     ],
 
     boss: {

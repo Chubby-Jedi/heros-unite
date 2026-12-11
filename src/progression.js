@@ -58,7 +58,8 @@
   function upgradeSkill(save, id, tier, data) {
     data = data || DEFAULT_DATA;
     const K = data.skills;
-    if (!data.heroes.some(h => h.id === id) || !TIERS.includes(tier)) return { ok: false, reason: 'no-such-skill', save };
+    const hd = data.heroes.find(h => h.id === id);
+    if (!hd || !TIERS.includes(tier) || !hd[tier]) return { ok: false, reason: 'no-such-skill', save }; // a kit without that tier
     const lv = skillLevel(save, id, tier);
     if (lv >= K.max) return { ok: false, reason: 'max-level', save };
     if ((save.sp || 0) < K.costPerLevel) return { ok: false, reason: 'no-points', save };
@@ -187,6 +188,7 @@
   const heroTrainCost = (level, data) => { const T = (data || DEFAULT_DATA).training.hero; return level >= (data || DEFAULT_DATA).levels.max ? null : T.costs[level]; };
   const palLevel = (save, palId, data) => { data = data || DEFAULT_DATA; const v = (save.palLevels || {})[palId] | 0; return Math.min(Math.max(1, v), data.training.pal.max); };
   function palLevelsOf(save, data) { const out = {}; for (const p of (data || DEFAULT_DATA).pals) out[p.id] = palLevel(save, p.id, data); return out; }
+  const palTrainable = pal => !!(pal && pal.growth && Object.keys(pal.growth).length);
   const palTrainCost = (level, data) => { const T = (data || DEFAULT_DATA).training.pal; return level >= T.max ? null : T.costs[level]; };
   function trainHero(save, id, data) {
     data = data || DEFAULT_DATA;
@@ -202,7 +204,9 @@
   }
   function trainPal(save, palId, data) {
     data = data || DEFAULT_DATA;
-    if (!data.pals.some(p => p.id === palId)) return { ok: false, reason: 'no-such-pal', save };
+    const pd = data.pals.find(p => p.id === palId);
+    if (!pd) return { ok: false, reason: 'no-such-pal', save };
+    if (!palTrainable(pd)) return { ok: false, reason: 'nothing-to-train', save }; // bonded Pals have no passive to grow
     const lv = palLevel(save, palId, data), cost = palTrainCost(lv, data);
     if (cost == null) return { ok: false, reason: 'max-level', save };
     if (!(cost > 0)) return { ok: false, reason: 'bad-cost', save };
@@ -323,7 +327,7 @@
     try { storage && storage.setItem(KEY, JSON.stringify(save)); return true; } catch (e) { return false; }
   }
 
-  const api = { KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
+  const api = { palTrainable, KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
     classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear,
     glyphRanks, glyphsAll, glyphInfo, buyGlyph, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
   if (NODE) module.exports = api;

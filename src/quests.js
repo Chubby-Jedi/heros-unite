@@ -84,8 +84,9 @@
   // One entry per track id. value(save, target, ctx) -> { cur, need }; cap(ctx) -> the highest target the current
   // release can satisfy (targets above it are hidden). ctx = { data, story, role }.
   const skillSum = (save, data, role) => data.heroes.filter(h => !role || h.role === role)
-    .reduce((a, h) => a + P.TIERS.reduce((b, t) => b + Math.max(0, P.skillLevel(save, h.id, t) - 1), 0), 0);
-  const skillCap = (data, role) => data.heroes.filter(h => !role || h.role === role).length * P.TIERS.length * (data.skills.max - 1);
+    .reduce((a, h) => a + P.TIERS.filter(t => h[t]).reduce((b, t) => b + Math.max(0, P.skillLevel(save, h.id, t) - 1), 0), 0);
+  // each hero's real abilities (some kits have no green/blue)
+  const skillCap = (data, role) => data.heroes.filter(h => !role || h.role === role).reduce((a, h) => a + P.TIERS.filter(t => h[t]).length, 0) * (data.skills.max - 1);
   const heroesWith = (save, data, ok) => data.heroes.filter(h => ok(h.id)).length;
   const storyCount = (save, story, keep) => story.missionIds.filter(id => keep(id, (save.story && save.story.best && save.story.best[id]) || 0)).length;
   const pair = cap2 => (t, ctx) => Array.isArray(t) && t[0] >= 1 && t[0] <= ctx.data.heroes.length && t[1] >= 1 && t[1] <= cap2(ctx.data);

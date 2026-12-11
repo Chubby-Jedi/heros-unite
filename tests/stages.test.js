@@ -17,8 +17,11 @@ test('hero stage map matches hero-stages.json, keyed by real hero ids', () => {
   }
 });
 
-test('every hero has a stage and every stage file exists', () => {
-  for (const h of D.heroes) {
+// The roster-expansion heroes have no painted stage yet: their page shows the gradient fallback.
+const PENDING = ['wickett', 'dockjaw', 'alice'];
+test('every hero has a stage (or is a listed pending one on the gradient) and every stage file exists', () => {
+  for (const id of PENDING) { assert.ok(D.heroes.some(h => h.id === id), id); assert.strictEqual(stageUrl(id), null, id + ' falls back'); }
+  for (const h of D.heroes.filter(x => !PENDING.includes(x.id))) {
     assert.ok(STAGES[h.id], `${h.id} has a stage`);
     assert.ok(fs.existsSync(path.join(root, stageUrl(h.id))), `${stageUrl(h.id)} exists`);
   }

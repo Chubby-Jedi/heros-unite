@@ -20,7 +20,7 @@ const maxed = id => ({ [id]: { [sigId(id)]: G.defaults.rankCap } });
 function richSave(level = 10, gold = 100000) { const s = P.newSave(); s.gold = gold; for (const h of D.heroes) s.heroes[h.id] = { level, xp: 0 }; return s; }
 
 // ---- data and bindings -------------------------------------------------------------------------
-test('generated glyphs.js matches the JSON; all nine live heroes bound by id, with art on disk', () => {
+test('generated glyphs.js matches the JSON; every live hero bound by id, with art on disk', () => {
   assert.deepEqual(G, JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/glyphs/hero-glyphs.json'), 'utf8')));
   assert.deepEqual(Object.keys(G.heroProfiles).sort(), D.heroes.map(h => h.id).sort());
   assert.ok(fs.existsSync(path.join(ROOT, G.backdrop)));
@@ -35,10 +35,10 @@ test('generated glyphs.js matches the JSON; all nine live heroes bound by id, wi
 
 test('signatures are exclusive, loadouts differ, and same-class heroes get different menus', () => {
   const sigs = D.heroes.map(h => sigId(h.id));
-  assert.equal(new Set(sigs).size, 9);
+  assert.equal(new Set(sigs).size, D.heroes.length);
   for (const sg of sigs) assert.ok(!G.common[sg], sg + ' is not a shared stat glyph');
   const sets = D.heroes.map(h => opts(h.id).slice().sort().join(','));
-  assert.equal(new Set(sets).size, 9, 'every loadout is different');
+  assert.equal(new Set(sets).size, D.heroes.length, 'every loadout is different');
   // Tanks
   assert.ok(opts('taunt').includes('armor') && !opts('warden').includes('armor'));
   assert.ok(opts('warden').includes('matk') && !opts('taunt').includes('matk'));

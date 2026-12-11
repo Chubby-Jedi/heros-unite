@@ -25,7 +25,7 @@
   let spNextIn = 0;
   function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
   tickSp();
-  const sel = { lineup: [], palId: D.pals[0].id, tier: 0 };
+  const sel = { lineup: [], palId: D.pals[0].id, tier: 0, bond: save.lastBond || null };
   if (save.lastLineup && E.validateLineup(save.lastLineup, save.lastPal, D).ok) {
     sel.lineup = save.lastLineup.map(p => ({ id: p.id, row: p.row }));
     sel.palId = save.lastPal;
@@ -75,7 +75,7 @@
   const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id));
   function powerOf(d, st) {
     const atk = d.dmg === 'phys' ? st.patk : st.matk;
-    const sk = P.TIERS.reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
+    const sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
   function heroPower(d) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level)); }
@@ -128,11 +128,16 @@
 
   // ---- Abilities: gray / green / blue / purple (ult) ----
   const TIERS = [['gray', 'Basic'], ['green', 'Uncommon'], ['blue', 'Rare'], ['ult', 'Ultimate']];
+  const tiersFor = d => TIERS.filter(([t]) => d[t]); // some kits have no green/blue skill
+  // A kit's passive (no level, no cooldown): one row under the abilities
+  const passiveRow = (d, cls) => d.passive ? `<div class="${cls} t-passive" tabindex="0"><span class="ab t-passive" aria-hidden="true">${PASSGLYPH[d.passive.key] || '◇'}</span>
+    <span class="abn"><b>${esc(d.passive.name)}</b><i>Passive · always on, no level</i></span><span class="tip"><b>${esc(d.passive.name)}</b> ${esc(d.passive.text)}</span></div>` : '';
+  const PASSGLYPH = { sparewick: '🕯', hardshell: '🐚', loosethread: '🧶' };
   const GLYPH = { taunt: '⚔', warden: '⬡', anvil: '⚒', duelist: '➶', archer: '➹', hexer: '◉', healer: '❦', drummer: '♫',
     ironhide: '⛨', skullbash: '☠', hexward: '⬢', sanctuary: '✧', ringing: '✹', temper: '♨', feint: '↯', lunge: '➤',
     split: '⋔', piercer: '➳', unblink: '◎', blink: '⏳', remedy: '✚', rain: '☂', drumroll: '♪', rhythm: '♬',
-    mage: '♆', riptide: '🌀', coral: '🐚' };
-  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯', tide: '🌊' };
+    mage: '♆', riptide: '🌀', coral: '🐚', wickett: '🏮', dockjaw: '🦀', alice: '✂' };
+  const ULTGLYPH = { taunt: '❗', barrier: '⛊', smash: '▼', flurry: '✶', volley: '⇶', hex: '👁', mend: '❀', rally: '📯', tide: '🌊', light: '🕯', hatch: '⛨', strings: '🧵' };
   const STATNAME = { phys: 'Physical attack', magic: 'Magic attack' };
   function abilityNumber(d, tier, st, sl) {
     const K = D.skills, pw = 1 + K.powerPerLevel * (sl - 1), bf = 1 + K.buffPerLevel * (sl - 1);
@@ -158,6 +163,9 @@
       if (U) return `Damage: <b>${fmt(atk * U)}</b>${k.key === 'flurry' ? ' x3' : k.key === 'volley' ? ' x5' : ''} (depends on ${STATNAME[d.dmg]})`;
       if (k.key === 'barrier') return `Shield: <b>${fmt(st.hp * 0.3 * pw)}</b> each (depends on Health)`;
       if (k.key === 'mend') return `Heal: <b>${Math.round(100 * k.pct * pw)}%</b> of each ally's max HP`;
+      if (k.key === 'light') return `Triggered heal: <b>${Math.round(1000 * k.pct * pw) / 10}%</b> of the target's max HP · mark lasts ${k.secs}s`;
+      if (k.key === 'hatch') return `Dockjaw takes <b>${Math.round(100 * k.taken)}%</b> of the moved hit, through his own defenses · ${k.secs}s · covers the ${k.rows.join(' and ')} row`;
+      if (k.key === 'strings') return `Redirected hit: <b>${Math.round(100 * k.mult)}%</b> of the marked enemy's attack · mark lasts ${k.secs}s`;
       return '';
     }
     if (k.mult) return `Damage: <b>${fmt(atk * k.mult)}</b>${k.count ? ` x${k.count}` : ''} (depends on ${STATNAME[d.dmg]})`;
@@ -169,12 +177,12 @@
   }
   function abilityList(d, lv) {
     const st = statsOf(d, lv), K = D.skills;
-    return `<div class="abl">${TIERS.map(([tier, label]) => {
+    return `<div class="abl">${tiersFor(d).map(([tier, label]) => {
       const k = d[tier], cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy · you fire it' : 'Every attack';
       const sl = P.skillLevel(save, d.id, tier), num = abilityNumber(d, tier, st, sl);
       return `<div class="abr" tabindex="0">${abilityIcon(d, tier)}<span class="abn"><b>${esc(k.name)}</b><i>Level ${sl}/${K.max} · ${label} · ${cd}</i></span>
         <span class="tip"><b>${esc(k.name)}</b> ${esc(k.text)}${num ? `<br>${num}` : ''}</span></div>`;
-    }).join('')}</div>`;
+    }).join('')}${passiveRow(d, 'abr')}</div>`;
   }
   function spLine() {
     const K = D.skills, m = Math.ceil(spNextIn / 60000);
@@ -190,21 +198,45 @@
     const d = heroDef(id);
     if (!d) {
       const p = D.pals.find(x => x.id === id);
-      return `<div class="info-art">${S.svg(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span> <span class="lv">Lv ${P.palLevel(save, p.id, D)}</span></h3>
-        <p>${esc(p.passive)} ${esc(p.trigger)}</p>${palTrain(p)}</div>`;
+      return `<div class="info-art">${infoArt(p.id)}</div><div><h3>${esc(nm(p))} <span class="role">Pal</span>${p.bond ? '' : ` <span class="lv">Lv ${P.palLevel(save, p.id, D)}</span>`}</h3>
+        <p>${esc(p.passive)} ${esc(p.trigger)}</p>${p.bond ? palBondUI(p) : palTrain(p)}</div>`;
     }
     const pr = P.heroProgress(save, d.id);
     const need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level);
-    return `<div class="info-art">${S.svg(d.id)}</div><div>
+    return `<div class="info-art">${infoArt(d.id)}</div><div>
       <h3>${esc(nm(d))} <span class="role" style="--rc:${roleOf(d.role).color}">${roleOf(d.role).icon} ${esc(d.role)}</span> <span class="lv">Lv ${pr.level}</span></h3>
       <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>
       <p class="spl">Skills and gear are upgraded on the hero's page (Heroes, in town).</p>
       <div class="info-cols">${abilityList(d, pr.level)}${statSheet(d, pr.level)}</div></div>`;
   }
 
+  // Detail art: the painted portrait where the character has one (roster expansion), else the battle picture
+  const infoArt = id => S.PIC[id] && S.PIC[id].portrait ? `<img class="portrait" src="${esc(S.picSrc(id, 'portrait'))}" alt="" draggable="false" decoding="async">` : S.svg(id);
+  // Bonded Pals: pick which squad hero they bond with. Default is the front-most hero (the engine's default too).
+  const bondOf = () => { const p = D.pals.find(x => x.id === sel.palId); if (!p || !p.bond || !sel.lineup.length) return null;
+    const f = E.formationOrder(sel.lineup, D); return f.some(x => x.id === sel.bond) ? sel.bond : f[0].id; };
+  function palBondUI(p) {
+    const picked = sel.palId === p.id, f = sel.lineup.length ? E.formationOrder(sel.lineup, D) : [], b = picked ? bondOf() : null;
+    const btns = f.map(x => `<button class="bondb" data-bond="${esc(x.id)}" aria-pressed="${b === x.id}">${esc(nm(heroDef(x.id)))}</button>`).join('');
+    return `<div class="pal-bond"><p><b>Bond:</b> ${picked ? (f.length ? `bonded to <b>${esc(nm(heroDef(b)))}</b>. Pick who ${esc(nm(p))} follows:` : 'add heroes to the team, then pick one.') : `pick ${esc(nm(p))} as your Pal, then choose a hero.`}</p>
+      ${picked && f.length ? `<p class="bond-row">${btns}</p>` : ''}
+      <p class="hp-note">${esc(nm(p))} has no team passive, so there is nothing to train with ${esc(markName('pal'))}. The bond fires once per battle (all waves of a Story mission count as one battle) and stops if that hero falls.</p>
+      <p><button class="trainb" data-palpreview="${esc(p.id)}">▶ Preview ${esc(nm(p))}'s reaction</button></p></div>`;
+  }
   // Pal Training Marks: each Pal level grows the team passive by pal.growth (engine palAt); triggers stay the same
   const pctTxt = x => `${Math.round(x * 1000) / 10}%`;
   const palEffect = q => [q.hpBonus ? `+${pctTxt(q.hpBonus)} max HP` : '', q.energyBonus ? `+${pctTxt(q.energyBonus)} energy gain` : ''].filter(Boolean).join(', ');
+  // Pal reaction preview (squad Pal tab): the trigger animation, then the optional hurt frame, on a little stage.
+  // Cosmetic only; it never touches a battle.
+  function previewPal(id) {
+    const def = S.PIC[id], box = $('info').querySelector('.info-art'); if (!def || !box) return;
+    box.innerHTML = `<div class="palstage">${S.svg(id, 'art palart')}</div>`;
+    const pic = box.querySelector('.pic'); pic.querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
+    const p = D.pals.find(x => x.id === id);
+    const ms = palPlay(pic, def, p && p.bond && p.bond.kind === 'bubble');
+    setTimeout(() => { if (!pic.isConnected || !def.poses.hurt) return; const h = def.poses.hurt, el = poseEl(pic, h[0]);
+      if (el) { track(el, [[0, 1], [h[1] * 2 - 0.3, 1], [h[1] * 2, 0]], h[1] * 2); track(pic.querySelector('.still'), [[0, 0], [h[1] * 2 - 0.3, 0], [h[1] * 2, 1]], h[1] * 2); } }, ms + 250);
+  }
   function palTrain(p) {
     const lv = P.palLevel(save, p.id, D), max = D.training.pal.max, cost = P.palTrainCost(lv, D), have = P.marksOf(save).pal;
     const nowE = palEffect(E.palAt(p, lv, D)), nextE = cost == null ? '' : palEffect(E.palAt(p, lv + 1, D));
@@ -246,8 +278,9 @@
     while (slots.length < D.rules.squadSize) slots.push('<div class="slot"><span class="pc empty"></span><span class="rowtag ghost">Empty</span></div>');
     $('slots').innerHTML = slots.join('');
     const pal = D.pals.find(p => p.id === sel.palId);
-    $('palSlot').innerHTML = card(pal.id, {}) + `<span class="rowtag pal">Pal</span>`;
-    $('palSlot').setAttribute('aria-label', `Pal: ${nm(pal)}. Change pal`);
+    const bd = pal.bond && bondOf();
+    $('palSlot').innerHTML = card(pal.id, {}) + `<span class="rowtag pal">${bd ? '→ ' + esc(nm(heroDef(bd))) : 'Pal'}</span>`;
+    $('palSlot').setAttribute('aria-label', `Pal: ${nm(pal)}${bd ? `, bonded to ${nm(heroDef(bd))}` : ''}. Change pal`);
     $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
 
     const v = E.validateLineup(sel.lineup, sel.palId, D);
@@ -278,6 +311,10 @@
   setInterval(() => { const before = save.sp; tickSp(); const hs = $('hpSp'); if (hs) hs.innerHTML = spLine(); if (save.sp !== before && !$('hero').hidden) renderHero(); }, 30000);
   $('palSlot').addEventListener('click', () => { tab = 'pal'; focusId = null; renderSquad(); });
   $('info').addEventListener('click', e => {
+    const bb = e.target.closest('[data-bond]');
+    if (bb) { sel.bond = bb.dataset.bond; save.lastBond = sel.bond; P.store(store, save); focusId = sel.palId; renderSquad(); const f = $('info').querySelector(`[data-bond="${sel.bond}"]`); if (f) f.focus(); return; }
+    const pv = e.target.closest('[data-palpreview]');
+    if (pv) { previewPal(pv.dataset.palpreview); return; }
     const b = e.target.closest('[data-trainpal]'); if (!b) return;
     const id = b.dataset.trainpal, r = P.trainPal(save, id, D), pal = D.pals.find(x => x.id === id);
     if (!r.ok) return toast(r.reason === 'no-marks' ? `Training costs ${P.palTrainCost(P.palLevel(save, id, D), D)} ${markName('pal')}; you have ${P.marksOf(save).pal}. Pal quests pay them.` : r.reason === 'max-level' ? 'Already at max level.' : 'Can’t train right now.');
@@ -323,8 +360,9 @@
       save = r.save; storyCtx.token = r.token; encounter = SC.encounter(storyCtx.mid, D);
     }
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
+    const palBond = bondOf(); if (palBond) save.lastBond = palBond;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter, palBond });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -369,7 +407,7 @@
         <div class="mark">${RETICLE}<span class="mt"></span></div>
         <div class="uhp"><i class="f"></i><i class="sh"></i></div><div class="uen"><i></i></div>
         <div class="body"><div class="idle" style="animation-delay:-${(h.slot * 0.47).toFixed(2)}s">
-          <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span><span class="aura coral"></span>
+          <span class="aura buff"></span><span class="aura taunt"></span>${S.svg(h.id)}<span class="aura bubble"></span><span class="aura burn"></span><span class="aura coral"></span><span class="aura light"></span><span class="aura hatch"></span>
         </div></div></div>`;
     }).join('');
     $('units').innerHTML = lanes + heroes + '<div id="foes"></div>';
@@ -386,11 +424,12 @@
       <button class="hb" id="hb${h.slot}" data-slot="${h.slot}" aria-label="${esc(h.name)}: fire ${esc(h.ult.name)} (key ${h.slot + 1})" title="${esc(h.ult.name)}: ${esc(h.ult.text)}">
         <span class="key">${h.slot + 1}</span>${card(h.id, { lv: P.heroProgress(save, h.id).level, label: h.name, role: heroDef(h.id).role })}
         <span class="rdy"></span><span class="chips"></span>
-        <span class="cds"><span class="cdp g"><i></i></span><span class="cdp b"><i></i></span></span>
+        <span class="cds"><span class="cdp g${h.green ? '' : ' none'}"><i></i></span><span class="cdp b${h.blue ? '' : ' none'}"><i></i></span></span>
         <span class="bars"><span class="bar hp"><i class="f"></i><i class="sh"></i><span class="t"></span></span><span class="bar en"><i class="f"></i></span></span>
       </button>`).join('');
     $('palBadge').innerHTML = card(B.pal.id, {}) + `<span class="pbn">${esc(nm(B.pal))}</span>`;
-    $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}`;
+    $('palBadge').title = `${nm(B.pal)}: ${B.pal.passive} ${B.pal.trigger}${B.bondId ? ` Bonded to ${heroDef(B.bondId) ? nm(heroDef(B.bondId)) : B.bondId}.` : ''}`;
+    if (B.bondId) $('palBadge').querySelector('.pbn').textContent = `${nm(B.pal)} → ${nm(heroDef(B.bondId))}`;
     refs = {
       arena: $('arena'), foes: {}, foesWave: 0,
       heroes: B.heroes.map(h => {
@@ -436,6 +475,7 @@
       if (r.reason === 'not-enough-energy') toast(`${h.name} isn't ready: ${Math.floor(h.energy)}/100 energy.`);
       else if (r.reason === 'hero-down') toast(`${h.name} is down and can't act.`);
       else if (r.reason === 'between-waves') toast('Between waves: ults fire again when the next wave arrives.');
+      else if (r.reason === 'no-target') toast(`${h.ult.name} needs an enemy it can mark (no bosses). Energy kept.`);
       return;
     }
     drain(); render();
@@ -638,8 +678,9 @@
       const w = blend ? BLEND_MS : 0.3;
       return t === 0 ? [0, w] : [t - w, t];
     };
-    const e = 0.3;
+    const e = 0.3, gaps = []; // frames whose picture is missing or broken: the idle picture shows for that span
     segs.forEach((sg, k) => {
+      if (!poseEl(pic, sg.n)) { gaps.push(sg); return; }
       const [i0, i1] = win(k), [o0, o1] = win(k + 1), last = k === segs.length - 1;
       // in: fade up over the window (incoming frames are stacked above the outgoing ones)
       const pts = [[0, 0], [i0, 0], [i1, 1]];
@@ -648,7 +689,7 @@
       track(pic.querySelector('.pz-' + sg.n), pts, total);
     });
     const [f0, f1] = win(0), [l0, l1] = win(segs.length);
-    track(pic.querySelector('.still'), [[0, 1], [f1, 1], [f1 + e, 0], [l0 - e, 0], [l0, 1], [total, 1]], total);
+    track(pic.querySelector('.still'), [[0, 1], [f1, 1], [f1 + e, 0]].concat(...gaps.map(g => [[g.a, 0], [g.a + e, 1], [g.b, 1], [g.b + e, 0]]), [[l0 - e, 0], [l0, 1], [total, 1]]), total);
     if (M) playMotion(pic, M, { wind: segs[1] ? (segs[1].a + segs[1].b) / 2 : hitMs * 0.4, rel: segs[ai - 1] ? segs[ai - 1].a : hitMs * 0.8, hit: hitMs, stop: hitMs + stop,
       follow: segs[ai + 1] ? (segs[ai + 1].a + segs[ai + 1].b) / 2 : hitMs + stop + 60, settle: segs[ai + 2] ? segs[ai + 2].a : endMs - 60, end: endMs }, total, stop > 0);
     return dur(hitMs);
@@ -663,6 +704,41 @@
     track(pic.querySelector('.pz-' + def.poses.hurt[0]), [[0, 1], [ms - 0.3, 1], [ms, 0]], ms);
     track(st, [[0, 0], [ms - 0.3, 0], [ms, 1]], ms);
   }
+  // A straight line from a to b that fades (Alice's red threads, Hatch Guard's intercept)
+  function thread(a, b, color, ms) {
+    if (REDUCE) return;
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), el = spawn('', 'thread', a.x, a.y);
+    el.style.width = len + 'px'; el.style.background = color; el.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    const an = anim(el, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], ms);
+    an ? an.onfinish = () => el.remove() : el.remove();
+  }
+  // Bonded Pal reaction: the Pal appears beside its hero only when the bond fires. Pounce hits as the hero's hit
+  // lands (the action frame sits where the hero's does); Bubble pops at once (the action frame first).
+  function palReact(ev) {
+    const host = ev.bond === 'pounce' ? ev.source : ev.target, c = centerOf(host, 0.75);
+    floater(host, `${nm(B.pal)}: ${ev.bond === 'pounce' ? 'Ember Pounce' : 'Bubble Guard'}${ev.amount ? (ev.bond === 'pounce' ? ' +' : ' −') + fmt(ev.amount) : ''}`, 'skn');
+    if (!c || !refs) return;
+    const el = spawn(S.svg(B.pal.id, 'art palart'), 'palfx', c.x + c.w * (ev.bond === 'pounce' ? 0.35 : -0.15), c.y);
+    el.style.width = c.w * 0.9 + 'px'; el.style.height = c.w * 0.9 * 760 / 560 + 'px';
+    const pic = el.querySelector('.pic'), def = S.PIC[B.pal.id];
+    const ms = palPlay(pic, def, ev.bond === 'bubble');
+    if (ev.bond === 'bubble') ring(c.x, c.y - c.w * 0.3, '#8ff0ff', c.w * 1.2, 520);
+    setTimeout(() => el.remove(), ms + dur(120));
+  }
+  // Plays a Pal's frames on the render clock and returns the ms until it's done. fromAction starts on the action pose.
+  // A frame whose image is missing or broken shows the idle picture instead.
+  function palPlay(pic, def, fromAction) {
+    if (!pic || !def || !def.poses || REDUCE) return dur(600);
+    if (!fromAction) { posePlay(pic, def, false, null); return dur(POSE_MS); }
+    const F = def.poses.attack, ai = F.findIndex(f => f[0] === def.poses.action), list = F.slice(ai), tot = list.reduce((t, f) => t + f[1], 0), ms = POSE_MS * (1 - POSE_HIT);
+    let t = 0; const gaps = [];
+    list.forEach(([n, h]) => { const a = t; t += ms * 0.86 * h / tot; const el = poseEl(pic, n);
+      if (el) track(el, [[0, 0], [a, 0], [a + 0.3, 1], [t, 1], [t + 0.3, 0]], ms); else gaps.push([a, t]); });
+    track(pic.querySelector('.still'), [[0, 0]].concat(...gaps.map(([a, b]) => [[a, 0], [a + 0.3, 1], [b, 1], [b + 0.3, 0]]), [[t, 0], [t + 0.3, 1], [ms, 1]]), ms);
+    return dur(ms);
+  }
+  // A pose layer, or null when the picture is missing or failed to load (the caller falls back to idle)
+  const poseEl = (pic, n) => { const el = pic.querySelector('.pz-' + n); return el && !(el.complete && !el.naturalWidth) ? el : null; };
   function lunge(id, dist, ms) { anim(bodyOf(id), [{ transform: 'translateX(0)' }, { transform: `translateX(${dist}%)` }, { transform: 'translateX(0)' }], ms || 300); }
   function flash(id) {
     const el = bodyOf(id); if (!el) return;
@@ -851,7 +927,9 @@
         case 'dodge': { floater(ev.target, 'Dodge!', 'abs'); const el = bodyOf(ev.target); anim(el, [{ transform: 'translateX(0)' }, { transform: 'translateX(-14%) translateY(-4%)' }, { transform: 'translateX(0)' }], 300); break; }
         case 'ult': { const h = B.heroes.find(x => x.id === ev.source); floater(h.id, h.ult.name, 'ultn'); ultFx(h); break; }
         case 'death': { const c = centerOf(ev.target); if (c) burst(c.x, c.y, '#ffffff', c.w, 500); break; }
-        case 'pal': { const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
+        case 'pal': {
+          if (ev.bond) { palReact(ev); break; }
+          const c = centerOf(ev.target); if (c) ring(c.x, c.y, '#8fd3ff', c.w * 1.5, 600); floater(ev.target, nm(B.pal), 'abs'); break; }
         case 'wave': buildFoes(true); break;
         case 'foe-down': {
           const r = refs.foes[ev.target]; if (!r) break;
@@ -895,6 +973,19 @@
           } else if (ev.fx === 'guard-up') { const t = centerOf(ev.target || fs); if (t) ring(t.x, t.y, '#6be0cc', t.w * 1.2, 650); }
           else if (ev.fx === 'guard-break' && bc) { burst(bc.x, bc.y, '#bff6ee', bc.w, 450);
           } else if (ev.fx === 'enrage' && bc) { ring(bc.x, bc.y, '#ff2d55', bc.w * 1.4, 900); shake(6); }
+          // roster expansion
+          else if (ev.fx === 'light-mark') { const t = centerOf(ev.target); if (t) { ring(t.x, t.y, '#ffd36b', t.w * 1.6, 700); burst(t.x, t.y - t.w * 0.2, '#fff1b8', t.w * 0.9, 520); } floater(ev.target, 'Keep the Light', 'skn'); }
+          else if (ev.fx === 'light-heal') { const t = centerOf(ev.target); if (t) { burst(t.x, t.y, '#ffe08a', t.w * 0.7, 380); ring(t.x, t.y, '#ffd36b', t.w * 0.8, 380); } }
+          else if (ev.fx === 'light-out') floater(ev.target, 'Light lost', 'abs');
+          else if (ev.fx === 'spare-wick') { const t = centerOf(ev.target); if (t) ring(t.x, t.y, '#ffe9b0', t.w * 0.7, 420); floater(ev.target, 'Spare Wick', 'skn'); }
+          else if (ev.fx === 'hatch-ready') { const t = centerOf(ev.source); if (t) { ring(t.x, t.y, '#3fc6b8', t.w * 1.5, 650); ring(t.x, t.y, '#bff6ee', t.w * 1.0, 500); } }
+          else if (ev.fx === 'hatch') {
+            const a = centerOf(ev.target), d = centerOf(ev.source);
+            if (a && d) { ring(a.x, a.y, '#3fc6b8', a.w * 0.9, 380); thread(a, d, '#3fc6b8', 360); burst(d.x, d.y, '#bff6ee', d.w * 0.9, 420); }
+            floater(ev.source, 'Hatch Guard!', 'skn'); swingArm(ev.source, false);
+          } else if (ev.fx === 'strings') { const a = centerOf(ev.source), t = centerOf(ev.target); if (a && t) thread(a, t, '#e0233d', 650); if (t) ring(t.x, t.y, '#e0233d', t.w * 1.1, 650); }
+          else if (ev.fx === 'strings-pull') { const a = centerOf(ev.source), t = centerOf(ev.target); if (a && t) { thread(a, t, '#e0233d', 520); burst(t.x, t.y, '#ff6b7f', t.w * 0.8, 420); } floater(ev.source, 'Pulled!', 'skn'); }
+          break;
           break;
         }
       }
@@ -922,6 +1013,7 @@
       const r = refs.foes[e.eid]; if (!r) continue;
       const bu = r.u.classList;
       bu.toggle('under', e.underT > 0); bu.toggle('warded', !!e.ward); bu.toggle('staggered', e.staggerT > 0); bu.toggle('hexed', e.hexT > 0);
+      bu.toggle('strung', e.strT > 0);
       bu.toggle('enraged', e.enraged); bu.toggle('focus', B.multi && e === b && e.alive); bu.toggle('dead', !e.alive); bu.toggle('guarded', !!e.guard);
       if (e.ward && r.cracks) r.cracks.style.opacity = (1 - e.ward.hp / e.ward.max).toFixed(2);
       if (r.hp) bar(r.hp, e.hp / e.maxHp);
@@ -979,8 +1071,8 @@
       bar(r.sh, shF); bar(r.ush, shF);
       r.hpT.textContent = h.alive ? `${fmt(h.hp)} / ${fmt(h.maxHp)}` : 'Down';
       bar(r.en, h.energy / 100); bar(r.uen, h.energy / 100);
-      r.cdg.style.height = (h.alive ? 100 * (1 - Math.max(0, h.cd.green) / h.green.cd) : 0) + '%';
-      r.cdb.style.height = (h.alive ? 100 * (1 - Math.max(0, h.cd.blue) / h.blue.cd) : 0) + '%';
+      r.cdg.style.height = (h.alive && h.green ? 100 * (1 - Math.max(0, h.cd.green) / h.green.cd) : 0) + '%';
+      r.cdb.style.height = (h.alive && h.blue ? 100 * (1 - Math.max(0, h.cd.blue) / h.blue.cd) : 0) + '%';
       const ready = h.alive && h.energy >= 100, isMarked = !!(marked && marked === h);
       c.classList.toggle('ready', ready); u.classList.toggle('ready', ready);
       c.classList.toggle('down', !h.alive); u.classList.toggle('dead', !h.alive);
@@ -988,6 +1080,7 @@
       if (isMarked) r.mt.textContent = `MARKED ${Math.max(0, mk.left).toFixed(1)}s`;
       u.classList.toggle('show-bubble', h.shield > 0); u.classList.toggle('show-taunt', h.tauntT > 0);
       u.classList.toggle('show-burn', h.burnT > 0); u.classList.toggle('show-buff', h.buffT > 0); u.classList.toggle('show-coral', h.coral > 0);
+      u.classList.toggle('show-light', h.lightT > 0); u.classList.toggle('show-hatch', h.hatchT > 0);
       r.rdy.textContent = !h.alive ? 'Down' : ready ? 'READY' : `${Math.floor(h.energy)}/100`;
       const st = [];
       if (isMarked) st.push(`<span class="st bad">◎ Marked</span>`);
@@ -1186,19 +1279,19 @@
     $('totPower').textContent = fmt(D.heroes.reduce((a, d) => a + heroPower(d), 0));
     $('heroGrid').innerHTML = list.map(d => {
       const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
-      const sk = P.TIERS.map(t => P.skillLevel(save, d.id, t));
+      const tt = P.TIERS.filter(t => d[t]), sk = tt.map(t => P.skillLevel(save, d.id, t));
       return `<button class="hcard" data-hero="${esc(d.id)}" style="--rc:${rc.color}" aria-label="${esc(nm(d))}, ${esc(d.role)}, level ${pr.level}">
         <span class="hc-face">${S.svg(d.id, 'face', true)}<b class="hc-lv">${pr.level}</b></span>
         <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b>${stars(P.gearOf(save, d.id).star)}<span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
           <span class="hc-pow">⚔ ${fmt(heroPower(d))}</span>
-          <span class="hc-sk">${P.TIERS.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
+          <span class="hc-sk">${tt.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
           <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></span>
       </button>`;
     }).join('') || '<p class="hr-none">No hero by that name.</p>';
   }
   function heroSkills(d, lv) {
     const st = statsOf(d, lv), K = D.skills;
-    return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${TIERS.map(([tier, label]) => {
+    return `<p class="spl hp-sp" id="hpSp">${spLine()}</p><div class="hsk">${tiersFor(d).map(([tier, label]) => {
       const k = d[tier], sl = P.skillLevel(save, d.id, tier), maxed = sl >= K.max, num = abilityNumber(d, tier, st, sl);
       const cd = k.cd ? `${k.cd}s cooldown` : tier === 'ult' ? 'Energy, you fire it' : 'Every attack';
       return `<div class="hsk-row t-${tier}">${abilityIcon(d, tier)}
@@ -1206,7 +1299,8 @@
           <span class="hsk-d">${esc(k.text)}${num ? `<br>${num}` : ''}</span></span>
         <button class="upb" data-up="${esc(d.id)}" data-tier="${tier}" ${maxed || save.sp < K.costPerLevel ? 'disabled' : ''} aria-label="Level up ${esc(k.name)} (${K.costPerLevel} skill point)" title="${maxed ? 'Max level' : `Level up: ${K.costPerLevel} skill point`}">${maxed ? 'MAX' : '+'}</button>
       </div>`;
-    }).join('')}</div>`;
+    }).join('')}${d.passive ? `<div class="hsk-row t-passive"><span class="ab t-passive" aria-hidden="true">${PASSGLYPH[d.passive.key] || '◇'}</span>
+        <span class="hsk-txt"><b>${esc(d.passive.name)}</b><span class="hsk-meta">Passive · always on, no level to buy</span><span class="hsk-d">${esc(d.passive.text)}</span></span></div>` : ''}</div>`;
   }
   const whyText = (d, it) => { const w = P.whyNot(save, d.id, it, D), q = parseItem(it);
     return w === 'wrong-class' ? `${className(q.cls)} heroes only` : w === 'wrong-tier' ? `needs a ${q.star}★ hero (${nm(d)} is ${P.gearOf(save, d.id).star}★)` : w ? 'can’t be equipped' : ''; };
@@ -1306,7 +1400,7 @@
         <div class="gcol">${gs.right}</div></div>
       <div class="hp-rank">${stars(gs.g.star)}${full ? (gs.g.star < GD.maxStar ? `<button class="prestige" id="hPrestige">Prestige → ${gs.g.star + 1}★</button>` : '<span class="maxrank">Maximum rank</span>') : `<span class="gcount">Gear ${nFilled}/6 · ${esc(GD.rarity[gs.g.star - 1].name)} set</span>`}</div>
       <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
-        <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button></div>
+        <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button>${S.PIC[d.id] && S.PIC[d.id].poses && S.PIC[d.id].poses.hurt ? '<button class="hp-try hp-hit" id="hHit" title="Preview the hurt frame">▶ Hit</button>' : ''}</div>
       <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in fights` : 'Max level'}</small>${heroTrain(d, pr)}</div>
         <div class="hp-pow">⚔<b>${fmt(heroPower(d))}</b><small>Power</small></div></div>`;
     const bg = $('heroShow').querySelector('.hp-bg'); if (bg) bg.addEventListener('error', () => bg.remove());
@@ -1881,7 +1975,15 @@
       const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) { st.classList.remove('glow'); void st.offsetWidth; st.classList.add('glow'); }
     }
   });
-  $('heroShow').addEventListener('click', e => { if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); } });
+  $('heroShow').addEventListener('click', e => {
+    if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); }
+    if (e.target.closest('#hHit')) { // the hurt frame at its real hold, same as a confirmed hit in battle
+      const pic = $('heroShow').querySelector('.hp-stage .pic'), def = S.PIC[heroId], st = pic && pic.querySelector('.still');
+      if (!pic || REDUCE || !def.poses || !def.poses.hurt || st.getAnimations().length) return;
+      const [n, ms] = def.poses.hurt, el = poseEl(pic, n); if (!el) return;
+      track(el, [[0, 1], [ms - 0.3, 1], [ms, 0]], ms); track(st, [[0, 0], [ms - 0.3, 0], [ms, 1]], ms);
+    }
+  });
   let glLock = 0; // one deliberate click: ignore repeats for a moment after a purchase
   $('heroTab').addEventListener('click', e => {
     const og = e.target.closest('.gl-opt[data-glyph]');

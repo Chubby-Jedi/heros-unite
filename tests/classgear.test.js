@@ -39,7 +39,8 @@ test('generated classgear.js matches the JSON; 7 classes x 6 slots = 42 bindings
 
 test('class comes from each hero\'s live role; ids, names and roles unchanged; Zora stays a Bruiser', () => {
   const want = { taunt: ['Knight Reaver', 'tank'], warden: ['Paladin Jay', 'tank'], anvil: ['Andy', 'bruiser'], duelist: ['Zora', 'bruiser'],
-    archer: ['Bowflex', 'sharpshooter'], hexer: ['Guston', 'disruptor'], healer: ['Kissamee', 'healer'], drummer: ['Goober', 'support'], mage: ['Mishi', 'mage'] };
+    archer: ['Bowflex', 'sharpshooter'], hexer: ['Guston', 'disruptor'], healer: ['Kissamee', 'healer'], drummer: ['Goober', 'support'], mage: ['Mishi', 'mage'],
+    wickett: ['Wickett', 'healer'], dockjaw: ['Dockjaw', 'tank'], alice: ['Alice', 'disruptor'] };
   assert.deepEqual(D.heroes.map(h => h.id).sort(), Object.keys(want).sort());
   for (const h of D.heroes) { assert.equal(h.name, want[h.id][0]); assert.equal(P.classOf(h.id), want[h.id][1], h.id); assert.equal(CG.classes[P.classOf(h.id)].role, h.role); }
   assert.equal(D.heroes.find(h => h.id === 'duelist').role, 'Bruiser');
