@@ -42,7 +42,7 @@ test('visible targets are all reachable in this release (no impossible tiers)', 
   const H = D.heroes.length;
   for (const t of tracks) for (const tg of t.targets) {
     if (t.base.id === 'squad-drills') assert.ok(tg[0] <= H && tg[1] <= D.levels.max);
-    if (t.base.id === 'forge-prestige') assert.ok(tg[0] <= H && tg[1] <= D.gear.maxStar);
+    if (t.base.id === 'forge-prestige') assert.ok(tg[0] <= H && tg[1] <= D.gear.maxPrestige);
     if (t.base.id === 'rift-ladder') assert.ok(tg <= D.boss.tiers.length);
     if (t.base.id === 'pal-partners') assert.ok(tg <= D.pals.length);
     if (t.base.id === 'trailblazer' || t.base.id === 'clean-clear') assert.ok(tg <= D.campaign.chapters * D.campaign.missions);
@@ -89,7 +89,7 @@ test('old save migrates once from provable history; bad keys are ignored', () =>
   const old = P.newSave();
   old.records = { [KEY]: { w: 3, l: 1 }, [KEY + '#5']: { w: 1, l: 0 }, [KEY.replace('guard', 'spark') + '#2']: { w: 2, l: 0 },
     'garbage': { w: 50 }, [KEY.replace('taunt', 'nobody')]: { w: 9 }, [KEY + '#1']: { w: 7 }, [KEY + '#9']: { w: 7 } };
-  old.heroes = { taunt: { level: 3, xp: 0, star: 3, slots: { weapon: true, helm: true } }, archer: { level: 1, xp: 0, slots: { boots: true } } };
+  old.heroes = { taunt: { level: 3, xp: 0, prestige: 3, slots: { weapon: true, helm: true } }, archer: { level: 1, xp: 0, slots: { boots: true } } };
   const s = Q.normalize(old, D);
   assert.deepEqual(s.quests.stats, { riftWins: 6, riftBestTier: 5, palWins: 6, palsWon: ['guard', 'spark'], equips: 2 * 6 + 2 + 1 });
   // never re-read: wins already in records are not counted again on the next load

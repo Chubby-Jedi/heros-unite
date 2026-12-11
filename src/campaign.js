@@ -10,6 +10,7 @@
 //   seq       bumps on every change; callers pass the seq they rendered with, so a double click is refused.
 (function (root) {
   const P = (typeof module !== 'undefined' && module.exports) ? require('./progression.js') : root.HU_PROGRESS;
+  const SF = (typeof module !== 'undefined' && module.exports) ? require('./soulforge.js') : root.HU_SOULFORGE;
   const round = Math.round;
 
   const cfgOf = data => data.campaign;
@@ -253,7 +254,7 @@
   function lootOf(mid, data) {
     const L = cfgOf(data).loot, p = parse(mid, data); if (!p || !L) return null;
     const o = (L.overrides || {})[mid] || null;
-    const star = (o && o.star) || L.bands.find(b => p.ch <= b.lastChapter).star;
+    const tier = (o && o.tier) || L.bands.find(b => p.ch <= b.lastChapter).tier;
     const classes = P.classIds(), groups = L.groups, nT = classes.length * groups.length;
     let picks;
     if (o && o.picks) picks = o.picks.map(([cls, slot, weight]) => ({ cls, slot, weight }));
@@ -262,10 +263,10 @@
       const g = groups[t % groups.length], r = (Math.floor(i / nT) + p.ch - 1) % g.length; // who gets the big weight rotates
       picks = L.weights.map((weight, k) => ({ cls, slot: L.slots[g[(k + r) % g.length]], weight }));
     }
-    picks = picks.filter(x => P.parseItem(P.itemId(x.cls, x.slot, star), data)); // a bad override entry drops nothing
+    picks = picks.filter(x => P.parseItem(P.itemId(x.cls, x.slot, tier), data)); // a bad override entry drops nothing
     const total = picks.reduce((a, x) => a + x.weight, 0);
     const one = new Set(picks.map(x => x.cls)).size === 1 ? picks[0].cls : null;
-    return Object.freeze({ id: mid, star, cls: one, total, picks: Object.freeze(picks.map(x => Object.freeze({ cls: x.cls, slot: x.slot, item: P.itemId(x.cls, x.slot, star), weight: x.weight, chance: x.weight / total }))) });
+    return Object.freeze({ id: mid, tier, cls: one, total, picks: Object.freeze(picks.map(x => Object.freeze({ cls: x.cls, slot: x.slot, item: P.itemId(x.cls, x.slot, tier), weight: x.weight, chance: x.weight / total }))) });
   }
   function rollLoot(table, n, rng) {
     const out = [];
@@ -338,9 +339,12 @@
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
     if (result.win) P.noteWin(next, { palId: result.palId }, data); // quest credit: played wins only (never sweeps)
+    // Soulforge pull charges: the first win of a mission pays once; every other win counts toward the next charge.
+    // Inside this one transition, so a settled token can never pay again.
+    const charges = result.win ? SF.awardStory(next, { firstClear, repeats: firstClear ? 0 : 1 }, data) : null;
     // compact record of the latest attempt, shown on the mission panel
     st.last = { id: mid, win: !!result.win, wave: result.wave | 0 || null, waves: result.waves | 0 || null, fallen, stars, best: Math.max(prevBest, stars), gold, xp, gear: drops.length };
-    return { ok: true, save: next, id: mid, stars, fallen, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp, gold };
+    return { ok: true, save: next, id: mid, stars, fallen, prevBest, best: Math.max(prevBest, stars), firstClear, unlocked, gains, drops, xp, gold, charges };
   }
   // Leaving a paid fight without a result: no refund, no rewards, no stars.
   function abandon(save, token) {
@@ -382,7 +386,8 @@
     for (let i = 0; i < plan.runs; i++) drops.push(...rollLoot(table, rollCount(plan.dropsEach, rng), rng));
     next.inv = next.inv || {};
     for (const it of drops) next.inv[it] = (next.inv[it] || 0) + 1;
-    return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp, gold: plan.gold };
+    const charges = SF.awardStory(next, { repeats: plan.runs }, data); // every Auto Finish run is a repeat win
+    return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp, gold: plan.gold, charges };
   }
 
   const api = { profileProgress, id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,

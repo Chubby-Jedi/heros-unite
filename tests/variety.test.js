@@ -128,7 +128,7 @@ test('lowest-HP targeting and marks on regular foes do what their text says', ()
 test('every class x slot x tier can be farmed; chapter 1 and 20 cover all 42 class/slot pairs at their tiers', () => {
   const where = {}, classes = P.classIds();
   for (const mid of all()) for (const x of C.lootOf(mid, D).picks) (where[x.item] = where[x.item] || []).push(mid);
-  for (let star = 1; star <= D.gear.maxStar; star++) for (const c of classes) for (const sl of D.gear.slots) assert.ok(where[P.itemId(c, sl.id, star)], `${c}:${sl.id}:${star} drops nowhere`);
+  for (let star = 1; star <= D.gear.maxPrestige; star++) for (const c of classes) for (const sl of D.gear.slots) assert.ok(where[P.itemId(c, sl.id, star)], `${c}:${sl.id}:${star} drops nowhere`);
   // early: the first 14 missions of chapter 1 already reach every class/slot (Common)
   const early = new Set(); for (let m = 1; m <= 14; m++) for (const x of C.lootOf(C.id(1, m), D).picks) early.add(x.item);
   assert.equal(early.size, 42);
@@ -137,17 +137,17 @@ test('every class x slot x tier can be farmed; chapter 1 and 20 cover all 42 cla
   // bands follow data; a regular table is one class, three distinct slots, weighted 50/30/20; every item parses
   for (const mid of ['ch01-m01', 'ch04-m45', 'ch05-m01', 'ch12-m30', 'ch13-m02', 'ch19-m44', 'ch20-m45']) {
     const t = C.lootOf(mid, D), ch = C.parse(mid, D).ch;
-    assert.equal(t.star, L.bands.find(b => ch <= b.lastChapter).star, mid);
+    assert.equal(t.tier, L.bands.find(b => ch <= b.lastChapter).tier, mid);
     assert.equal(new Set(t.picks.map(x => x.slot)).size, 3); assert.deepEqual(t.picks.map(x => x.weight), [50, 30, 20]);
     assert.equal(new Set(t.picks.map(x => x.cls)).size, 1); assert.equal(t.cls, t.picks[0].cls);
-    for (const x of t.picks) assert.deepEqual(P.parseItem(x.item), { cls: x.cls, slot: x.slot, tier: t.star });
+    for (const x of t.picks) assert.deepEqual(P.parseItem(x.item), { cls: x.cls, slot: x.slot, tier: t.tier });
     assert.ok(Object.isFrozen(t) && Object.isFrozen(t.picks[0]), 'immutable');
   }
 });
 
 test('an override replaces a mission table and is what wins award; a bad override entry drops nothing', () => {
   const D2 = JSON.parse(JSON.stringify(D)); D2.gear = D.gear; D2.heroes = D.heroes; D2.pals = D.pals; D2.levels = D.levels; D2.rules = D.rules; D2.statRules = D.statRules;
-  D2.campaign.loot.overrides = { 'ch01-m01': { star: 2, picks: [['healer', 'boots', 1], ['wizard', 'boots', 5], ['healer', 'cape', 5]] } };
+  D2.campaign.loot.overrides = { 'ch01-m01': { tier: 2, picks: [['healer', 'boots', 1], ['wizard', 'boots', 5], ['healer', 'cape', 5]] } };
   const t = C.lootOf('ch01-m01', D2);
   assert.deepEqual(t.picks.map(x => x.item), ['healer:boots:2']);
   assert.deepEqual(C.rollLoot(t, 4, rng(1)), ['healer:boots:2', 'healer:boots:2', 'healer:boots:2', 'healer:boots:2']);

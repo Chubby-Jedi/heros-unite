@@ -91,6 +91,15 @@ Roles: Tank, Bruiser, Sharpshooter, Mage, Healer, Support, Disruptor.
 
 Click or press Enter on the portrait in the top-left of town. The profile shows your name, avatar and frame over the Town Overlook banner. Below that are Highest hero level, Missions cleared, Stars earned and Current chapter (the chapter of the next playable Story mission). It is cosmetic only: no stats, purchases, energy, unlocks or quests are involved. Choices live in `save.profile` (`{ v: 1, name, avatar, frame }`, written only once you change something). A save without it shows Chubbyjedi, follows the squad leader's headshot (Knight Reaver with no lineup) and uses the Town-Forged frame. Names are trimmed, 1 to 24 characters, any Unicode except control characters. The avatar is `leader` or a hero id; the frame is `town-forged`, `riftglass` or `trail-laurels`. Invalid stored values fall back one field at a time. The helpers are `profileOf` / `setProfile` / `checkName` in `src/progression.js`, plus `profileProgress` in `src/campaign.js`. Art is in `assets/profile/`, and `tests/profile.test.js` covers it.
 
+## Soulforge, Soul Stars and Prestige
+
+- **Pull Charges** come only from Story: +1 for each mission's first win (any star rating) and +1 for every 3 repeat wins, Auto Finish runs included. Progress toward the next charge is saved. Losses pay nothing. Nothing is sold.
+- **Soulforge** (town): Pull 1 costs 1 charge, Pull 10 costs 10 and is ten independent pulls. Each pull gives one random hero's Soul Shards: 1–5 60%, 6–10 28%, 11–20 9%, 21–29 2.9%, exactly 30 0.1% (average 6.19). The hero is picked evenly from every selectable hero below 6★, owned or locked. No Pals, gear, gold or whole heroes. No guarantees or rerolls.
+- **Soul Stars** (gold ★ under the name): 50 shards unlock a hero at 1★; then 75 / 100 / 150 / 200 / 300 for 2★–6★, each spending that hero's own shards. Extra shards are kept. Star stat bonus is a tuning knob, 0 by default (`soulStatBonusPerStar`).
+- **Prestige** (coloured border plus label: Common, Uncommon, Rare, Epic, Legendary, Mythic) comes only from class gear: fill all six slots, then Prestige on the Gear tab. Prestige never gives a star; Star Up never touches gear or Prestige.
+- New saves own the starter five (Knight Reaver, Andy, Bowflex, Kissamee, Goober). Saves from before this update keep every hero they could already field, at 1★, free, and their old gear rank becomes Prestige with the same stats.
+- Rules and odds live in `assets/soulforge/soulforge-rules.json`; run `node tools/soulforge.js` after editing it.
+
 ## Tuning
 
 Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.

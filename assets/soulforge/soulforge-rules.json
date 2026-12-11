@@ -1,0 +1,25 @@
+{
+  "designVersion": 1,
+  "lockedRules": {"unlockCost":50, "unlockStar":1, "minShardsPerPull":1, "maxShardsPerPull":30},
+  "previewTuning": {
+    "maxStars":6,
+    "costByResultingStar":{"1":50,"2":75,"3":100,"4":150,"5":200,"6":300},
+    "soulStatBonusPerStar":0,
+    "amountBuckets":[
+      {"min":1,"max":5,"weightBps":6000},
+      {"min":6,"max":10,"weightBps":2800},
+      {"min":11,"max":20,"weightBps":900},
+      {"min":21,"max":29,"weightBps":290},
+      {"min":30,"max":30,"weightBps":10}
+    ],
+    "pullChargeSources":{"perFirstStoryClear":1,"repeatVictoriesPerCharge":3,"repeatChargeAmount":1},
+    "pullCounts":[1,10],
+    "starterHeroIds":["taunt","anvil","archer","healer","drummer"]
+  },
+  "assets": {
+    "backdrop":"assets/soulforge/soulforge-hall.webp",
+    "charge":"assets/soulforge/pull-charge.webp",
+    "singleShard":"assets/soulforge/soul-shard.webp",
+    "featuredShardStack":"assets/soulforge/shard-cluster.webp"
+  }
+}

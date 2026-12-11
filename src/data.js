@@ -205,17 +205,18 @@
     skills: { max: 100, perDay: 24, cap: 24, startPoints: 24, costPerLevel: 1, powerPerLevel: 0.02, buffPerLevel: 0.01,
       caps: { weaken: 0.9, shred: 0.6, hexVuln: 1, underVuln: 0.5, slow: 0.4, tideWeaker: 0.3, tideLonger: 0.75 } },
 
-    // Gear: six slots around each hero. Fill all six to Prestige: +1 star, the slots empty, and the next set is a
-    // rarer tier with bigger bonuses. Every piece is class gear (class-gear-art.json) and only drops in Story missions
+    // Gear: six slots around each hero. Fill all six to Prestige: the hero's Prestige tier (portrait border) goes up one,
+    // the slots empty, and the next set is a rarer tier with bigger bonuses. Prestige is gear only: it never touches Soul
+    // Stars (src/soulforge.js), and Soul Stars never change it. Every piece is class gear (class-gear-art.json) and only drops in Story missions
     // (never sold, crafted or paid by quests; standalone Rift fights pay XP only).
     gear: {
-      maxStar: 6,
-      starBonus: 0.1, // every star above 1: all stats +10% (more than a full set adds, so Prestige is always a step up)
-      rarity: [ // index = star - 1
+      maxPrestige: 6,
+      prestigeBonus: 0.1, // every Prestige tier above Common: all stats +10% (more than a full set adds, so Prestige is always a step up)
+      rarity: [ // index = Prestige tier - 1 (also the item tier: a tier-3 piece is Rare and fits a Rare-Prestige hero)
         { name: 'Common', color: '#b8b8c0' }, { name: 'Uncommon', color: '#4ac23a' }, { name: 'Rare', color: '#3a8af0' },
         { name: 'Epic', color: '#c05af0' }, { name: 'Legendary', color: '#ff9a2a' }, { name: 'Mythic', color: '#ff3a4a' },
       ],
-      // pct: +this x star of the stat. add: flat + this x star. atk = the hero's own attack stat.
+      // pct: +this x Prestige tier of the stat. add: flat + this x tier. atk = the hero's own attack stat.
       slots: [
         { id: 'weapon', name: 'Weapon', icon: '⚔', side: 'left', stat: 'atk', pct: 0.04 },
         { id: 'helm', name: 'Helm', icon: '⛑', side: 'left', stat: 'hp', pct: 0.04 },
@@ -259,18 +260,18 @@
       // Gold per win (also per Auto Finish run): base + perChapter*(chapter-1) + perStep*floor((mission-1)/everyMissions),
       // x bossMult on missions 15/30/45. A first clear pays firstClearMult x that again, once. Losses pay no gold.
       // Mission loot: which class items ('<class>:<slot>:<tier>') a Story win can drop. Each gear piece the win rolls (the
-      // existing whole + fractional counts in rewards) is one pick from three weighted slots; the star comes from the
+      // existing whole + fractional counts in rewards) is one pick from three weighted slots; the item tier comes from the
       // chapter band. One resolver (campaign.lootOf) feeds the panel, played wins and Auto Finish. Tunable.
       loot: {
-        bands: [{ lastChapter: 4, star: 1 }, { lastChapter: 8, star: 2 }, { lastChapter: 12, star: 3 },
-          { lastChapter: 16, star: 4 }, { lastChapter: 19, star: 5 }, { lastChapter: 20, star: 6 }],
+        bands: [{ lastChapter: 4, tier: 1 }, { lastChapter: 8, tier: 2 }, { lastChapter: 12, tier: 3 },
+          { lastChapter: 16, tier: 4 }, { lastChapter: 19, tier: 5 }, { lastChapter: 20, tier: 6 }],
         slots: ['weapon', 'helm', 'armor', 'charm', 'gloves', 'boots'],
         // Class gear: table t = (mission - 1 + chapterShift x (chapter - 1)) mod 14 is class floor(t / 2) (class-gear-art.json
         // order) and slot group t mod 2; within a group the 50/30/20 weights rotate every 14 missions and every chapter.
         groups: [[0, 2, 4], [1, 3, 5]], // weapon/armor/gloves, helm/charm/boots
         chapterShift: 3,
         weights: [50, 30, 20],
-        overrides: {}, // 'chNN-mNN': { star, picks: [[classId, slot, weight], ...] } for missions that need a hand-set table
+        overrides: {}, // 'chNN-mNN': { tier, picks: [[classId, slot, weight], ...] } for missions that need a hand-set table
         // (the variety pack's expedition/riftforged slot pictures are superseded by class gear art and no longer shown)
       },
       sweepMax: 50, // Auto Finish: most runs one batch (Max) settles at once

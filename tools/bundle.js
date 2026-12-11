@@ -40,7 +40,13 @@ const glyphPics = {};
 const profilePics = {};
 for (const f of walk(path.join(root, 'assets', 'profile'))) { const m = /\.(webp|png)$/.exec(f); if (m) profilePics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
 for (const f of walk(path.join(root, 'assets', 'glyphs'))) { const m = /\.(webp|png)$/.exec(f); if (m) glyphPics[path.relative(root, f).split(path.sep).join('/')] = `data:image/${m[1]};base64,` + fs.readFileSync(f).toString('base64'); }
-html = html.replace(/<script src=/, () => `<script>window.HU_PROFILE_PICS=${JSON.stringify(profilePics)};window.HU_GLYPH_PICS=${JSON.stringify(glyphPics)};window.HU_GEAR_PICS=${JSON.stringify(gearPics)};window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);
+// Soulforge art: inlined, keyed like soulforge-rules.json "assets" (backdrop, charge, singleShard, featuredShardStack)
+const soulRules = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'soulforge', 'soulforge-rules.json'), 'utf8'));
+const soulPics = {};
+for (const [k, f] of Object.entries(soulRules.assets || {})) if (fs.existsSync(path.join(root, f))) soulPics[k] = 'data:image/webp;base64,' + fs.readFileSync(path.join(root, f)).toString('base64');
+html = html.replace(/src="(assets\/soulforge\/[^"]+\.webp)"/g,
+  (_, f) => `src="data:image/webp;base64,${fs.readFileSync(path.join(root, f)).toString('base64')}"`);
+html = html.replace(/<script src=/, () => `<script>window.HU_SOUL_PICS=${JSON.stringify(soulPics)};window.HU_PROFILE_PICS=${JSON.stringify(profilePics)};window.HU_GLYPH_PICS=${JSON.stringify(glyphPics)};window.HU_GEAR_PICS=${JSON.stringify(gearPics)};window.HU_PICS=${JSON.stringify(pics)};window.HU_STAGE_PICS=${JSON.stringify(stages)};window.HU_INV_PICS=${JSON.stringify(invPics)};window.HU_STORY_PICS=${JSON.stringify(storyPics)};window.HU_QUEST_PICS=${JSON.stringify(questPics)};</script>\n<script src=`);
 html = html.replace(/<script src="([^"]+)"><\/script>/g,
   (_, f) => `<script>\n${fs.readFileSync(path.join(root, f), 'utf8').replace(/<\/script/gi, '<\\/script')}\n</script>`);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });

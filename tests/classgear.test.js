@@ -111,7 +111,7 @@ test('gear sources: Story wins and legal sweeps award displayed class items; def
   }
   // quests: claiming every earned tier of every track adds no item
   let q = fresh(); q.quests.stats = { riftWins: 500, riftBestTier: 5, palWins: 500, palsWon: ['guard', 'spark'], equips: 500 };
-  for (const h of D.heroes) q.heroes[h.id] = { level: 10, xp: 0, star: 6, skills: { gray: 100, green: 100, blue: 100, ult: 100 } };
+  for (const h of D.heroes) q.heroes[h.id] = { level: 10, xp: 0, prestige: 6, skills: { gray: 100, green: 100, blue: 100, ult: 100 } };
   for (const id of C.allIds(D)) q.story.best[id] = 3;
   let claims = 0;
   for (;;) { const r = Q.board(q, T0, D, ENV).rows.find(x => x.claimable); if (!r) break; const c = Q.claim(q, r.id, r.tier, T0, D, ENV); assert.ok(c.ok); q = c.save; claims++; }
@@ -201,14 +201,16 @@ function legacySave() {
 
 test('migration binds worn legacy pieces to the wearer\'s class, keeps loose stock as labeled legacy, and is idempotent', () => {
   const old = legacySave(), raw = JSON.stringify(old);
-  const st0 = E.deriveStats(D.heroes.find(h => h.id === 'anvil'), 6, D, P.gearOf(old, 'anvil'));
+  // the old gear rank lived in heroes[id].star; it is the Prestige tier under its new name
+  const st0 = E.deriveStats(D.heroes.find(h => h.id === 'anvil'), 6, D, { prestige: old.heroes.anvil.star, slots: old.heroes.anvil.slots });
   const n = P.migrateGear(Object.assign(P.newSave(), old, { gearV: 0 }));
   assert.equal(JSON.stringify(old), raw, 'input untouched');
   assert.deepEqual(n.heroes.anvil.slots, { weapon: 'bruiser:weapon:2', helm: 'bruiser:helm:2' });
   assert.deepEqual(n.heroes.mage.slots, { boots: 'mage:boots:1' });
   assert.deepEqual(n.heroes.ghost, old.heroes.ghost, 'unknown hero untouched');
-  assert.deepEqual(E.deriveStats(D.heroes.find(h => h.id === 'anvil'), 6, D, P.gearOf(n, 'anvil')), st0, 'stats unchanged');
-  assert.equal(n.heroes.anvil.star, 2);
+  const m = P.migrateSouls(n, old);
+  assert.deepEqual(E.deriveStats(D.heroes.find(h => h.id === 'anvil'), 6, D, P.gearOf(m, 'anvil')), st0, 'stats unchanged');
+  assert.equal(m.heroes.anvil.prestige, 2); assert.equal('star' in m.heroes.anvil, false, 'old gear rank renamed, not copied into Soul Stars');
   assert.deepEqual(n.inv, {}); assert.deepEqual(n.legacyInv, { 'helm-1': 2, 'weapon-3': 1, 'boots-0': 1 });
   for (const k of ['gold', 'sp', 'spAt', 'tierUnlocked', 'records', 'story', 'quests']) assert.deepEqual(n[k], old[k], k);
   assert.equal(n.gearV, P.GEAR_V);

@@ -61,7 +61,7 @@ test('a profile whose role no longer matches the live hero is refused, not guess
 // ---- rank 0 parity -----------------------------------------------------------------------------
 test('rank 0 / old saves: identical stats, Power inputs and seeded fights', () => {
   for (const h of D.heroes) for (const lv of [1, 7]) {
-    const g = { star: 3, slots: { weapon: 'x', helm: 'y' } };
+    const g = { prestige: 3, slots: { weapon: 'x', helm: 'y' } };
     assert.deepEqual(E.deriveStats(h, lv, D, g, {}), E.deriveStats(h, lv, D, g));
     assert.deepEqual(E.deriveStats(h, lv, D, g, P.glyphRanks(P.newSave(), h.id)), E.deriveStats(h, lv, D, g));
   }
@@ -76,7 +76,7 @@ test('rank 0 / old saves: identical stats, Power inputs and seeded fights', () =
 
 // ---- stat glyphs -------------------------------------------------------------------------------
 test('stat glyphs: fractions add once on the post-level/gear value, flat ratings and crit points add, no compounding', () => {
-  const g = { star: 2, slots: { armor: 'z' } }, cap = G.defaults.rankCap;
+  const g = { prestige: 2, slots: { armor: 'z' } }, cap = G.defaults.rankCap;
   const base = E.deriveStats(hero('taunt'), 6, D, g);
   const up = E.deriveStats(hero('taunt'), 6, D, g, { armor: cap, hp: 2, mdef: 1 });
   assert.equal(up.armor, Math.round(base.armor * (1 + G.common.armor.step * cap)));

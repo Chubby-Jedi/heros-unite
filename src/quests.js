@@ -46,11 +46,11 @@
     // tierUnlocked = n only ever rises when tier n (1-based) was won
     const tu = cnt(save.tierUnlocked);
     if (tu >= 1 && tu <= (data.boss.tiers || []).length) st.riftBestTier = Math.max(st.riftBestTier, tu);
-    // Equips: Prestige needs all six slots filled, so each finished star proves six equips; plus what's on now.
+    // Equips: Prestige needs all six slots filled, so each finished Prestige tier proves six equips; plus what's on now.
     for (const id in (save.heroes || {})) {
       if (!data.heroes.some(h => h.id === id)) continue;
-      const g = P.gearOf(save, id), star = Math.min(Math.max(1, cnt(g.star)), data.gear.maxStar);
-      st.equips += (star - 1) * data.gear.slots.length + data.gear.slots.filter(s => g.slots[s.id]).length;
+      const g = P.gearOf(save, id), tier = Math.min(Math.max(1, cnt(g.prestige)), data.gear.maxPrestige);
+      st.equips += (tier - 1) * data.gear.slots.length + data.gear.slots.filter(s => g.slots[s.id]).length;
     }
     return st;
   }
@@ -94,8 +94,10 @@
   const METRICS = {
     'rift-hunt': { value: s => s.quests.stats.riftWins, fits: num(() => Infinity) },
     'rift-ladder': { value: s => s.quests.stats.riftBestTier, fits: num(c => (c.data.boss.tiers || []).length), roman: true },
-    'forge-work': { value: s => s.quests.stats.equips, fits: num(c => c.data.heroes.length * c.data.gear.slots.length * c.data.gear.maxStar) },
-    'forge-prestige': { pair: true, value: (s, t, c) => heroesWith(s, c.data, id => P.gearOf(s, id).star >= t[1]), fits: pair(d => d.gear.maxStar), keys: ['count', 'stars'] },
+    'forge-work': { value: s => s.quests.stats.equips, fits: num(c => c.data.heroes.length * c.data.gear.slots.length * c.data.gear.maxPrestige) },
+    // gear Prestige tier only (never Soul Stars); {prestige} in the text is the tier's name
+    'forge-prestige': { pair: true, value: (s, t, c) => heroesWith(s, c.data, id => P.gearOf(s, id).prestige >= t[1]), fits: pair(d => d.gear.maxPrestige), keys: ['count', 'prestige'],
+      label: { prestige: (v, data) => (data.gear.rarity[v - 1] || {}).name || v } },
     'training': { value: (s, t, c) => skillSum(s, c.data), fits: num(c => skillCap(c.data)) },
     'role-training': { value: (s, t, c) => skillSum(s, c.data, c.role), fits: num(c => skillCap(c.data, c.role)) },
     'squad-drills': { pair: true, value: (s, t, c) => heroesWith(s, c.data, id => P.heroProgress(s, id).level >= t[1]), fits: pair(d => d.levels.max), keys: ['count', 'level'] },
@@ -162,9 +164,9 @@
     return s.replace(/\b1 times\b/g, 'once').replace(/\b1 ((?:[A-Za-z-]+ ){0,2}?)([A-Za-z-]+?)(oes|sses|s)\b/g,
       (all, pre, stem, suf) => (suf === 's' && /s$/.test(stem) ? all : `1 ${pre}${stem}${suf === 'oes' ? 'o' : suf === 'sses' ? 'ss' : ''}`));
   }
-  function fill(str, track, tg) {
-    const m = track.metric, vals = { role: track.role || '' };
-    if (m.pair) { vals[m.keys[0]] = tg[0]; vals[m.keys[1]] = tg[1]; } else { vals.target = tg; vals.tier = m.roman ? ROMAN[tg - 1] || tg : tg; }
+  function fill(str, track, tg, data) {
+    const m = track.metric, vals = { role: track.role || '' }, lab = (k, v) => (m.label && m.label[k] ? m.label[k](v, data || DEFAULT_DATA) : v);
+    if (m.pair) { vals[m.keys[0]] = lab(m.keys[0], tg[0]); vals[m.keys[1]] = lab(m.keys[1], tg[1]); } else { vals.target = tg; vals.tier = m.roman ? ROMAN[tg - 1] || tg : tg; }
     return singularOne(String(str || '').replace(/\{(\w+)\}/g, (a, k) => (vals[k] != null ? vals[k] : a)));
   }
 
@@ -182,7 +184,7 @@
       const ready = !complete && cur >= nd;
       const block = ready ? rewardBlock(s, reward) : null;
       return { id: t.id, order, title: t.base.title, icon: t.base.icon, iconUrl: (cfg.icons || {})[t.base.icon] || null,
-        objective: fill(t.base.objective, t, tg), cta: fill(t.base.cta, t, tg), destination: t.base.destination, role: t.role,
+        objective: fill(t.base.objective, t, tg, data), cta: fill(t.base.cta, t, tg, data), destination: t.base.destination, role: t.role,
         tier: k, tiers: t.targets.length, complete, cur, need: nd, shown: Math.min(cur, nd), ready, claimable: ready && !block, block, reward };
     });
     const rank = r => (r.ready ? 0 : r.complete ? 2 : 1);
