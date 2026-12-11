@@ -24,23 +24,23 @@ test('prestige only with all six filled: +1 star, slots empty', () => {
   assert.equal(P.prestige(s, 'mage').reason, 'not-full');
   s = P.equip(s, 'mage', SLOTS[5]).save;
   const r = P.prestige(s, 'mage');
-  assert.ok(r.ok); assert.equal(r.star, 2); assert.deepEqual(P.gearOf(r.save, 'mage'), { star: 2, slots: {} });
+  assert.ok(r.ok); assert.equal(r.prestige, 2); assert.deepEqual(P.gearOf(r.save, 'mage'), { prestige: 2, slots: {} });
 });
 
 test('stars and gear raise stats; no gear leaves stats as before', () => {
   const d = D.heroes.find(h => h.id === 'anvil');
-  const base = E.deriveStats(d, 1, D), none = E.deriveStats(d, 1, D, { star: 1, slots: {} });
+  const base = E.deriveStats(d, 1, D), none = E.deriveStats(d, 1, D, { prestige: 1, slots: {} });
   assert.deepEqual(none, base);
-  const helm = E.deriveStats(d, 1, D, { star: 1, slots: { helm: true, weapon: true, gloves: true } });
+  const helm = E.deriveStats(d, 1, D, { prestige: 1, slots: { helm: true, weapon: true, gloves: true } });
   assert.ok(helm.hp > base.hp && helm.patk > base.patk && helm.crit > base.crit);
-  const star2 = E.deriveStats(d, 1, D, { star: 2, slots: {} });
+  const star2 = E.deriveStats(d, 1, D, { prestige: 2, slots: {} });
   assert.ok(star2.hp > base.hp && star2.armor > base.armor);
 });
 
 test('a battle uses the gear it is given', () => {
   const lineup = [{ id: 'taunt', row: 'front' }, { id: 'warden', row: 'front' }, { id: 'duelist', row: 'middle' }, { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' }];
   const a = E.createBattle({ lineup, palId: 'guard', seed: 1 });
-  const b = E.createBattle({ lineup, palId: 'guard', seed: 1, gear: { taunt: { star: 3, slots: { helm: true } } } });
+  const b = E.createBattle({ lineup, palId: 'guard', seed: 1, gear: { taunt: { prestige: 3, slots: { helm: true } } } });
   assert.ok(b.heroes.find(h => h.id === 'taunt').maxHp > a.heroes.find(h => h.id === 'taunt').maxHp);
 });
 

@@ -111,6 +111,7 @@
         <button class="navb" id="navHeroes"><span class="ni">⚔</span>Heroes</button>
         <button class="navb" id="navInv"><span class="ni">🎒</span>Inventory</button>
         <button class="navb" id="navQuests" aria-label="Quests"><span class="ni">📜</span>Quests<b class="qbadge" id="qBadge" hidden aria-hidden="true"></b></button>
+        <button class="navb" id="navSoul" aria-label="Soulforge"><span class="ni sfni"><img src="assets/soulforge/soul-shard.webp" alt="" id="navSoulImg"></span>Soulforge<b class="qbadge" id="sfBadge" hidden aria-hidden="true"></b></button>
         <button class="navb off" disabled><span class="ni">🏆</span>Ranking<i>soon</i></button>
       </nav>
     </div>
@@ -157,6 +158,27 @@
         <ul class="q-list" id="qList" aria-label="Quest tracks"></ul>
         <p class="q-foot">Lifetime goals, no timers. Rewards come from playing; nothing here is sold.</p>
       </div>
+    </div>
+  </section>
+
+  <!-- Soulforge: spend Pull Charges (earned in Story) on random Soul Shards; shards unlock heroes and raise Soul Stars. -->
+  <section id="soulforge" class="screen" hidden aria-labelledby="sfTitle">
+    <div class="sf-stage">
+      <img class="sf-bg" id="sfBg" alt="" aria-hidden="true" decoding="async" draggable="false">
+      <div class="sf-head">
+        <button class="sf-back" id="sfBack">‹ Town</button>
+        <div class="sf-titles"><h2 id="sfTitle">Soulforge</h2><p>Each pull: one random hero's Soul Shards, 1 to 30.</p></div>
+        <div class="sf-bal" id="sfBal" aria-live="polite"></div>
+      </div>
+      <div class="sf-pulls" id="sfPulls"></div>
+      <p class="sf-why" id="sfWhy" role="status"></p>
+      <div class="sf-reveal" id="sfReveal" hidden></div>
+    </div>
+    <div class="sf-grid">
+      <div class="sf-card sf-results" aria-labelledby="sfResH"><h3 id="sfResH">Latest results</h3><div id="sfResults" aria-live="polite"></div></div>
+      <div class="sf-card sf-earn" aria-labelledby="sfEarnH"><h3 id="sfEarnH">How to earn Pull Charges</h3><div id="sfEarn"></div></div>
+      <div class="sf-card sf-odds" aria-labelledby="sfOddsH"><h3 id="sfOddsH">Odds</h3><div id="sfOdds"></div></div>
+      <div class="sf-card sf-roster" aria-labelledby="sfRosH"><h3 id="sfRosH">Hero shards</h3><div id="sfRoster"></div></div>
     </div>
   </section>
 
@@ -347,6 +369,8 @@
 <script src="src/glyphs.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/classgear.js"></script>
+<script src="src/soulrules.js"></script>
+<script src="src/soulforge.js"></script>
 <script src="src/progression.js"></script>
 <script src="src/sprites.js"></script>
 <script src="src/stages.js"></script>

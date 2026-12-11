@@ -9,6 +9,11 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES;
+  // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
+  // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
+  const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
+  const soulOpts = () => ({ stars: SF.soulsOf(save, D).stars, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 });
   let store = null;
   try { store = window.localStorage; } catch (e) { store = null; }
 
@@ -33,7 +38,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'story', 'quests', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'story', 'quests', 'soulforge', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -72,7 +77,7 @@
 
   // Every screen and every fight reads a hero's stats through this one call: level, gear and saved glyph ranks.
   const glyphsOf = id => P.glyphRanks(save, id, D);
-  const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id));
+  const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 });
   function powerOf(d, st) {
     const atk = d.dmg === 'phys' ? st.patk : st.matk;
     const sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
@@ -83,8 +88,9 @@
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
     if (i >= 0) { sel.lineup.splice(i, 1); return renderSquad(); }
-    if (sel.lineup.length >= D.rules.squadSize) return renderSquad('Team is full. Tap a hero in your team to remove them.');
     const d = heroDef(id);
+    if (!SF.owns(save, id, D)) { const h = SF.heroSoul(save, id, D); return renderSquad(`${nm(d)} is locked: ${h.shards} / ${h.next} Soul Shards. Unlock them on the Heroes page.`); }
+    if (sel.lineup.length >= D.rules.squadSize) return renderSquad('Team is full. Tap a hero in your team to remove them.');
     const row = d.rows.find(r => inRow(r) < D.rules.rowCap);
     if (!row) return renderSquad(`No room for ${nm(d)}: the ${d.rows.join(' and ')} ${d.rows.length > 1 ? 'rows are' : 'row is'} full. Move someone first.`);
     sel.lineup.push({ id, row });
@@ -265,7 +271,9 @@
     }).join('');
     if (tab === 'heroes') {
       $('roster').innerHTML = D.heroes.filter(d => roleFilter === 'All' || d.role === roleFilter).map(d => {
-        const placed = sel.lineup.find(p => p.id === d.id);
+        const placed = sel.lineup.find(p => p.id === d.id), so = SF.heroSoul(save, d.id, D);
+        if (!so.owned) return `<button class="pick locked" data-id="${esc(d.id)}" aria-disabled="true" aria-label="${esc(nm(d))}, ${esc(d.role)}, locked, ${so.shards} of ${so.next} Soul Shards">
+          ${card(d.id, { label: nm(d), role: d.role })}<span class="pick-lock"><b aria-hidden="true">🔒</b>${so.shards}/${so.next}</span></button>`;
         return `<button class="pick" data-id="${esc(d.id)}" aria-pressed="${!!placed}" aria-label="${esc(nm(d))}, ${esc(d.role)}${placed ? ', in team' : ''}">
           ${card(d.id, { lv: P.heroProgress(save, d.id).level, picked: !!placed, label: nm(d), role: d.role })}
           <span class="rowpips">${D.rules.rows.map(r => `<i class="${d.rows.includes(r) ? 'on' : ''}" title="${cap(r)}">${ROW_ABBR[r]}</i>`).join('')}</span></button>`;
@@ -292,7 +300,8 @@
     $('palSlot').setAttribute('aria-label', `Pal: ${nm(pal)}${bd ? `, bonded to ${nm(heroDef(bd))}` : ''}. Change pal`);
     $('power').textContent = fmt(sel.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0));
 
-    const v = E.validateLineup(sel.lineup, sel.palId, D);
+    const v = E.validateLineup(sel.lineup, sel.palId, D), lk = SF.lockedIn(save, sel.lineup, D);
+    if (v.ok && lk.length) { v.ok = false; v.errors = [`${lk.map(id => nm(heroDef(id))).join(', ')} ${lk.length === 1 ? 'is' : 'are'} locked. Unlock with Soul Shards first.`]; }
     $('startBtn').disabled = !v.ok;
     if (note) msg(note);
     else if (!v.ok && sel.lineup.length) msg(v.errors[0]);
@@ -362,6 +371,8 @@
   function startBattle(seed) {
     const v = E.validateLineup(sel.lineup, sel.palId, D);
     if (!v.ok) { show('squad'); renderSquad(); return msg(v.errors[0]); }
+    const lk = SF.lockedIn(save, sel.lineup, D); // a locked hero can't start a new fight (Story or standalone)
+    if (lk.length) { show('squad'); renderSquad(); return; }
     let encounter;
     if (storyCtx) { // pay the mission's Energy once, here, for a valid start; a refused start costs nothing
       const r = SC.startFight(save, storyCtx.mid, Date.now(), D, save.story.seq);
@@ -371,7 +382,7 @@
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     const palBond = bondOf(); if (palBond) save.lastBond = palBond;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), tier: sel.tier, seed, encounter, palBond });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -1235,7 +1246,7 @@
     $('townQuip').textContent = QUIPS[Math.floor(Math.random() * QUIPS.length)];
     $('hubGold').textContent = fmt(save.gold || 0);
     energyTick(true);
-    questBadge();
+    questBadge(); sfBadge();
   }
   // ---- Player profile (cosmetic: name, avatar, frame) ----
   const profPic = p => (window.HU_PROFILE_PICS && HU_PROFILE_PICS[p]) || p;
@@ -1341,7 +1352,7 @@
   function parseItem(it) {
     const q = P.parseItem(it, D); if (!q) return null;
     const cd = classDef(q.cls), pc = cd.pieces[q.slot];
-    return { cls: q.cls, slot: q.slot, star: q.tier, sd: slotDef(q.slot), r: GD.rarity[q.tier - 1], cd, piece: pc, icon: gearPic(pc.icon) };
+    return { cls: q.cls, slot: q.slot, tier: q.tier, sd: slotDef(q.slot), r: GD.rarity[q.tier - 1], cd, piece: pc, icon: gearPic(pc.icon) };
   }
   const itemName = it => { const q = parseItem(it); return q ? `${q.r.name} ${q.piece.name}` : String(it); };
   const itemKind = it => { const q = parseItem(it); return q ? `${className(q.cls)} ${q.sd.name}` : ''; }; // e.g. "Bruiser Weapon"
@@ -1358,13 +1369,25 @@
   const MK = { hero: 'heroTrainingMarks', pal: 'palTrainingMarks' };
   const markName = k => CGA.currencies[MK[k]].name;
   const markIcon = k => `<img class="mk-ico" src="${esc(gearPic(CGA.currencies[MK[k]].icon))}" alt="" draggable="false">`;
-  const stars = n => `<span class="stars-row" aria-label="${n} star${n === 1 ? '' : 's'}">${'★'.repeat(n)}<i>${'★'.repeat(GD.maxStar - n)}</i></span>`;
+  // Soul Stars (hero rank from the Soulforge): gold glyphs under the name. Prestige (gear tier): a named, coloured border.
+  const soulStars = n => n ? `<span class="stars-row" role="img" aria-label="${n} Soul Star${n === 1 ? '' : 's'} of ${SF.maxStars()}">${'★'.repeat(n)}<i>${'★'.repeat(SF.maxStars() - n)}</i></span>`
+    : '<span class="stars-row locked">Locked</span>';
+  const prestigeName = t => GD.rarity[Math.max(1, Math.min(GD.maxPrestige, t | 0)) - 1].name;
+  const prestigeColor = t => GD.rarity[Math.max(1, Math.min(GD.maxPrestige, t | 0)) - 1].color;
+  const prestigeTag = t => `<span class="ptag" style="--pc:${prestigeColor(t)}">${esc(prestigeName(t))} Prestige</span>`;
+  // shard tracker toward the next unlock / star: "12 / 50 Alice Soul Shards"
+  function shardBar(id, cls) {
+    const h = SF.heroSoul(save, id), d = heroDef(id);
+    if (!h.next) return `<span class="sbar ${cls || ''} max"><span class="sbar-t"><img src="${sfPic('singleShard')}" alt="">${fmt(h.shards)} ${esc(nm(d))} Soul Shards · max stars</span></span>`;
+    return `<span class="sbar ${cls || ''}${h.ready ? ' ready' : ''}"><span class="sbar-t"><img src="${sfPic('singleShard')}" alt="">${fmt(h.shards)} / ${fmt(h.next)} ${esc(nm(d))} Soul Shards</span>
+      <span class="sbar-b" role="progressbar" aria-label="${esc(nm(d))} Soul Shards" aria-valuemin="0" aria-valuemax="${h.next}" aria-valuenow="${Math.min(h.shards, h.next)}"><i style="width:${Math.min(100, Math.round(100 * h.shards / h.next))}%"></i></span></span>`;
+  }
   function gearSlots(d) {
-    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1];
+    const g = P.gearOf(save, d.id), r = GD.rarity[g.prestige - 1];
     const slot = sd => {
       const f = P.fitFor(save, d.id, sd.id, D), it = f.item, on = g.slots[sd.id], have = it ? (save.inv || {})[it] || 0 : 0;
       const q = parseItem(on && parseItem(on) ? on : it);
-      const label = !it ? `${sd.name}: this hero has no class gear.` : `${itemName(it)} (${itemKind(it)}): ${gearBonusText(d, sd.id, g.star)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops in Story missions.'}`;
+      const label = !it ? `${sd.name}: this hero has no class gear.` : `${itemName(it)} (${itemKind(it)}): ${gearBonusText(d, sd.id, g.prestige)}. ${on ? 'Equipped.' : have ? `You have ${have}. Click to equip.` : 'Not found yet. Drops in Story missions.'}`;
       return `<button class="gslot${on ? ' on' : have ? ' can' : ''}" data-slot="${sd.id}" style="--gc:${r.color}" aria-label="${esc(label)}" title="${esc(label)}">
         <span class="gs-ic">${q ? gearImg(q) : sd.icon}</span>${on ? '' : have ? '<b class="gs-plus">+</b>' : ''}</button>`;
     };
@@ -1379,12 +1402,17 @@
     $('heroGrid').innerHTML = list.map(d => {
       const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
       const tt = P.TIERS.filter(t => d[t]), sk = tt.map(t => P.skillLevel(save, d.id, t));
-      return `<button class="hcard" data-hero="${esc(d.id)}" style="--rc:${rc.color}" aria-label="${esc(nm(d))}, ${esc(d.role)}, level ${pr.level}">
-        <span class="hc-face">${S.svg(d.id, 'face', true)}<b class="hc-lv">${pr.level}</b></span>
-        <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b>${stars(P.gearOf(save, d.id).star)}<span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
+      const so = SF.heroSoul(save, d.id), pt = P.gearOf(save, d.id).prestige;
+      if (!so.owned) return `<button class="hcard locked" data-hero="${esc(d.id)}" style="--rc:${rc.color}" aria-label="${esc(nm(d))}, ${esc(d.role)}, locked, ${so.shards} of ${so.next} Soul Shards">
+        <span class="hc-face">${S.svg(d.id, 'face', true)}<b class="hc-lock" aria-hidden="true">🔒</b></span>
+        <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b>${soulStars(0)}<span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
+          ${shardBar(d.id)}${so.ready ? '<span class="hc-ready">Ready to unlock</span>' : ''}</span></button>`;
+      return `<button class="hcard" data-hero="${esc(d.id)}" style="--rc:${rc.color};--pc:${prestigeColor(pt)}" aria-label="${esc(nm(d))}, ${esc(d.role)}, level ${pr.level}, ${so.star} Soul Stars, ${esc(prestigeName(pt))} Prestige">
+        <span class="hc-face pframe-g">${S.svg(d.id, 'face', true)}<b class="hc-lv">${pr.level}</b></span>
+        <span class="hc-main"><b class="hc-name">${esc(nm(d))}</b>${soulStars(so.star)}${prestigeTag(pt)}<span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
           <span class="hc-pow">⚔ ${fmt(heroPower(d))}</span>
           <span class="hc-sk">${tt.map((t, i) => `<i class="t-${t}" title="${esc(d[t].name)}: level ${sk[i]}">${sk[i]}</i>`).join('')}</span>
-          <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span></span>
+          <span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span>${so.ready ? `<span class="hc-ready">Star Up ready</span>` : ''}</span>
       </button>`;
     }).join('') || '<p class="hr-none">No hero by that name.</p>';
   }
@@ -1401,19 +1429,23 @@
     }).join('')}</div>`;
   }
   const whyText = (d, it) => { const w = P.whyNot(save, d.id, it, D), q = parseItem(it);
-    return w === 'wrong-class' ? `${className(q.cls)} heroes only` : w === 'wrong-tier' ? `needs a ${q.star}★ hero (${nm(d)} is ${P.gearOf(save, d.id).star}★)` : w ? 'can’t be equipped' : ''; };
+    return w === 'wrong-class' ? `${className(q.cls)} heroes only` : w === 'wrong-tier' ? `needs ${q.r.name} Prestige (${nm(d)} is ${prestigeName(P.gearOf(save, d.id).prestige)})` : w ? 'can’t be equipped' : ''; };
   function heroGearTab(d) {
-    const g = P.gearOf(save, d.id), r = GD.rarity[g.star - 1], cls = P.classOf(d.id, D);
+    const g = P.gearOf(save, d.id), r = GD.rarity[g.prestige - 1], cls = P.classOf(d.id, D);
+    const nFilled = GD.slots.filter(x => g.slots[x.id]).length, full = nFilled === GD.slots.length, top = g.prestige >= GD.maxPrestige;
     if (!cls) return '<p class="hp-note">This hero has no class gear set.</p>';
     const rows = GD.slots.map(sd => {
-      const it = P.itemId(cls, sd.id, g.star), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
-      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(itemKind(it))} · ${esc(gearBonusText(d, sd.id, g.star))}</span></span>
+      const it = P.itemId(cls, sd.id, g.prestige), on = g.slots[sd.id], have = (save.inv || {})[it] || 0;
+      return `<div class="grow${on ? ' on' : ''}">${gearIcon(it)}<span class="grow-t"><b style="color:${r.color}">${esc(itemName(it))}</b><span>${esc(itemKind(it))} · ${esc(gearBonusText(d, sd.id, g.prestige))}</span></span>
         <span class="grow-s">${on ? '<em class="ok">Equipped</em>' : have ? `<button class="equipb" data-slot="${sd.id}" data-item="${esc(it)}">Equip</button><small>have ${have}</small>` : '<small>Drops in Story missions</small>'}</span></div>`;
     }).join('');
     const own = Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && parseItem(it));
     const fits = own.filter(([it]) => !P.whyNot(save, d.id, it, D)), other = own.filter(([it]) => P.whyNot(save, d.id, it, D));
-    const next = g.star < GD.maxStar ? `Fill all six, then <b>Prestige</b>: ${stars(g.star + 1)} and all stats <b>+${Math.round(GD.starBonus * 100)}%</b>. The slots empty and the next set is <b style="color:${GD.rarity[g.star].color}">${GD.rarity[g.star].name}</b>, with bigger bonuses.` : 'This hero is at maximum rank.';
-    return `<h3 class="hp-h">${esc(classDef(cls).setName)} set · ${esc(r.name)} ${stars(g.star)}</h3>
+    const next = !top ? `Fill all six, then <b>Prestige</b>: the border turns <b style="color:${GD.rarity[g.prestige].color}">${GD.rarity[g.prestige].name}</b> and all stats <b>+${Math.round(GD.prestigeBonus * 100)}%</b>. The slots empty and the next set is ${GD.rarity[g.prestige].name}, with bigger bonuses. Soul Stars don’t change.` : 'This hero is at the highest Prestige.';
+    const pbtn = top ? '<span class="maxrank">Maximum Prestige</span>' : `<button class="prestige" id="hPrestige" ${full ? '' : 'aria-disabled="true"'} aria-describedby="hPrestWhy">Prestige → ${esc(GD.rarity[g.prestige].name)}</button>
+      <small id="hPrestWhy">${full ? 'All six slots are filled.' : `Gear ${nFilled}/6: fill every slot first.`}</small>`;
+    return `<h3 class="hp-h">${esc(classDef(cls).setName)} set · ${prestigeTag(g.prestige)}</h3>
+      <div class="hp-prest" style="--pc:${prestigeColor(g.prestige)}"><span class="gcount">Gear set filled · ${nFilled}/6</span><span class="sbar-b"><i style="width:${Math.round(100 * nFilled / 6)}%"></i></span>${pbtn}</div>
       <p class="hp-note">${esc(nm(d))} is a ${esc(className(cls))} and wears ${esc(className(cls))} gear only. Every ${esc(className(cls))} hero shares the same pieces.</p><div class="glist">${rows}</div><p class="hp-note">${next}</p>
       <h3 class="hp-h">Fits ${esc(nm(d))} now</h3>${fits.length ? `<div class="loot">${fits.map(([it, n]) => `<span class="bagi">${gearIcon(it, true)}<b>×${n}</b></span>`).join('')}</div>`
         : `<p class="hp-note">Nothing in your bag fits right now. ${esc(className(cls))} pieces drop in Story missions: each mission’s Gear Drops list shows which class it pays, and the mission list can filter by class.</p>`}
@@ -1489,20 +1521,22 @@
   function renderHero() {
     const d = heroDef(heroId); if (!d) return;
     const pr = P.heroProgress(save, d.id), need = pr.level >= D.levels.max ? 0 : D.levels.xpToNext(pr.level), rc = roleOf(d.role);
-    const gs = gearSlots(d), nFilled = GD.slots.filter(x => gs.g.slots[x.id]).length, full = nFilled === GD.slots.length;
+    const gs = gearSlots(d), so = SF.heroSoul(save, d.id);
     $('heroTabs').innerHTML = HTABS.map(([k, label, plan]) => `<button role="tab" data-htab="${k}" aria-selected="${k === heroTab}" class="${k === heroTab ? 'on' : ''}${plan ? ' plan' : ''}">${label}${plan ? '<i>soon</i>' : ''}</button>`).join('');
     $('heroTab').innerHTML = heroTabHtml(d, pr.level);
     $('heroShow').innerHTML = `<h2 class="ribbon hp-name" id="hName">${esc(nm(d))}</h2>
       <div class="hp-gear"><div class="gcol">${gs.left}</div>
-        <div class="hp-stage" style="--rc:${rc.color}">${stageBg(d.id)}${S.svg(d.id)}<span class="hp-shadow"></span></div>
+        <div class="hp-stage" style="--rc:${rc.color};--pc:${prestigeColor(gs.g.prestige)}">${stageBg(d.id)}${S.svg(d.id)}<span class="hp-shadow"></span></div>
         <div class="gcol">${gs.right}</div></div>
-      <div class="hp-rank">${stars(gs.g.star)}${full ? (gs.g.star < GD.maxStar ? `<button class="prestige" id="hPrestige">Prestige → ${gs.g.star + 1}★</button>` : '<span class="maxrank">Maximum rank</span>') : `<span class="gcount">Gear ${nFilled}/6 · ${esc(GD.rarity[gs.g.star - 1].name)} set</span>`}</div>
+      <div class="hp-rank">${soulStars(so.star)}${prestigeTag(gs.g.prestige)}</div>
+      <div class="hp-soul">${shardBar(d.id, 'wide')}${so.next ? `<button class="starup${so.ready ? ' ready' : ''}" id="hStarUp" data-seq="${SF.soulsOf(save, D).seq}" ${so.ready ? '' : 'aria-disabled="true"'} aria-describedby="hStarWhy">${so.owned ? `Star Up → ${so.nextStar}★` : 'Unlock'} · ${fmt(so.next)} shards</button>` : '<span class="maxrank">Maximum Soul Stars</span>'}
+        <small id="hStarWhy">${so.next ? (so.ready ? `Spends ${fmt(so.next)} of ${esc(nm(d))}’s ${fmt(so.shards)} Soul Shards. Prestige and gear stay the same.` : `Needs ${fmt(so.next - so.shards)} more ${esc(nm(d))} Soul Shards. Pull them in the Soulforge.`) : 'Extra shards are kept.'}</small></div>
       <div class="hp-under"><span class="role" style="--rc:${rc.color}">${rc.icon} ${esc(d.role)}</span>
         <button class="hp-try" id="hTry" ${S.PIC[d.id] && (S.PIC[d.id].poses || S.PIC[d.id].parts) ? '' : 'disabled'}>▶ Attack</button>${S.PIC[d.id] && S.PIC[d.id].poses && S.PIC[d.id].poses.hurt ? '<button class="hp-try hp-hit" id="hHit" title="Preview the hurt frame">▶ Hit</button>' : ''}</div>
       <div class="hp-stats"><div class="hp-lv"><b>Level ${pr.level}</b><span class="xpbar" title="XP ${pr.xp}/${need || 'max'}"><i style="width:${need ? Math.round(100 * pr.xp / need) : 100}%"></i></span><small>${need ? `${fmt(pr.xp)} / ${fmt(need)} XP · earn XP in fights` : 'Max level'}</small>${heroTrain(d, pr)}</div>
         <div class="hp-pow">⚔<b>${fmt(heroPower(d))}</b><small>Power</small></div></div>`;
     const bg = $('heroShow').querySelector('.hp-bg'); if (bg) bg.addEventListener('error', () => bg.remove());
-    $('heroStrip').innerHTML = heroOrder().map(id => `<button class="hs-face${id === heroId ? ' on' : ''}" data-hero="${esc(id)}" aria-label="${esc(nm(heroDef(id)))}"${id === heroId ? ' aria-current="true"' : ''}>${S.svg(id, 'face', true)}<b>${P.heroProgress(save, id).level}</b></button>`).join('');
+    $('heroStrip').innerHTML = heroOrder().map(id => `<button class="hs-face${id === heroId ? ' on' : ''}${SF.owns(save, id, D) ? '' : ' locked'}" data-hero="${esc(id)}" aria-label="${esc(nm(heroDef(id)))}"${id === heroId ? ' aria-current="true"' : ''}>${S.svg(id, 'face', true)}<b>${P.heroProgress(save, id).level}</b></button>`).join('');
     $('heroShow').querySelectorAll('.pose').forEach(i => { if (i.decode) i.decode().catch(() => {}); });
     const cur = $('heroStrip').querySelector('.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
@@ -1516,6 +1550,131 @@
   function stepHero(dir) { const o = heroOrder(), i = o.indexOf(heroId); heroId = o[(i + dir + o.length) % o.length]; renderHero(); }
   $('navHeroes').addEventListener('click', () => { show('heroes'); renderHeroes(); });
 
+  // ---- Soulforge: Pull Charges -> random Soul Shards; shards -> Unlock / Star Up. Rules: soulforge.js. ----------
+  // Every spend is one save transition (SF.pull / SF.starUp), stored before anything animates. A request carries the
+  // souls.seq the screen showed; the stored save is reread first, so a second tab or a double tap can't pay twice.
+  let sfBusy = false, sfAnim = null;
+  const cryptoRng = () => { const c = window.crypto; if (!c || !c.getRandomValues) return Math.random(); const a = new Uint32Array(1); c.getRandomValues(a); return a[0] / 4294967296; };
+  const chargeIcon = cls => `<img class="${cls || 'chg'}" src="${esc(sfPic('charge'))}" alt="">`;
+  const chargeLine = c => c && c.gained ? ` · <b class="r-chg">${chargeIcon()}+${c.gained} Pull Charge${c.gained === 1 ? '' : 's'}</b>` : c ? ` · <span class="r-chg">repeat wins ${c.repeat}/${c.per} toward a Pull Charge</span>` : '';
+  // the whole stored save, with the same load-time repairs as startup; null when storage can't be read
+  function diskSave() {
+    if (!store) return null;
+    try { let s = P.load(store); s = SC.normalize(s, Date.now(), D); return Q.normalize(s, D); } catch (e) { return null; }
+  }
+  // Another tab changed the souls block since this screen drew: adopt the stored save and refuse this request.
+  function sfFresh() {
+    const disk = diskSave(); if (!disk) return true;
+    if (SF.soulsOf(disk, D).seq === SF.soulsOf(save, D).seq && SF.soulsOf(disk, D).charges === SF.soulsOf(save, D).charges) return true;
+    save = disk; return false;
+  }
+  function sfWhyNot(n) {
+    const s = SF.soulsOf(save, D);
+    if (sfBusy) return 'Working…';
+    if (!SF.eligible(save, D).length) return 'Every hero is at max Soul Stars: nothing left to pull for.';
+    if (s.charges < n) return `Needs ${n} Pull Charge${n === 1 ? '' : 's'}; you have ${s.charges}. Win Story missions to earn more.`;
+    return '';
+  }
+  function renderSoulforge() {
+    const s = SF.soulsOf(save, D), pool = SF.eligible(save, D), od = SF.odds(), per = SR.previewTuning.pullChargeSources;
+    $('sfBal').innerHTML = `${chargeIcon('sf-chg')}<span><b>${fmt(s.charges)}</b> Pull Charge${s.charges === 1 ? '' : 's'}</span>`;
+    $('sfPulls').innerHTML = SR.previewTuning.pullCounts.map(n => { const why = sfWhyNot(n);
+      return `<button class="sf-pull${n > 1 ? ' ten' : ''}" data-pull="${n}" data-seq="${s.seq}" ${why ? 'aria-disabled="true"' : ''} aria-describedby="sfWhy">
+        <b>Pull ${n}</b><span>${chargeIcon()}${n}</span></button>`; }).join('');
+    const whys = SR.previewTuning.pullCounts.map(n => sfWhyNot(n)).filter(Boolean);
+    $('sfWhy').textContent = whys.length ? whys[0] : `Pull 10 is ten separate pulls. Repeats are normal; nothing is guaranteed.`;
+    // results: the last committed batch, straight from the save, so a reload shows the same thing
+    const L = s.last;
+    $('sfResults').innerHTML = !L ? '<p class="sf-empty">No pulls yet. Your results will stay here until your next pull.</p>'
+      : `<p class="sf-sub">Pull ${L.count}: ${L.pulls.reduce((a, p) => a + p.amount, 0)} shards</p>
+        <ol class="sf-pullrow">${L.pulls.map(p => { const d = heroDef(p.id);
+          return `<li class="sf-res" title="${esc(nm(d))}: +${p.amount}">${S.svg(p.id, 'face', true)}<b>+${p.amount}</b><span>${esc(nm(d))}</span></li>`; }).join('')}</ol>
+        <ul class="sf-totals">${L.totals.map(t => { const h = SF.heroSoul(save, t.id, D);
+          return `<li><button class="sf-hero" data-hero="${esc(t.id)}">${S.svg(t.id, 'face', true)}<span class="sf-ht"><b>${esc(nm(heroDef(t.id)))}</b> +${t.gained}${h.owned ? ` · ${h.star}★` : ' · locked'}</span>${shardBar(t.id)}${h.ready ? `<span class="hc-ready">${h.owned ? 'Star Up ready' : 'Ready to unlock'}</span>` : ''}</button></li>`; }).join('')}</ul>`;
+    $('sfEarn').innerHTML = `<ul class="sf-earnlist">
+        <li>${chargeIcon()}<span><b>+${per.perFirstStoryClear}</b> for the first win on each Story mission, at any star rating.</span></li>
+        <li>${chargeIcon()}<span><b>+${per.repeatChargeAmount}</b> for every ${per.repeatVictoriesPerCharge} repeat Story wins. Auto Finish runs count.</span></li>
+      </ul>
+      <p class="sf-prog">Repeat wins toward the next charge: <b>${s.repeat} / ${per.repeatVictoriesPerCharge}</b></p>
+      <span class="sbar-b" role="progressbar" aria-label="Repeat wins toward the next charge" aria-valuemin="0" aria-valuemax="${per.repeatVictoriesPerCharge}" aria-valuenow="${s.repeat}"><i style="width:${Math.round(100 * s.repeat / per.repeatVictoriesPerCharge)}%"></i></span>
+      <p class="sf-sub">Losses pay nothing. Charges are never sold.</p>
+      <button class="sf-go" id="sfStory">Go to Story</button>`;
+    $('sfOdds').innerHTML = `<table class="sf-odds-t"><thead><tr><th scope="col">Shards per pull</th><th scope="col">Chance</th></tr></thead><tbody>
+      ${od.buckets.map(b => `<tr><td>${b.min === b.max ? b.min : `${b.min}–${b.max}`}</td><td>${+(b.chance * 100).toFixed(2)}%</td></tr>`).join('')}</tbody></table>
+      <p class="sf-sub">Average ${od.expected.toFixed(2)} shards per pull. The hero is picked evenly from the ${pool.length} below${pool.length ? ` (${+(100 / pool.length).toFixed(2)}% each)` : ''}, owned or locked. Heroes at ${SF.maxStars()}★ leave the pool. Never Pals, gear or gold.</p>
+      <div class="sf-pool">${pool.map(id => `<span class="sf-pf${SF.owns(save, id, D) ? '' : ' locked'}" title="${esc(nm(heroDef(id)))}${SF.owns(save, id, D) ? '' : ' (locked)'}">${S.svg(id, 'face', true)}</span>`).join('') || '<p class="sf-empty">No eligible heroes.</p>'}</div>`;
+    $('sfRoster').innerHTML = `<ul class="sf-roslist">${D.heroes.filter(h => SF.selectable(D).includes(h)).map(d => { const h = SF.heroSoul(save, d.id, D);
+        return `<li><button class="sf-hero" data-hero="${esc(d.id)}">${S.svg(d.id, 'face', true)}<span class="sf-ht"><b>${esc(nm(d))}</b>${h.owned ? soulStars(h.star) : '<span class="stars-row locked">Locked</span>'}</span>${shardBar(d.id)}${h.ready ? `<span class="hc-ready">${h.owned ? 'Star Up ready' : 'Ready to unlock'}</span>` : ''}</button></li>`; }).join('')}</ul>
+      <button class="sf-go" id="sfHeroes">Open Heroes</button>`;
+  }
+  function sfBadge() {
+    const s = SF.soulsOf(save, D), ready = SF.selectable(D).some(h => SF.heroSoul(save, h.id, D).ready), n = s.charges;
+    $('sfBadge').hidden = !(n || ready); $('sfBadge').textContent = n || '!';
+    $('navSoul').setAttribute('aria-label', `Soulforge${n ? `, ${n} Pull Charge${n === 1 ? '' : 's'}` : ''}${ready ? ', a hero is ready to unlock or star up' : ''}`);
+  }
+  function openSoulforge() {
+    const bg = $('sfBg'); if (!bg.getAttribute('src')) bg.src = sfPic('backdrop');
+    show('soulforge'); renderSoulforge(); $('sfBack').focus({ preventScroll: true });
+  }
+  // Reveal: cosmetic only. The result is already saved; Skip (or reduced motion) just shows it at once.
+  function sfReveal(res) {
+    const box = $('sfReveal'), reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { box.hidden = true; return; }
+    clearTimeout(sfAnim);
+    box.innerHTML = `<div class="sf-rv">${res.pulls.map((p, i) => `<span class="sf-rc" style="--i:${i}">${S.svg(p.id, 'face', true)}<b>+${p.amount}</b></span>`).join('')}</div><button class="sf-skip" id="sfSkip">Skip</button>`;
+    box.hidden = false; $('sfSkip').focus({ preventScroll: true });
+    sfAnim = setTimeout(sfHideReveal, 900 + 140 * res.pulls.length);
+  }
+  function sfHideReveal() { clearTimeout(sfAnim); const box = $('sfReveal'); if (!box.hidden) { box.hidden = true; const b = $('sfPulls').querySelector('.sf-pull'); if (b && !$('soulforge').hidden) b.focus({ preventScroll: true }); } }
+  function doPull(btn) {
+    const n = +btn.dataset.pull, seq = +btn.dataset.seq;
+    if (sfBusy) return;
+    const why = sfWhyNot(n); if (why) { renderSoulforge(); return toast(why); }
+    sfBusy = true;
+    try {
+      if (!sfFresh()) { renderSoulforge(); sfBadge(); return toast('Updated from another tab. Check your balance and try again.'); }
+      const r = SF.pull(save, n, cryptoRng, { expectSeq: seq, data: D });
+      if (!r.ok) { renderSoulforge(); return toast(r.reason === 'stale' ? 'That screen was out of date. Nothing was spent.' : r.reason === 'charges' ? 'Not enough Pull Charges.' : r.reason === 'empty-pool' ? 'No hero can take shards right now.' : 'Can’t pull right now.'); }
+      save = r.save; P.store(store, save); // committed before anything moves
+      sfBusy = false; renderSoulforge(); sfBadge(); sfReveal(r.result);
+    } finally { sfBusy = false; }
+  }
+  $('navSoul').addEventListener('click', openSoulforge);
+  $('sfBack').addEventListener('click', () => { sfHideReveal(); show('hub'); renderHub(); });
+  $('sfPulls').addEventListener('click', e => { const b = e.target.closest('[data-pull]'); if (b) doPull(b); });
+  $('sfReveal').addEventListener('click', sfHideReveal);
+  $('soulforge').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sfReveal').hidden) sfHideReveal(); });
+  $('soulforge').addEventListener('click', e => {
+    const h = e.target.closest('.sf-hero'); if (h) return openHero(h.dataset.hero);
+    if (e.target.closest('#sfHeroes')) { show('heroes'); renderHeroes(); }
+    if (e.target.closest('#sfStory')) openStory();
+  });
+  // Unlock / Star Up on the hero page: the same freshness rules as a pull
+  function doStarUp(btn) {
+    if (sfBusy) return;
+    const h = SF.heroSoul(save, heroId, D);
+    if (!h.ready) return toast(h.next ? `Needs ${h.next - h.shards} more ${nm(heroDef(heroId))} Soul Shards.` : 'Already at maximum Soul Stars.');
+    sfBusy = true;
+    try {
+      if (!sfFresh()) { renderHero(); return toast('Updated from another tab. Check the shards and try again.'); }
+      const r = SF.starUp(save, heroId, { expectSeq: +btn.dataset.seq, data: D });
+      if (!r.ok) { renderHero(); return toast(r.reason === 'stale' ? 'That screen was out of date. Nothing was spent.' : r.reason === 'shards' ? 'Not enough Soul Shards.' : 'Can’t do that right now.'); }
+      save = r.save; P.store(store, save);
+      renderHero(); sfBadge();
+      toast(r.unlocked ? `${nm(heroDef(r.id))} unlocked at 1★! They can join your squad now.` : `${nm(heroDef(r.id))} reached ${r.star}★ Soul Stars. Prestige and gear unchanged.`);
+      const b = $('hStarUp'); if (b) b.focus();
+    } finally { sfBusy = false; }
+  }
+  // Another tab saved: pick it up on the screens that show souls (never mid-battle).
+  window.addEventListener('storage', e => {
+    if (e.key !== null && e.key !== 'heros-unite-save-v1') return;
+    if (running || !$('battle').hidden || !$('result').hidden || !$('squad').hidden) return;
+    const disk = diskSave(); if (!disk) return;
+    save = disk;
+    if (!$('soulforge').hidden) renderSoulforge(); else if (!$('hero').hidden) renderHero(); else if (!$('heroes').hidden) renderHeroes(); else if (!$('hub').hidden) renderHub();
+    sfBadge();
+  });
+
   // ---- Inventory: browse and inspect owned items (save.inv). Display only: no selling, buying or crafting. ----
   // Class gear stacks by exact item (class + slot + tier), filterable by class and rarity. Pre-class generic pieces
   // live in save.legacyInv: listed in their own section, never equippable or spendable (no conversion yet).
@@ -1526,7 +1685,7 @@
     const order = GD.slots.map(x => x.id), cls = P.classIds();
     return Object.entries(save.inv || {}).filter(([it, n]) => n > 0 && parseItem(it))
       .map(([it, n]) => Object.assign(parseItem(it), { it, n }))
-      .sort((a, b) => b.star - a.star || cls.indexOf(a.cls) - cls.indexOf(b.cls) || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
+      .sort((a, b) => b.tier - a.tier || cls.indexOf(a.cls) - cls.indexOf(b.cls) || order.indexOf(a.slot) - order.indexOf(b.slot)); // best rarity first
   }
   const legacyItems = () => Object.entries(save.legacyInv || {}).filter(([, n]) => n > 0).map(([k, n]) => {
     const m = /^([a-z]+)-(\d+)$/.exec(k), sd = m && slotDef(m[1]), r = m && GD.rarity[+m[2] - 1];
@@ -1539,18 +1698,18 @@
   }
   function invTile(q, big) {
     return `<button class="itile${big ? ' big' : ''}${!big && q.it === invSel ? ' sel' : ''}" ${big ? 'tabindex="-1" aria-hidden="true"' : `data-item="${esc(q.it)}" aria-pressed="${q.it === invSel}" aria-label="${esc(itemName(q.it))}, ${esc(itemKind(q.it))}, ${esc(q.r.name)}, ${q.n}"`} style="--gc:${q.r.color}">
-      ${gearImg(q)}${stars(q.star)}${q.n > 1 || big ? `<b class="iq">×${q.n}</b>` : ''}</button>`;
+      ${gearImg(q)}<span class="itier">${esc(q.r.name)}</span>${q.n > 1 || big ? `<b class="iq">×${q.n}</b>` : ''}</button>`;
   }
   const chip = (attr, val, on, label, n) => `<button class="ichip${on ? ' on' : ''}" ${attr}="${esc(val)}" aria-pressed="${on}">${label}${n != null ? `<i>${n}</i>` : ''}</button>`;
   function renderInv(focus) {
     const bg = window.HU_INV && HU_INV.bgUrl(); if (bg && $('invBg').getAttribute('src') !== bg) $('invBg').src = bg;
     const all = invItems(), legacy = legacyItems();
-    const items = all.filter(q => (invCls === 'all' || q.cls === invCls) && (invRar === 'all' || q.star === +invRar));
+    const items = all.filter(q => (invCls === 'all' || q.cls === invCls) && (invRar === 'all' || q.tier === +invRar));
     if (!items.some(q => q.it === invSel)) invSel = items.length ? items[0].it : null;
     $('invTabs').innerHTML = INV_TABS.map(([k, label]) => `<button role="tab" data-itab="${k}" aria-selected="${k === invTab}" class="${k === invTab ? 'on' : ''}">${label}<i>${all.length}</i></button>`).join('');
     const sum = f => all.filter(f).reduce((a, q) => a + q.n, 0);
     const filters = `<div class="inv-filters" role="group" aria-label="Filter by class">${chip('data-icls', 'all', invCls === 'all', 'All classes')}${P.classIds().map(c => chip('data-icls', c, invCls === c, esc(className(c)), sum(q => q.cls === c))).join('')}</div>
-      <div class="inv-filters" role="group" aria-label="Filter by rarity">${chip('data-irar', 'all', invRar === 'all', 'All rarities')}${GD.rarity.map((r, i) => chip('data-irar', i + 1, invRar === String(i + 1), `<span style="color:${r.color}">${esc(r.name)}</span>`, sum(q => q.star === i + 1))).join('')}</div>`;
+      <div class="inv-filters" role="group" aria-label="Filter by rarity">${chip('data-irar', 'all', invRar === 'all', 'All rarities')}${GD.rarity.map((r, i) => chip('data-irar', i + 1, invRar === String(i + 1), `<span style="color:${r.color}">${esc(r.name)}</span>`, sum(q => q.tier === i + 1))).join('')}</div>`;
     const legacyHtml = legacy.length ? `<section class="inv-legacy" aria-label="Legacy gear"><h3 class="hp-h">Legacy gear <small>from before class gear</small></h3>
       <p class="hp-note">These generic pieces have no class, so they can’t be equipped or traded in. They’re kept exactly as they were until a conversion plan is approved.</p>
       <div class="loot">${legacy.map(x => `<span class="bagi legacy" title="${esc(x.label)} (legacy, not equippable)"><span class="gico" style="--gc:${x.color}">${x.slot ? invIcon(x.slot) : '?'}</span><span class="gname" style="color:${x.color}">${esc(x.label)}</span><b>×${x.n}</b></span>`).join('')}</div>
@@ -1561,9 +1720,9 @@
     const wearers = q ? D.heroes.filter(h => P.classOf(h.id, D) === q.cls) : [];
     $('invDetail').innerHTML = q ? `${invTile(q, true)}
       <h3 class="inv-name" style="color:${q.r.color}">${esc(itemName(q.it))}</h3>
-      <p class="inv-rar"><span class="rtag" style="--gc:${q.r.color}">${esc(q.r.name)}</span>${stars(q.star)}</p>
-      <dl class="inv-facts"><dt>Class</dt><dd>${esc(className(q.cls))} (${esc(q.cd.setName)} set)</dd><dt>Slot</dt><dd>${esc(q.sd.name)}</dd><dt>Count</dt><dd>${q.n}</dd><dt>Bonus</dt><dd>${esc(invBonusText(q.slot, q.star))}</dd></dl>
-      <p class="hp-note">${esc(className(q.cls))} heroes only, at ${q.star}★: ${wearers.map(h => `${esc(nm(h))} (${P.gearOf(save, h.id).star}★)`).join(', ')}. Equip it from that hero's page, on the Gear tab.</p>`
+      <p class="inv-rar"><span class="rtag" style="--gc:${q.r.color}">${esc(q.r.name)} gear</span></p>
+      <dl class="inv-facts"><dt>Class</dt><dd>${esc(className(q.cls))} (${esc(q.cd.setName)} set)</dd><dt>Slot</dt><dd>${esc(q.sd.name)}</dd><dt>Count</dt><dd>${q.n}</dd><dt>Bonus</dt><dd>${esc(invBonusText(q.slot, q.tier))}</dd></dl>
+      <p class="hp-note">${esc(className(q.cls))} heroes only, at ${esc(q.r.name)} Prestige: ${wearers.map(h => `${esc(nm(h))} (${esc(prestigeName(P.gearOf(save, h.id).prestige))})`).join(', ')}. Equip it from that hero's page, on the Gear tab.</p>`
       : '<p class="hp-note">Select an item to see what it does.</p>';
     if (focus) { const b = $('invGrid').querySelector('.itile.sel'); if (b) b.focus(); }
   }
@@ -1795,9 +1954,9 @@
   function lootInfo(item, LT) {
     if (!item) return 'Hover, focus or tap a piece to inspect it.';
     const x = LT.picks.find(y => y.item === item), q = parseItem(item);
-    const who = D.heroes.filter(h => P.classOf(h.id, D) === q.cls), ready = who.filter(h => P.gearOf(save, h.id).star === LT.star);
-    return `<b style="color:${q.r.color}">${esc(itemName(item))}</b>: ${esc(itemKind(item))}, ${esc(q.r.name)} (${LT.star}★ gear). ${esc(invBonusText(x.slot, LT.star))}. ${pct(x.chance)} of each piece this mission drops.
-      Required class: <b>${esc(className(q.cls))}</b> (${who.map(h => esc(nm(h))).join(', ')}); ${ready.length ? `${ready.length} of them ${ready.length === 1 ? 'is' : 'are'} at ${LT.star}★ now` : `none at ${LT.star}★ yet`}. You don’t need them in your squad to earn it.`;
+    const who = D.heroes.filter(h => P.classOf(h.id, D) === q.cls), ready = who.filter(h => P.gearOf(save, h.id).prestige === LT.tier);
+    return `<b style="color:${q.r.color}">${esc(itemName(item))}</b>: ${esc(itemKind(item))}, ${esc(q.r.name)} gear. ${esc(invBonusText(x.slot, LT.tier))}. ${pct(x.chance)} of each piece this mission drops.
+      Required class: <b>${esc(className(q.cls))}</b> (${who.map(h => esc(nm(h))).join(', ')}); ${ready.length ? `${ready.length} of them ${ready.length === 1 ? 'is' : 'are'} at ${esc(q.r.name)} Prestige now` : `none at ${esc(q.r.name)} Prestige yet`}. You don’t need them in your squad to earn it.`;
   }
   // Story map side panel: a short summary of the selected node. The full mission panel is the dialog below.
   function renderStoryPanel() {
@@ -1853,7 +2012,7 @@
     const pieces = (n, x, each) => [n ? `${n} gear piece${n === 1 ? '' : 's'}${each || ''}` : '', x ? `<span class="st-poss">Possible loot: ${pct(x)} chance of ${n ? 'one more' : 'a gear piece'}</span>` : ''].filter(Boolean).join(' + ') || 'no gear';
     const tiles = LT.picks.map(x => { const q = parseItem(x.item);
       return `<button class="md-loot" data-loot="${x.item}" style="--gc:${q.r.color}" aria-describedby="mdLootInfo" aria-label="${esc(itemName(x.item))}, ${esc(itemKind(x.item))}, ${esc(q.r.name)}, ${pct(x.chance)}">
-        ${gearImg(q)}<b>${esc(itemName(x.item))}</b><span class="md-cls">${esc(itemKind(x.item))}</span><span class="md-rar">${esc(q.r.name)} ${LT.star}★</span><i>${pct(x.chance)}</i></button>`; }).join('');
+        ${gearImg(q)}<b>${esc(itemName(x.item))}</b><span class="md-cls">${esc(itemKind(x.item))}</span><span class="md-rar">${esc(q.r.name)}</span><i>${pct(x.chance)}</i></button>`; }).join('');
     let sweep;
     if (!SC.canSweep(save, mid)) sweep = `<p class="hp-note">Auto Finish unlocks here after you win this mission with 3 stars in a fight you play (no hero falls).</p>`;
     else {
@@ -1914,7 +2073,7 @@
     if (!r.ok) { stNote = esc(storyRefusal({ reason: r.reason, need: pl.costEach, have: pl.have })); return renderMission(); }
     save = r.save; P.store(store, save);
     const agg = {}; r.drops.forEach(it => { agg[it] = (agg[it] || 0) + 1; });
-    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${r.drops.length ? `, gear: ${Object.entries(agg).map(([it, n]) => `${esc(itemName(it))}${n > 1 ? ` ×${n}` : ''}`).join(', ')}` : ', no gear this time'}.`;
+    stNote = `Auto Finish x${r.runs}: <b>−⚡${r.cost}</b>, <b>+${fmt(r.gold)} gold</b>, +${r.xp} XP per hero${chargeLine(r.charges)}${r.drops.length ? `, gear: ${Object.entries(agg).map(([it, n]) => `${esc(itemName(it))}${n > 1 ? ` ×${n}` : ''}`).join(', ')}` : ', no gear this time'}.`;
     renderMission(); energyTick(true);
     const y = $('stDlgBox').querySelector(`[data-sweep="${n}"]`); if (y && !y.disabled) y.focus(); else $('stDlgClose').focus();
   }
@@ -2009,7 +2168,7 @@
       <p>${rep.win ? `${res.stars} star${res.stars === 1 ? '' : 's'} this time, best ${res.best}.${res.stars < 3 ? ' 3 stars needs a win where nobody falls, even if they get back up.' : ' Auto Finish is open for this mission.'}`
         : 'No stars and no rewards. The Energy for this try stays spent.'}
       ${res.prevBest > res.stars ? ` Your best here stays ${res.prevBest} star${res.prevBest === 1 ? '' : 's'}.` : ''}</p>
-      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero · ${res.drops.length ? `gear: ${res.drops.map(it => esc(itemName(it))).join(', ')}` : 'no gear this time'}</p>` : ''}`;
+      ${rep.win ? `<p class="r-gold">${res.firstClear ? '<b>First clear!</b> ' : ''}<b class="ic gold">●</b> +${fmt(res.gold)} gold · +${res.xp} XP per hero${chargeLine(res.charges)} · ${res.drops.length ? `gear: ${res.drops.map(it => esc(itemName(it))).join(', ')}` : 'no gear this time'}</p>` : ''}`;
     resultDetails(rep, res);
     const nxt = res.unlocked || (rep.win && SC.nextId(mid, D));
     $('rNext').hidden = !(rep.win && nxt && SC.isUnlocked(save, nxt, D));
@@ -2057,7 +2216,7 @@
     if (r.ok) { save = r.save; P.store(store, save); toast(`Equipped ${itemName(r.item)}.`); renderHero(); return; }
     const f = P.fitFor(save, heroId, slot, D), want = f.item ? itemName(f.item) : 'gear';
     toast(r.reason === 'filled' ? `${want} is equipped.` : r.reason === 'wrong-class' ? `${itemName(item)} is ${itemKind(item)} gear. ${nm(heroDef(heroId))} can’t wear it.`
-      : r.reason === 'wrong-tier' ? `${itemName(item)} needs a ${parseItem(item).star}★ hero.` : r.reason === 'missing' ? `No ${want} yet. It drops in Story missions.` : 'That can’t be equipped.');
+      : r.reason === 'wrong-tier' ? `${itemName(item)} needs a hero at ${parseItem(item).r.name} Prestige.` : r.reason === 'missing' ? `No ${want} yet. It drops in Story missions.` : 'That can’t be equipped.');
   }
   $('heroShow').addEventListener('click', e => {
     const sl = e.target.closest('[data-slot]'); if (sl) return tryEquip(sl.dataset.slot);
@@ -2067,11 +2226,7 @@
       save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} trained to level ${r.level} (−${r.cost} ${markName('hero')}).`);
       const b = $('hTrain'); if (b) b.focus(); return;
     }
-    if (e.target.closest('#hPrestige')) {
-      const r = P.prestige(save, heroId, D); if (!r.ok) return;
-      save = r.save; P.store(store, save); renderHero(); toast(`${nm(heroDef(heroId))} is now ${r.star}★! All stats up.`);
-      const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) { st.classList.remove('glow'); void st.offsetWidth; st.classList.add('glow'); }
-    }
+    if (e.target.closest('#hStarUp')) return doStarUp(e.target.closest('#hStarUp'));
   });
   $('heroShow').addEventListener('click', e => {
     if (e.target.closest('#hTry')) { const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) playAttack(st, heroId, false); }
@@ -2084,6 +2239,14 @@
   });
   let glLock = 0; // one deliberate click: ignore repeats for a moment after a purchase
   $('heroTab').addEventListener('click', e => {
+    if (e.target.closest('#hPrestige')) {
+      const r = P.prestige(save, heroId, D);
+      if (!r.ok) return toast(r.reason === 'not-full' ? 'Fill all six gear slots first.' : r.reason === 'max-prestige' ? 'Already at the highest Prestige.' : 'Can’t Prestige right now.');
+      save = r.save; P.store(store, save); renderHero(); sfBadge(); toast(`${nm(heroDef(heroId))} reached ${prestigeName(r.prestige)} Prestige! All stats up. Soul Stars unchanged.`);
+      const pb = $('hPrestige'); if (pb) pb.focus();
+      const st = $('heroShow').querySelector('.hp-stage'); if (st && !REDUCE) { st.classList.remove('glow'); void st.offsetWidth; st.classList.add('glow'); }
+      return;
+    }
     const og = e.target.closest('.gl-opt[data-glyph]');
     if (og) { glSel = { hero: heroId, id: og.dataset.glyph }; renderHero(); const b = $('heroTab').querySelector(`.gl-opt[data-glyph="${og.dataset.glyph}"]`); if (b) b.focus(); return; }
     const gb = e.target.closest('#glBuy');

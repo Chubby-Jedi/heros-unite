@@ -103,13 +103,16 @@
 
   // ---- Stats ---------------------------------------------------------------------
   // Core stats (str/agi/int) feed the rest; levels then scale everything by statPerLevel.
-  // gear (optional): { star, slots: { weapon: true, ... } } from the save. No gear = star 1, empty slots.
+  // gear (optional): { prestige, slots: { weapon: true, ... } } from the save. No gear = Prestige 1 (Common), empty slots.
+  // soul (optional): { star, bonusPerStar } Soul Stars: all stats x (1 + bonusPerStar x (star - 1)). Separate from gear;
+  // the preview tuning is 0, so stars change no numbers yet. createBattle passes the same values, so Story and standalone match.
   // glyphs (optional): this hero's saved glyph ranks { glyphId: rank }. Stat glyphs apply once, after level and gear:
   // fractions add step x rank of that stat (no compounding), apen/mpen/dodge add flat rating, crit adds points.
-  function deriveStats(d, level, data, gear, glyphs, glyphDefs) {
+  function deriveStats(d, level, data, gear, glyphs, glyphDefs, soul) {
     data = data || DEFAULT_DATA;
-    const G = data.gear, star = gear && gear.star > 1 ? gear.star : 1;
-    const R = data.statRules, m = (1 + data.levels.statPerLevel * ((level || 1) - 1)) * (G ? 1 + G.starBonus * (star - 1) : 1), b = d.base, c = d.core;
+    const G = data.gear, tier = gear && gear.prestige > 1 ? gear.prestige : 1;
+    const ss = soul && soul.star > 1 && soul.bonusPerStar ? 1 + soul.bonusPerStar * (soul.star - 1) : 1;
+    const R = data.statRules, m = (1 + data.levels.statPerLevel * ((level || 1) - 1)) * (G ? 1 + G.prestigeBonus * (tier - 1) : 1) * ss, b = d.base, c = d.core;
     const main = c[d.main];
     const st = {
       str: c.str, agi: c.agi, int: c.int,
@@ -126,8 +129,8 @@
     if (G && gear && gear.slots) for (const sl of G.slots) {
       if (!gear.slots[sl.id]) continue;
       const k = sl.stat === 'atk' ? (d.dmg === 'phys' ? 'patk' : 'matk') : sl.stat;
-      if (sl.pct) st[k] = round(st[k] * (1 + sl.pct * star));
-      if (sl.add) st[k] = k === 'crit' ? Math.round((st[k] + sl.add * star) * 10) / 10 : round(st[k] + sl.add * star);
+      if (sl.pct) st[k] = round(st[k] * (1 + sl.pct * tier));
+      if (sl.add) st[k] = k === 'crit' ? Math.round((st[k] + sl.add * tier) * 10) / 10 : round(st[k] + sl.add * tier);
     }
     const gp = glyphs && glyphProfile(d, glyphDefs);
     if (gp) for (const o of gp.common) {
@@ -181,7 +184,9 @@
       const d = data.heroes.find(h => h.id === p.id);
       const lvl = Math.max(1, Math.min(L.max, levels[d.id] || 1));
       const gr = (opts.glyphs || {})[d.id];
-      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs);
+      // opts.souls: { stars: { heroId: n }, bonusPerStar } (Soul Stars; neutral when bonusPerStar is 0 or missing)
+      const so = opts.souls ? { star: (opts.souls.stars || {})[d.id] || 1, bonusPerStar: opts.souls.bonusPerStar || 0 } : null;
+      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so);
       const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {

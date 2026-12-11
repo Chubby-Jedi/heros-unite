@@ -10,7 +10,7 @@ const Q = require('../src/quests.js');
 const T0 = 1_700_000_000_000;
 const LINEUP = [{ id: 'taunt', row: 'front' }, { id: 'warden', row: 'front' }, { id: 'duelist', row: 'middle' }, { id: 'hexer', row: 'back' }, { id: 'healer', row: 'back' }];
 const IDS = LINEUP.map(h => h.id);
-const strong = () => { const levels = {}, gear = {}, skillLevels = {}; IDS.forEach(id => { levels[id] = 10; gear[id] = { star: 6, slots: {} }; skillLevels[id] = { gray: 40, green: 40, blue: 40, ult: 40 }; }); return { levels, gear, skillLevels }; };
+const strong = () => { const levels = {}, gear = {}, skillLevels = {}; IDS.forEach(id => { levels[id] = 10; gear[id] = { prestige: 6, slots: {} }; skillLevels[id] = { gray: 40, green: 40, blue: 40, ult: 40 }; }); return { levels, gear, skillLevels }; };
 const battle = (mid, extra) => E.createBattle(Object.assign({ lineup: LINEUP, palId: 'guard', seed: 11, data: D, encounter: C.encounter(mid, D) }, extra || {}));
 const play = (b, mode = 'smart', until = () => false) => { let n = 0; while (!b.over && !until(b) && n++ < 40000) { E.autoUlts(b, mode); E.step(b, 0.05); } return b; };
 // knock the current wave down to 1 HP each and let the heroes finish it

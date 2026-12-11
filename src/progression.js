@@ -6,13 +6,15 @@
   const DEFAULT_CG = NODE ? require('./classgear.js') : root.HU_CLASS_GEAR;
   const E = NODE ? require('./engine.js') : root.HU_ENGINE; // glyph profiles live with the stat rules
   const DEFAULT_GLYPHS = NODE ? require('./glyphs.js') : root.HU_GLYPHS;
+  const SF = NODE ? require('./soulforge.js') : root.HU_SOULFORGE; // hero ownership and Soul Stars
   const KEY = 'heros-unite-save-v1';
   // A copy of the raw save from before the class-gear migration, written once and never overwritten.
   const BACKUP_KEY = 'heros-unite-save-v1-backup-before-class-gear';
 
   function newSave(data) {
     data = data || DEFAULT_DATA;
-    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {}, gold: 0, gearV: 2, legacyInv: {}, marks: { hero: 0, pal: 0 }, palLevels: {} };
+    // a brand-new save owns only the starter squad (soulforge-rules.json); load() grandfathers older saves instead
+    return { heroes: {}, lastLineup: null, lastPal: null, records: {}, sp: data.skills.startPoints, spAt: null, tierUnlocked: 0, inv: {}, gold: 0, gearV: 2, legacyInv: {}, marks: { hero: 0, pal: 0 }, palLevels: {}, souls: SF.fresh(data) };
   }
 
   function heroProgress(save, id) { return save.heroes[id] || { level: 1, xp: 0 }; }
@@ -73,7 +75,9 @@
     return { ok: true, save: next, level: lv + 1 };
   }
 
-  // ---- Gear and stars ----
+  // ---- Gear and Prestige ----
+  // A hero's Prestige tier (1 Common .. 6 Mythic, save.heroes[id].prestige) is the gear rank: it picks which item tier
+  // fits and is shown as the portrait border. It is not a Soul Star (src/soulforge.js) and neither changes the other.
   // Item ids are '<classId>:<slot>:<tier>', e.g. 'bruiser:weapon:1' (a Common Bruiser weapon). Classes come from
   // assets/class-gear/class-gear-art.json (src/classgear.js); a hero's class is the one whose role is the hero's live
   // data.js role. save.inv counts unequipped class pieces. Pre-class saves kept generic '<slot>-<star>' pieces: those
@@ -92,12 +96,12 @@
     data = data || DEFAULT_DATA; cg = cg || DEFAULT_CG;
     const m = /^([a-z]+):([a-z]+):(\d+)$/.exec(String(it));
     if (!m || !cg.classes[m[1]] || !data.gear.slots.some(s => s.id === m[2])) return null;
-    const tier = +m[3]; if (!(tier >= 1 && tier <= data.gear.maxStar)) return null;
+    const tier = +m[3]; if (!(tier >= 1 && tier <= data.gear.maxPrestige)) return null;
     return { cls: m[1], slot: m[2], tier };
   }
   function gearOf(save, id) {
     const h = save.heroes[id] || {};
-    return { star: h.star || 1, slots: Object.assign({}, h.slots) };
+    return { prestige: h.prestige || 1, slots: Object.assign({}, h.slots) };
   }
   function gearAll(save) { const out = {}; for (const id in save.heroes) out[id] = gearOf(save, id); return out; }
   const isFull = (g, data) => data.gear.slots.every(sl => g.slots[sl.id]);
@@ -106,7 +110,7 @@
     data = data || DEFAULT_DATA;
     if (!data.heroes.some(h => h.id === id) || !data.gear.slots.some(s => s.id === slot)) return { reason: 'no-such-slot' };
     const cls = classOf(id, data, cg); if (!cls) return { reason: 'no-class' };
-    return { item: itemId(cls, slot, gearOf(save, id).star), cls };
+    return { item: itemId(cls, slot, gearOf(save, id).prestige), cls };
   }
   // Why `item` can't go on hero `id` (null = it fits): class, slot and tier must all match.
   function whyNot(save, id, item, data, cg) {
@@ -114,7 +118,7 @@
     const p = parseItem(item, data, cg); if (!p) return 'not-class-gear';
     const f = fitFor(save, id, p.slot, data, cg); if (f.reason) return f.reason;
     if (p.cls !== f.cls) return 'wrong-class';
-    if (p.tier !== gearOf(save, id).star) return 'wrong-tier';
+    if (p.tier !== gearOf(save, id).prestige) return 'wrong-tier';
     return null;
   }
   // Put one owned piece into an empty slot. item is optional (the UI passes the piece the player picked); it must be
@@ -137,17 +141,17 @@
     noteEquip(next);
     return { ok: true, save: next, item: f.item };
   }
-  // All six filled: +1 star and the slots empty for the next, rarer set.
+  // All six filled: Prestige tier +1 (new border colour) and the slots empty for the next, rarer set. Soul Stars untouched.
   function prestige(save, id, data) {
     data = data || DEFAULT_DATA;
     const g = gearOf(save, id);
     if (!data.heroes.some(h => h.id === id)) return { ok: false, reason: 'no-such-hero', save };
-    if (g.star >= data.gear.maxStar) return { ok: false, reason: 'max-star', save };
+    if (g.prestige >= data.gear.maxPrestige) return { ok: false, reason: 'max-prestige', save };
     if (!isFull(g, data)) return { ok: false, reason: 'not-full', save };
     const next = JSON.parse(JSON.stringify(save));
     const h = next.heroes[id] = Object.assign({ level: 1, xp: 0 }, next.heroes[id]);
-    h.star = g.star + 1; h.slots = {};
-    return { ok: true, save: next, star: h.star };
+    h.prestige = g.prestige + 1; h.slots = {};
+    return { ok: true, save: next, prestige: h.prestige };
   }
 
   // ---- Save migration: generic gear -> class gear (once, idempotent) ----
@@ -163,11 +167,11 @@
     for (const id in (next.heroes || {})) {
       const h = next.heroes[id]; if (!h || !h.slots) continue;
       const cls = classOf(id, data, cg); if (!cls) continue; // unknown hero: left exactly as it was
-      const star = h.star || 1;
+      const tier = h.prestige || h.star || 1; // still the old field name here: the Prestige rename runs after this
       for (const sl of data.gear.slots) {
         const v = h.slots[sl.id]; if (!v) continue;
         const p = parseItem(v, data, cg);
-        if (!(p && p.cls === cls && p.slot === sl.id && p.tier === star)) h.slots[sl.id] = itemId(cls, sl.id, star);
+        if (!(p && p.cls === cls && p.slot === sl.id && p.tier === tier)) h.slots[sl.id] = itemId(cls, sl.id, tier);
       }
     }
     const inv = {}, legacy = Object.assign({}, next.legacyInv);
@@ -344,6 +348,20 @@
     return { ok: true, save: Object.assign({}, save, { profile: Object.assign({ v: PROFILE_V }, next) }) };
   }
 
+  // ---- Save migration: gear star -> Prestige, and Soul Stars / ownership (once, idempotent) ----
+  // The old gear rank lived in heroes[id].star; it is the same number, now called prestige (same tier, same colour,
+  // same stats). Soul Stars are new: an old save keeps every hero it could field, at 1 star, for free (soulforge.js).
+  function migrateSouls(save, raw, data) {
+    data = data || DEFAULT_DATA;
+    const next = Object.assign({}, save, { heroes: Object.assign({}, save.heroes) });
+    for (const id in next.heroes) {
+      const h = next.heroes[id]; if (!h || typeof h !== 'object' || !('star' in h)) continue;
+      const c = Object.assign({}, h); if (!(c.prestige >= 1)) c.prestige = Math.min(data.gear.maxPrestige, Math.max(1, c.star | 0)); delete c.star;
+      next.heroes[id] = c;
+    }
+    return SF.migrate(next, raw, data);
+  }
+
   function load(storage) {
     try {
       const raw = storage && storage.getItem(KEY);
@@ -353,9 +371,9 @@
       if (needsGearMigration(s)) {
         // keep the untouched original first; the migrated save is only written by the next store()
         try { if (!storage.getItem(BACKUP_KEY)) storage.setItem(BACKUP_KEY, raw); } catch (e) { /* full storage: migrate anyway, nothing is lost */ }
-        return migrateGear(Object.assign(newSave(), s, { gearV: s.gearV | 0 }));
+        return migrateSouls(migrateGear(Object.assign(newSave(), s, { gearV: s.gearV | 0 })), s);
       }
-      return Object.assign(newSave(), s);
+      return migrateSouls(Object.assign(newSave(), s), s);
     } catch (e) { return newSave(); }
   }
 
@@ -364,7 +382,7 @@
   }
 
   const api = { palTrainable, profileOf, setProfile, checkName, PROFILE_V, KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
-    classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear,
+    classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear, migrateSouls,
     glyphRanks, glyphsAll, glyphInfo, buyGlyph, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;

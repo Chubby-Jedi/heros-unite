@@ -90,9 +90,9 @@
       "icon": "forge",
       "destination": "heroes",
       "requires": "base",
-      "objective": "Raise {count} distinct heroes to {stars} gear stars or higher.",
+      "objective": "Raise {count} distinct heroes to {prestige} Prestige or higher.",
       "cta": "Open Heroes",
-      "metric": "current hero gear stars, counts unique heroes",
+      "metric": "current hero gear Prestige tier (never Soul Stars), counts unique heroes",
       "targets": [
         [
           1,
