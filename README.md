@@ -131,6 +131,23 @@ is a draw for neither side. Only a 2–0 or 2–1 win moves you up, one rung, on
 
 Art: `assets/armies/` (mustering hall backdrop, three slot standards; inlined by the single-file build).
 
+## Relics
+
+The **Relics** tab on each hero's page holds three relics, upgraded with Gold from rank 0 to 5.
+
+- **Signature Relic** (slot 1, unlocks at Lv 3): tied to one of that hero's real ults and only usable by them. Each one
+  tweaks a single number on that ult, for example Mishi's Pearl tide lasting longer or Jay's Hexglass shield. If the ult
+  changes, the relic shows as unavailable and does nothing.
+- **Class Relics** (Lore at Lv 5, Emblem at Lv 7): shared by every hero of the same live role, with ranks kept per hero.
+  They give the wearer a small stat boost, applied last on top of the final stats.
+- **Cost per rank:** 100 / 225 / 450 / 750 / 1,100 Gold (2,625 to max one relic). No bulk upgrades, no respec, no drops
+  or purchases, no new currency.
+- **Where they work:** Story (every wave) and the standalone Rift. They're off in Arena, Armies and PvP, so Stats shows a
+  separate PvE power when relics change it. Ranks are locked in when a battle starts.
+- Relics never give Soul Stars or change the Prestige border. Pals and bosses have none.
+- Rules live in `assets/relics/relic-rules.json`; run `node tools/relics.js` after editing it. Saves keep only the ranks
+  you've bought (`save.relics[heroId][relicId]`).
+
 ## Tuning
 
 Every number lives in **`src/data.js`**: hero core and base stats, ability text and numbers, stat rules, pals, boss timings and damage, energy rules, level curve, and auto-ult behaviour (`rules.autoSkill`: `'basic'`, the default, fires every ult the instant it's ready; `'smart'` holds damage ults for the ward and saves defensive ults for the mark). Edit it and reload, no code changes needed. Then run the sim to see what you broke.
