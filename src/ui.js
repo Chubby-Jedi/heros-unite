@@ -88,14 +88,17 @@
 
   // Every screen and every fight reads a hero's stats through this one call: level, gear and saved glyph ranks.
   const glyphsOf = id => P.glyphRanks(save, id, D);
-  const statsOf = (d, lv, glyphs) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 });
+  // Relics count only for owned heroes, as in battle. relics: undefined = the saved ranks, null = none (Arena/Armies).
+  const relicsOf = id => (SF.owns(save, id, D) ? P.relicRanks(save, id, D) : {});
+  const statsOf = (d, lv, glyphs, relics) => E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 }, relics === undefined ? relicsOf(d.id) : relics);
   // sk: skill levels above 1, summed over the kit (default: read from the save)
   function powerOf(d, st, sk) {
     const atk = d.dmg === 'phys' ? st.patk : st.matk;
     if (sk == null) sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
-  function heroPower(d) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level)); }
+  // pvp: without relics (Arena and Armies fight without them)
+  function heroPower(d, pvp) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level, undefined, pvp ? null : undefined)); }
 
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
@@ -394,7 +397,7 @@
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     const palBond = bondOf(); if (palBond) save.lastBond = palBond;
     P.store(store, save);
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), relics: P.relicsForBattle(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
     show('battle');
     buildArena();
     // preload: decode every pose frame now so the first attack doesn't flash an undecoded image
@@ -1352,7 +1355,7 @@
     ['gear', 'Gear'],
     ['glyphs', 'Glyphs'],
     ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
-    ['relic', 'Relic', 'Each hero’s signature item (Andy’s hammer, Mishi’s trident). Relic levels change how one ability works, not just its numbers: an extra hit, a longer stun, a bigger shield.'],
+    ['relic', 'Relics'],
     ['looks', 'Looks', 'Alternate outfits, unlocked by playing. Cosmetic only: no stats, never sold.'],
   ];
   // ---- Gear UI ----
@@ -1518,9 +1521,94 @@
         <p class="hp-note">Each upgrade is permanent and adds exactly one rank. There’s no reset. Paid with Gold you earn in Story.</p>
       </div></div>`;
   }
+  // ---- Relics: three fixed slots per hero (signature, class Lore, class Emblem), ranked up with earned Gold ----
+  // Slots, unlock levels, steps, cap and costs come from relic-rules.json via P.relicInfo; the upgrade is P.buyRelic.
+  // Effects shown here come from the same engine functions battle uses (E.relicPreview, deriveStats with relics).
+  const RLC = window.HU_RELICS, relicPic = src => (src && window.HU_RELIC_PICS && HU_RELIC_PICS[src]) || src;
+  let rlSel = { hero: null, id: null }, rlLock = 0;
+  const RL_KIND = { signature: 'Signature Relic', lore: 'Class Relic · Lore', emblem: 'Class Relic · Emblem' };
+  const RL_WHY = {
+    locked: i => `Unlocks at hero level ${i.unlock} (now ${i.level}).`, 'not-owned': () => 'Unlock this hero in the Soulforge first. Until then this is a preview.',
+    'max-rank': () => 'Maximum rank.', 'no-gold': i => `Needs ${fmt(i.cost)} Gold; you have ${fmt(i.gold)}. Gold comes from Story wins.`,
+    unavailable: () => 'Unavailable: this relic doesn’t match the hero’s current ability, so it does nothing and can’t be upgraded until it’s remapped.',
+    'bad-cost': () => 'Not available: cost data is invalid.',
+  };
+  const RL_MODES = 'Works in Story (every wave) and the Rift. Off in Arena and Armies for now.';
+  const rlPct = v => `${Math.round(v * 1000) / 10}%`;
+  const relicFmt = v => v.unit === 's' ? `${(Math.round(v.value * 100) / 100).toFixed(1)}s` : v.unit === '%' ? rlPct(v.value) : fmt(v.value);
+  function relicPer(r) {
+    if (r.kind === 'signature') return r.unit === 's' ? `+${r.step}s per rank` : r.unit === 'pp' ? `+${Math.round(r.step * 1000) / 10} percentage points per rank` : `${r.hook === 'tauntDirectReduction' ? '−' : '+'}${Math.round(r.step * 1000) / 10}% per rank`;
+    const lab = STATLABEL[r.stat] || r.stat;
+    return r.operation === 'scale' ? `+${Math.round(r.step * 1000) / 10}% ${lab} per rank (after level, gear and glyphs)` : r.operation === 'flat' ? `+${r.step} ${lab} rating per rank`
+      : `+${Math.round(r.step * 1000) / 10} percentage points of ${lab} per rank`;
+  }
+  const rlRank = i => `<span class="rl-rank" role="img" aria-label="Rank ${i.rank} of ${i.cap}"><b>R${i.rank}</b>${Array.from({ length: i.cap }, (_, k) => `<i class="${k < i.rank ? 'on' : ''}"></i>`).join('')}</span>`;
+  function heroRelicTab(d, lv) {
+    const p = E.relicProfile(d);
+    if (!p) return '<p class="hp-note">This hero has no relics yet.</p>';
+    if (rlSel.hero !== d.id || !p.slots.some(r => r.id === rlSel.id)) rlSel = { hero: d.id, id: p.slots[0].id }; // a new hero starts on their signature
+    const infos = p.slots.map(r => P.relicInfo(save, d.id, r.id, D)), cur = infos.find(i => i.id === rlSel.id), r = cur.relic, maxed = cur.rank >= cur.cap;
+    const state = i => i.why === 'unavailable' ? 'Unavailable' : i.why === 'not-owned' ? 'Hero locked' : i.why === 'locked' ? `🔒 Hero Lv ${i.unlock}` : i.rank >= i.cap ? 'Max rank' : '';
+    const cards = infos.map(i => `<button class="rl-card k-${i.relic.kind}${i.id === rlSel.id ? ' on' : ''}${i.why === 'locked' || i.why === 'not-owned' ? ' locked' : ''}${i.why === 'unavailable' ? ' off' : ''}" data-relic="${esc(i.id)}" aria-pressed="${i.id === rlSel.id}"
+        aria-label="${esc(i.relic.name)}, ${RL_KIND[i.relic.kind]}, rank ${i.rank} of ${i.cap}${state(i) ? ', ' + state(i).replace('🔒 ', 'locked until ') : ''}">
+        <img src="${esc(relicPic(i.relic.icon))}" alt="" draggable="false"><span class="rl-ct"><small>${RL_KIND[i.relic.kind]}</small><b>${esc(i.relic.name)}</b>
+        <span class="rl-cs">${rlRank(i)}${state(i) ? `<em>${esc(state(i))}</em>` : ''}</span></span></button>`).join('');
+    const lab = STATLABEL[r.stat] || r.stat;
+    let linked, change;
+    if (r.kind === 'signature') {
+      linked = `Linked ability: <b>${esc(r.abilityName)}</b> (Ultimate) · ${esc(nm(d))} only`;
+      const st = statsOf(d, lv), sl = Object.fromEntries(P.TIERS.filter(t => d[t]).map(t => [t, P.skillLevel(save, d.id, t)]));
+      const a = E.relicPreview(d, st, sl, cur.rank, glyphsOf(d.id)), b = E.relicPreview(d, st, sl, Math.min(cur.rank + 1, cur.cap), glyphsOf(d.id));
+      change = a ? `<p class="gl-ch"><span>${esc(a.label)}</span><b>${relicFmt(a)}</b>${maxed ? '' : ` → <b class="up">${relicFmt(b)}</b>`}</p>
+        <p class="hp-note">At ${esc(r.abilityName)}’s current skill level, before Pal bonuses and enemy defense. Situational, so it isn’t counted in Power.</p>`
+        : '<p class="hp-note">No effect: this signature doesn’t match the live ability.</p>';
+    } else {
+      linked = `Affects: <b>${esc(lab)}</b> · worn by ${esc(nm(d))} only. Every ${esc(d.role)} has this relic; ranks are per hero.`;
+      const rk = P.relicRanks(save, d.id, D), r0 = SF.owns(save, d.id, D) ? rk : {}, r1 = Object.assign({}, r0, { [r.id]: Math.min(cur.rank + 1, cur.cap) });
+      const st0 = statsOf(d, lv, undefined, r0), st1 = statsOf(d, lv, undefined, r1);
+      change = `<p class="gl-ch"><span>${esc(lab)}</span><b>${statVal(r.stat, st0[r.stat])}</b>${maxed ? '' : ` → <b class="up">${statVal(r.stat, st1[r.stat])}</b>`}</p>
+        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>`;
+    }
+    const why = cur.why ? RL_WHY[cur.why](cur) : '';
+    const desc = r.kind === 'signature' ? r.description : `Passive. ${relicPer(r)}.`;
+    return `<div class="rl-wrap"><img class="gl-bg rl-bg" src="${esc(relicPic(RLC.art.backdrop))}" alt="" aria-hidden="true" decoding="async" onerror="this.remove()">
+      <div class="gl-top"><h3 class="hp-h">${esc(nm(d))}’s relics</h3><span class="gl-gold"><b class="ic gold">●</b> ${fmt(cur.gold)} Gold</span></div>
+      <div class="rl-grid"><div class="rl-cards" role="group" aria-label="${esc(nm(d))}’s relic slots">${cards}</div>
+      <div class="gl-detail rl-detail">
+        <div class="gl-dh"><img src="${esc(relicPic(r.icon))}" alt=""><div><h4>${esc(r.name)}</h4><p class="gl-kind">${RL_KIND[r.kind]} · slot ${r.slot}</p>
+          <p class="gl-rank">${rlRank(cur)} · unlocks at hero level ${cur.unlock}</p></div></div>
+        <p class="gl-kind">${linked}</p>
+        <p class="gl-eff">${esc(desc)}${r.kind === 'signature' ? ` <span class="rl-step">${esc(relicPer(r))}.</span>` : ''}</p>${change}
+        <p class="rl-modes">${RL_MODES}</p>
+        <div class="gl-buy"><button class="trainb" id="rlBuy" data-hero="${esc(d.id)}" data-relic="${esc(r.id)}" data-rank="${cur.rank}" ${cur.why ? 'aria-disabled="true"' : ''} aria-describedby="rlWhy"
+          aria-label="${maxed ? `${esc(r.name)}: maximum rank` : `Upgrade ${esc(r.name)} to rank ${cur.rank + 1} for ${fmt(cur.cost)} Gold. You have ${fmt(cur.gold)}.`}">${maxed ? 'Max rank' : `Upgrade → rank ${cur.rank + 1} · <b class="ic gold">●</b> ${fmt(cur.cost)}`}</button>
+          <p class="gl-why" id="rlWhy" ${why ? 'role="note"' : 'hidden'}>${esc(why)}</p></div>
+        <p class="hp-note">One rank per upgrade, permanent, no reset. Paid with Gold you earn in Story. Relics don’t change Soul Stars or Prestige.</p>
+      </div></div></div>`;
+  }
+  function buyRelicClick(b) {
+    if (performance.now() < rlLock) return; // a double click spends once
+    if (b.dataset.hero !== heroId) return renderHero(); // a card left over from another hero never spends
+    const disk = diskSave(); // another tab spent Gold or bought a rank: adopt it and ask again
+    if (disk && (disk.gold !== save.gold || JSON.stringify(disk.relics || null) !== JSON.stringify(save.relics || null))) { save = disk; renderHero(); return toast('Updated from another tab. Check the relic and try again.'); }
+    const r = P.buyRelic(save, b.dataset.hero, b.dataset.relic, +b.dataset.rank, D);
+    if (!r.ok) { renderHero(); const i = r.info || P.relicInfo(save, heroId, b.dataset.relic, D);
+      return toast(r.reason === 'stale' ? 'Already upgraded.' : i && RL_WHY[r.reason] ? RL_WHY[r.reason](i) : 'Can’t upgrade that.'); }
+    rlLock = performance.now() + 400;
+    const prev = save; save = r.save;
+    if (!P.store(store, save)) { save = prev; renderHero(); return toast('Couldn’t save, so nothing was spent. Free up browser storage and try again.'); }
+    renderHero();
+    const name = E.relicProfile(heroDef(heroId)).slots.find(x => x.id === b.dataset.relic).name;
+    $('rlLive').textContent = ''; $('rlLive').textContent = `${name} upgraded to rank ${r.rank}. Spent ${fmt(r.cost)} Gold, ${fmt(save.gold)} left.`;
+    toast(`${name} is now rank ${r.rank} (−${fmt(r.cost)} Gold).`);
+    const again = $('rlBuy'); if (again) again.focus();
+  }
   function heroTabHtml(d, lv) {
     if (heroTab === 'skills') return heroSkills(d, lv);
-    if (heroTab === 'stats') return `<h3 class="hp-h">Stats at level ${lv}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(heroPower(d))}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>`;
+    if (heroTab === 'stats') { const pve = heroPower(d), pvp = heroPower(d, true);
+      return `<h3 class="hp-h">Stats at level ${lv}${pve !== pvp ? ' <small class="rl-pve">PvE</small>' : ''}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(pve)}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>
+        ${pve !== pvp ? `<p class="hp-note">PvE numbers: these include ${esc(nm(d))}’s class relics, which work in Story and the Rift only. In Arena and Armies relics are off (Power there: ${fmt(pvp)}). Signature relics aren’t counted in Power.</p>` : ''}`; }
+    if (heroTab === 'relic') return heroRelicTab(d, lv);
     if (heroTab === 'gear') return heroGearTab(d);
     if (heroTab === 'glyphs') return heroGlyphTab(d, lv);
     const t = HTABS.find(x => x[0] === heroTab);
@@ -1702,7 +1790,7 @@
   const arState = () => AR.arenaOf(save);
   const palDef = id => D.pals.find(p => p.id === id);
   // Power: the same formula the squad screen shows. Your heroes read your save; a rival's read its fixed level.
-  const teamPower = t => t ? t.lineup.reduce((a, p) => a + heroPower(heroDef(p.id)), 0) : 0;
+  const teamPower = t => t ? t.lineup.reduce((a, p) => a + heroPower(heroDef(p.id), true), 0) : 0; // Arena/Armies: no relics
   function rivalPower(r) {
     return r.lineup.reduce((a, p) => { const d = heroDef(p.id), st = E.deriveStats(d, r.level, D, { prestige: r.prestige, slots: {} }, {});
       return a + powerOf(d, st, P.TIERS.filter(t => d[t]).length * (r.skill - 1)); }, 0);
@@ -2804,6 +2892,9 @@
       toast(`${o.name} is now rank ${r.rank} (−${fmt(r.cost)} Gold).`);
       const again = $('glBuy'); if (again) again.focus(); return;
     }
+    const rc = e.target.closest('.rl-card[data-relic]');
+    if (rc) { rlSel = { hero: heroId, id: rc.dataset.relic }; renderHero(); const b = $('heroTab').querySelector(`.rl-card[data-relic="${rc.dataset.relic}"]`); if (b) b.focus(); return; }
+    const rb = e.target.closest('#rlBuy'); if (rb) return buyRelicClick(rb);
     const eq = e.target.closest('.equipb[data-slot]'); if (eq) return tryEquip(eq.dataset.slot, eq.dataset.item);
     const b = e.target.closest('[data-up]'); if (!b) return;
     tickSp();

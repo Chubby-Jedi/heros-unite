@@ -6,6 +6,7 @@
   const DEFAULT_CG = NODE ? require('./classgear.js') : root.HU_CLASS_GEAR;
   const E = NODE ? require('./engine.js') : root.HU_ENGINE; // glyph profiles live with the stat rules
   const DEFAULT_GLYPHS = NODE ? require('./glyphs.js') : root.HU_GLYPHS;
+  const DEFAULT_RELICS = NODE ? require('./relics.js') : root.HU_RELICS;
   const SF = NODE ? require('./soulforge.js') : root.HU_SOULFORGE; // hero ownership and Soul Stars
   const KEY = 'heros-unite-save-v1';
   // A copy of the raw save from before the class-gear migration, written once and never overwritten.
@@ -263,6 +264,52 @@
     return { ok: true, save: next, rank: info.rank + 1, cost: info.cost };
   }
 
+  // ---- Relics: three fixed slots per hero, ranked up with earned Gold ----
+  // save.relics = { heroId: { relicId: rank } }, sparse: missing = rank 0, so old saves work unchanged. Slots, unlock
+  // levels, cap and costs come from assets/relics/relic-rules.json (src/relics.js) via E.relicProfile, never from
+  // screens. Slot k unlocks at unlockHeroLevels[k-1]; buying rank r+1 costs upgradeCostGold[r]. Only buyRelic changes
+  // ranks, one at a time. Ranks of a relic the hero can't use (another hero's, junk, an inert signature) do nothing.
+  function relicRanks(save, heroId, data, RD) {
+    data = data || DEFAULT_DATA;
+    const d = data.heroes.find(h => h.id === heroId), raw = save && save.relics && typeof save.relics === 'object' ? save.relics[heroId] : null;
+    return d ? E.relicRanksFor(d, raw, RD) : {};
+  }
+  // Fight input for Story and the standalone Rift: owned heroes only. Arena and Armies never pass this.
+  function relicsForBattle(save, data, RD) {
+    data = data || DEFAULT_DATA; const out = {};
+    for (const h of data.heroes) { if (!SF.owns(save, h.id, data)) continue; const r = relicRanks(save, h.id, data, RD); if (Object.keys(r).length) out[h.id] = r; }
+    return out;
+  }
+  // Everything the Relics tab needs about one slot, from the same rules buyRelic checks.
+  function relicInfo(save, heroId, relicId, data, RD) {
+    data = data || DEFAULT_DATA; RD = RD || DEFAULT_RELICS;
+    const d = data.heroes.find(h => h.id === heroId), p = d && E.relicProfile(d, RD);
+    if (!p) return null;
+    const r = p.slots.find(x => x.id === relicId); if (!r) return null;
+    const rank = relicRanks(save, heroId, data, RD)[relicId] || 0, cap = p.cap, lv = heroProgress(save, heroId).level, owned = SF.owns(save, heroId, data);
+    const C = RD.defaults.upgradeCostGold || [], cost = rank < cap ? C[rank] : null, gold = Number.isFinite(save.gold) && save.gold > 0 ? Math.floor(save.gold) : 0;
+    const why = !r.available ? 'unavailable' : !owned ? 'not-owned' : lv < r.unlock ? 'locked' : rank >= cap ? 'max-rank'
+      : !(Number.isInteger(cost) && cost > 0) ? 'bad-cost' : gold < cost ? 'no-gold' : null;
+    return { hero: heroId, id: relicId, relic: r, slot: r.slot, rank, cap, unlock: r.unlock, level: lv, owned, cost, gold, why };
+  }
+  // One deliberate upgrade. expectRank is the rank the screen showed: a second click or a stale screen gets 'stale' and
+  // pays nothing. Every rule is re-checked here, right before spending. Never throws: { ok, reason, save }.
+  function buyRelic(save, heroId, relicId, expectRank, data, RD) {
+    data = data || DEFAULT_DATA;
+    const d = data.heroes.find(h => h.id === heroId);
+    if (!d) return { ok: false, reason: 'no-such-hero', save };
+    const info = relicInfo(save, heroId, relicId, data, RD);
+    if (!info) return { ok: false, reason: 'not-this-hero', save }; // unknown id, or another hero's signature
+    if (expectRank !== info.rank) return { ok: false, reason: 'stale', save };
+    if (info.why) return { ok: false, reason: info.why, save, info };
+    const next = JSON.parse(JSON.stringify(save));
+    next.gold = info.gold - info.cost;
+    const all = next.relics && typeof next.relics === 'object' && !Array.isArray(next.relics) ? next.relics : {};
+    const mine = all[heroId] && typeof all[heroId] === 'object' ? all[heroId] : {};
+    next.relics = Object.assign({}, all, { [heroId]: Object.assign({}, mine, { [relicId]: info.rank + 1 }) }); // unrelated keys kept as they were
+    return { ok: true, save: next, rank: info.rank + 1, cost: info.cost };
+  }
+
   // ---- Quest counters (save.quests.stats, see quests.js) ----
   // Only live play bumps these, inside the same save update as the result. A save that hasn't been migrated
   // yet (no quests.v) is skipped: its history still sits in records/slots and the one-time migration reads it.
@@ -383,7 +430,7 @@
 
   const api = { palTrainable, profileOf, setProfile, checkName, PROFILE_V, KEY, BACKUP_KEY, TIERS, GEAR_V, newSave, heroProgress, levelsOf, applyResult, load, store, tickSkillPoints, skillLevel, skillLevelsOf, upgradeSkill,
     classIds, classOf, itemId, parseItem, gearOf, gearAll, fitFor, whyNot, equip, prestige, needsGearMigration, migrateGear, migrateSouls,
-    glyphRanks, glyphsAll, glyphInfo, buyGlyph, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
+    glyphRanks, glyphsAll, glyphInfo, buyGlyph, relicRanks, relicsForBattle, relicInfo, buyRelic, marksOf, grantMarks, heroTrainCost, palTrainCost, palLevel, palLevelsOf, trainHero, trainPal, grantXp, noteWin };
   if (NODE) module.exports = api;
   else root.HU_PROGRESS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

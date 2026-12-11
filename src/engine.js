@@ -64,6 +64,75 @@
     return H.max != null ? Math.min(H.max, v) : H.min != null ? Math.max(H.min, v) : v;
   }
 
+  // ---- Relics (assets/relics/relic-rules.json -> src/relics.js) ----------------------------------------
+  // Three fixed slots per hero: 1 the hero's own Signature Relic (one part of one real ultimate), 2 a Class Relic (Lore),
+  // 3 a Class Relic (Emblem). Slots 2-3 come from the hero's LIVE role, so two heroes of a class share items (ranks are
+  // still per hero). A signature whose tier/key/name/hook no longer matches the live ult is inert (available: false).
+  // Relics are Story and standalone Rift only: createBattle applies them only when opts.relics is passed.
+  const DEFAULT_RELICS = NODE ? require('./relics.js') : root.HU_RELICS;
+  // hook -> the one ult part it touches. kind: 'scale' x(1 + b), 'add' +b (seconds or points), 'cut' x(1 - b).
+  const RELIC_HOOKS = {
+    tauntDirectReduction: { tier: 'ult', key: 'taunt', kind: 'cut' },   // direct hits into the taunting hero, after defense
+    barrierDuration: { tier: 'ult', key: 'barrier', kind: 'add' },      // + seconds on Hold the Line's own 3s shield timer
+    smashHitScale: { tier: 'ult', key: 'smash', kind: 'scale' },        // Drop the Anvil's single hit
+    flurryLastHitScale: { tier: 'ult', key: 'flurry', kind: 'scale' },  // the third cut only
+    volleyLastHitScale: { tier: 'ult', key: 'volley', kind: 'scale' },  // the fifth arrow only
+    hexVulnerabilityPoints: { tier: 'ult', key: 'hex', kind: 'add' },   // + points of vulnerability, under the hexVuln cap
+    healLowestOnceScale: { tier: 'ult', key: 'mend', kind: 'scale' },   // the heal on the lowest-HP% ally at cast
+    rallyAttackPoints: { tier: 'ult', key: 'rally', kind: 'add' },      // + points of War Beat's attack buff
+    tideWindowDuration: { tier: 'ult', key: 'tide', kind: 'add' },      // + seconds of the tideT window
+    lightWindowDuration: { tier: 'ult', key: 'light', kind: 'add' },    // + seconds Keep the Light's mark waits
+    hatchWindowDuration: { tier: 'ult', key: 'hatch', kind: 'add' },    // + seconds Hatch Guard's charge waits
+    redirectDamagePoints: { tier: 'ult', key: 'strings', kind: 'add' }, // + share of the redirected basic, max 1.0
+  };
+  const RELIC_STATS = { hp: 1, patk: 1, matk: 1, armor: 1, mdef: 1, apen: 1, mpen: 1, dodge: 1, crit: 1 };
+  const RELIC_OPS = { scale: 1, flat: 1, points: 1 };
+  const SLOT_KIND = ['signature', 'lore', 'emblem'];
+  // A hero's three relic slots: [{ id, name, slot 1-3, kind, icon, unlock, available, ...def }]. null for a hero the
+  // manifest doesn't know (no fabricated signature); a slot the manifest can't back is listed as unavailable.
+  function relicProfile(d, RD) {
+    RD = RD || DEFAULT_RELICS;
+    if (!d || !RD || !RD.defaults) return null;
+    const lv = RD.defaults.unlockHeroLevels || [], cap = RD.defaults.rankCap;
+    const sg = RD.signatures && RD.signatures[d.id], H = sg && RELIC_HOOKS[sg.hook], ab = H && d[H.tier];
+    const out = [];
+    if (sg) out.push(Object.assign({}, sg, { slot: 1, kind: 'signature', unlock: lv[0], cap,
+      available: !!(ab && sg.abilityTier === H.tier && sg.abilityKey === H.key && ab.key === H.key && ab.name === sg.abilityName && +sg.step > 0) }));
+    const cls = (RD.classRelics && RD.classRelics[d.role]) || [];
+    for (const n of [2, 3]) {
+      const c = cls.find(x => x.slot === n);
+      if (c) out.push(Object.assign({}, c, { kind: SLOT_KIND[n - 1], unlock: lv[n - 1], cap, role: d.role,
+        available: !!(RELIC_STATS[c.stat] && RELIC_OPS[c.operation] && +c.step > 0) }));
+    }
+    return out.length ? { cap, slots: out } : null;
+  }
+  // Ranks for one hero, read only against that hero's own available relics (foreign ids, junk and overflow are inert).
+  function relicRanksFor(d, ranks, RD) {
+    const p = relicProfile(d, RD), out = {}; if (!p || !ranks || typeof ranks !== 'object') return out;
+    for (const r of p.slots) { const k = r.available ? rankIn(ranks[r.id], p.cap) : 0; if (k) out[r.id] = k; }
+    return out;
+  }
+  // Class relic stats, once, on the final level/gear/Glyph-adjusted stat: scale x(1 + step x rank), flat + rating,
+  // points + step x rank of a probability (crit is stored in percent, so x100). Wearer only.
+  function relicStats(d, st, ranks, RD) {
+    const p = relicProfile(d, RD), rk = relicRanksFor(d, ranks, RD); if (!p) return st;
+    for (const r of p.slots) {
+      const n = rk[r.id]; if (!n || r.kind === 'signature' || !(r.stat in st)) continue;
+      if (r.operation === 'scale') st[r.stat] = round(st[r.stat] * (1 + r.step * n));
+      else if (r.operation === 'flat') st[r.stat] = r.stat === 'crit' ? Math.round((st.crit + r.step * n) * 10) / 10 : round(st[r.stat] + r.step * n);
+      else st[r.stat] = r.stat === 'crit' ? Math.round((st.crit + r.step * n * 100) * 100) / 100 : st[r.stat] + r.step * n;
+    }
+    return st;
+  }
+  // The signature a hero takes into battle: { id, hook, bonus } or null (rank 0, inert, or not theirs).
+  function relicSig(d, ranks, RD) {
+    const p = relicProfile(d, RD), sg = p && p.slots.find(x => x.kind === 'signature');
+    if (!sg || !sg.available) return null;
+    const n = relicRanksFor(d, ranks, RD)[sg.id];
+    return n ? { id: sg.id, hook: sg.hook, bonus: Math.round(sg.step * n * 1e6) / 1e6 } : null;
+  }
+  const relicB = (h, hook) => (h && h.relic && h.relic.hook === hook ? h.relic.bonus : 0);
+
   // A hero's ability tiers, in display order. Most heroes have all four; a kit can leave out green and blue
   // (the roster-expansion heroes have a basic, an ultimate and a passive instead).
   const ALL_TIERS = ['gray', 'green', 'blue', 'ult'];
@@ -108,7 +177,8 @@
   // the preview tuning is 0, so stars change no numbers yet. createBattle passes the same values, so Story and standalone match.
   // glyphs (optional): this hero's saved glyph ranks { glyphId: rank }. Stat glyphs apply once, after level and gear:
   // fractions add step x rank of that stat (no compounding), apen/mpen/dodge add flat rating, crit adds points.
-  function deriveStats(d, level, data, gear, glyphs, glyphDefs, soul) {
+  // relics (optional): this hero's relic ranks { relicId: rank } (Story/Rift only). Class relic stats apply last.
+  function deriveStats(d, level, data, gear, glyphs, glyphDefs, soul, relics, relicDefs) {
     data = data || DEFAULT_DATA;
     const G = data.gear, tier = gear && gear.prestige > 1 ? gear.prestige : 1;
     const ss = soul && soul.star > 1 && soul.bonusPerStar ? 1 + soul.bonusPerStar * (soul.star - 1) : 1;
@@ -139,7 +209,7 @@
       else if (FLAT_GLYPH[k]) st[k] = round(st[k] + o.step * r);
       else st[k] = round(st[k] * (1 + o.step * r));
     }
-    return st;
+    return relics ? relicStats(d, st, relics, relicDefs) : st;
   }
   const mitigate = (def, K) => K / (K + Math.max(0, def));
 
@@ -186,7 +256,9 @@
       const gr = (opts.glyphs || {})[d.id];
       // opts.souls: { stars: { heroId: n }, bonusPerStar } (Soul Stars; neutral when bonusPerStar is 0 or missing)
       const so = opts.souls ? { star: (opts.souls.stars || {})[d.id] || 1, bonusPerStar: opts.souls.bonusPerStar || 0 } : null;
-      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so);
+      // opts.relics: { heroId: { relicId: rank } }, passed by Story and the standalone Rift only (never Arena/Armies)
+      const rr = opts.relics ? opts.relics[d.id] || null : null;
+      const st = deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so, rr, opts.relicDefs);
       const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {
@@ -202,7 +274,7 @@
         shield: 0, shieldT: 0, burnT: 0, burnDps: 0, tauntT: 0, buffT: 0, alive: true,
         armorUpT: 0, armorUp: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, temperUp: 0, hasteT: 0, haste: 0, rallyUp: 0, sureCrits: 0,
         coral: 0, coralT: 0, coralBy: null,
-        sl, pw: {}, bf: {}, sig: sigOf(d, gr, opts.glyphDefs),
+        sl, pw: {}, bf: {}, sig: sigOf(d, gr, opts.glyphDefs), relic: rr ? relicSig(d, rr, opts.relicDefs) : null,
       };
     });
 
@@ -286,6 +358,8 @@
 
   // ---- Helpers -------------------------------------------------------------------
   const living = s => s.heroes.filter(h => h.alive);
+  // lowest HP % living hero; a tie goes to the earlier formation slot
+  const lowestSlot = s => living(s).slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0] || null;
   const emit = (s, e) => { e.t = s.time; s.events.push(e); };
   const note = (s, type, text, extra) => { s.timeline.push(Object.assign({ t: s.time, type, text }, extra || {})); };
   const has = (s, id) => s.heroes.some(h => h.id === id);
@@ -349,6 +423,8 @@
     }
   }
 
+  // Enemy hits that land directly (Rift Burn ticks never come through damageHero). Cinderjaw Buckle trims these.
+  const DIRECT_HIT = { hit: 1, slam: 1, bolt: 1, blast: 1 };
   // o.single: a single-target direct enemy hit (a basic attack, a one-target Rift Bolt, the Crushing Slam): the only
   // kind Hatch Guard intercepts. o.redirected: a hit Hatch Guard already moved (never moved again, no Pal bubble).
   function damageHero(s, h, raw, o) {
@@ -373,6 +449,7 @@
     if (type === 'phys') amt *= mitigate(h.st.armor * (h.armorUpT > 0 ? 1 + h.armorUp : 1), SR.defenseK);
     else if (type === 'magic') amt *= mitigate(h.st.mdef * (h.mdefUpT > 0 ? 1 + h.mdefUp : 1), SR.defenseK);
     if (type === 'phys' && h.hatchT > 0 && h.passive && h.passive.key === 'hardshell') amt *= 1 - h.passive.physCut; // Hard Shell
+    if (h.tauntT > 0 && DIRECT_HIT[o.kind] && relicB(h, 'tauntDirectReduction')) amt *= 1 - relicB(h, 'tauntDirectReduction'); // Cinderjaw Buckle
     amt = round(amt);
     const absorbed = Math.min(h.shield, amt);
     h.shield -= absorbed;
@@ -544,16 +621,20 @@
     },
     barrier(s, h) {
       const amt = round(sigApply(h.sig, 'barrier.amountScale', h.maxHp * 0.3 * h.pw.ult));
-      living(s).forEach(a => { a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, 3); s.stats[h.id].shield += amt; });
+      const secs = 3 + relicB(h, 'barrierDuration'); // Hexglass Lens: this cast's own timer only
+      living(s).forEach(a => { a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, secs); s.stats[h.id].shield += amt; });
     },
-    smash(s, h) { damageBoss(s, h, atkOf(h) * 4 * h.pw.ult, { wardMult: sigApply(h.sig, 'smash.wardDamageScale', 1.5), kind: 'big' }); },
-    flurry(s, h) { const cc = sigApply(h.sig, 'flurry.fixedCritChance', 0.5); for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult, { canCrit: true, critChance: cc, kind: 'big' }); },
-    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult, { kind: 'big' }); },
-    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = sigApply(h.sig, 'hex.duration', s.data.tuning.hexSecs); s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult); },
-    mend(s, h) { living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, sigApply(h.sig, 'mend.healScale', a.maxHp * (h.ult.pct || 0.25) * h.pw.ult)); }); },
+    smash(s, h) { damageBoss(s, h, atkOf(h) * 4 * h.pw.ult * (1 + relicB(h, 'smashHitScale')), { wardMult: sigApply(h.sig, 'smash.wardDamageScale', 1.5), kind: 'big' }); },
+    flurry(s, h) { const cc = sigApply(h.sig, 'flurry.fixedCritChance', 0.5); for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult * (i === 2 ? 1 + relicB(h, 'flurryLastHitScale') : 1), { canCrit: true, critChance: cc, kind: 'big' }); },
+    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult * (i === 4 ? 1 + relicB(h, 'volleyLastHitScale') : 1), { kind: 'big' }); },
+    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = sigApply(h.sig, 'hex.duration', s.data.tuning.hexSecs); s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult + relicB(h, 'hexVulnerabilityPoints')); },
+    mend(s, h) {
+      const rb = relicB(h, 'healLowestOnceScale'), lo = rb ? lowestSlot(s) : null; // Pondkeeper's Cup: picked before any heal lands
+      living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, sigApply(h.sig, 'mend.healScale', a.maxHp * (h.ult.pct || 0.25) * h.pw.ult) * (a === lo ? 1 + rb : 1)); });
+    },
     tide(s, h) {
       const u = h.ult, b = refocus(s);
-      b.tideT = u.secs; b.tideLonger = Math.min(capOf(s, 'tideLonger'), u.longer * h.bf.ult); b.tideWeaker = Math.min(capOf(s, 'tideWeaker'), u.weaker * h.bf.ult);
+      b.tideT = u.secs + relicB(h, 'tideWindowDuration'); b.tideLonger = Math.min(capOf(s, 'tideLonger'), u.longer * h.bf.ult); b.tideWeaker = Math.min(capOf(s, 'tideWeaker'), u.weaker * h.bf.ult);
       if (b.ward) { const cut = round(b.ward.hp * b.tideWeaker); b.ward.hp -= cut; b.ward.max = Math.max(1, b.ward.max); }
       damageBoss(s, h, sigApply(h.sig, 'tide.hitScale', atkOf(h) * u.mult * h.pw.ult), { kind: 'big' });
       if (!s.over) undertow(s, h, h.bf.ult);
@@ -561,11 +642,11 @@
     light(s, h) { // the living ally with the lowest HP %, ties to the earlier slot; recasting moves the mark (no stacking)
       const t = living(s).slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0];
       for (const a of s.heroes) if (a.lightBy === h.id) { a.lightT = 0; a.lightBy = null; }
-      t.lightT = h.ult.secs; t.lightBy = h.id;
+      t.lightT = h.ult.secs + relicB(h, 'lightWindowDuration'); t.lightBy = h.id;
       emit(s, { type: 'fx', fx: 'light-mark', source: h.id, target: t.id });
       return t.id;
     },
-    hatch(s, h) { h.hatchT = h.ult.secs; emit(s, { type: 'fx', fx: 'hatch-ready', source: h.id }); },
+    hatch(s, h) { h.hatchT = h.ult.secs + relicB(h, 'hatchWindowDuration'); emit(s, { type: 'fx', fx: 'hatch-ready', source: h.id }); },
     strings(s, h) {
       const e = stringsTarget(s); // useUlt checked there is one before spending energy
       for (const x of s.enemies) if (x.strBy === h.id) { x.strT = 0; x.strBy = null; }
@@ -575,7 +656,7 @@
       return e.eid;
     },
     rally(s, h) {
-      living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = sigApply(h.sig, 'rally.attackBuffDuration', 5); a.rallyUp = 0.15 * h.bf.ult; });
+      living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = sigApply(h.sig, 'rally.attackBuffDuration', 5); a.rallyUp = 0.15 * h.bf.ult + relicB(h, 'rallyAttackPoints'); });
     },
   };
   // A signature's exact number at a rank, for the Glyphs tab and ability tooltips. Same bases as ULTS / SKILLS above
@@ -603,6 +684,33 @@
     const bf = { ult: 1 + K.buffPerLevel * (lv('ult') - 1), blue: 1 + K.buffPerLevel * (lv('blue') - 1) };
     const S = SIG_BASE[p.sig.hook], sig = sigOf(d, { [p.sig.id]: rank }, G);
     return { label: S.label, unit: S.unit, value: sigApply(sig, p.sig.hook, S.base(d, st, pw, bf, data)) };
+  }
+  // A signature relic's exact number at a rank: the same bases as the ULTS code above (a test checks these against
+  // real casts), after this hero's signature glyph where the two touch the same number. Before Pal bonuses, temporary
+  // buffs and enemy defense. unit: 's' seconds, '%' fraction, 'n' damage before defense.
+  const RELIC_BASE = {
+    tauntDirectReduction: { label: 'Direct hits taken while taunting', unit: '%', val: (b) => 1 - b },
+    barrierDuration: { label: 'Hold the Line shields last', unit: 's', val: (b) => 3 + b },
+    smashHitScale: { label: 'Drop the Anvil hit (before defense)', unit: 'n', val: (b, d, st, pw) => (d.dmg === 'phys' ? st.patk : st.matk) * 4 * pw.ult * (1 + b) },
+    flurryLastHitScale: { label: 'Third cut (before defense)', unit: 'n', val: (b, d, st, pw) => (d.dmg === 'phys' ? st.patk : st.matk) * 1.6 * pw.ult * (1 + b) },
+    volleyLastHitScale: { label: 'Fifth arrow (before defense)', unit: 'n', val: (b, d, st, pw) => (d.dmg === 'phys' ? st.patk : st.matk) * 0.9 * pw.ult * (1 + b) },
+    hexVulnerabilityPoints: { label: 'Evil Eye: marked enemy takes more damage', unit: '%', val: (b, d, st, pw, bf, data) => Math.min(data.skills.caps.hexVuln, data.tuning.hexVuln * bf.ult + b) },
+    healLowestOnceScale: { label: 'Heal on the lowest-health ally (of their max HP)', unit: '%', val: (b, d, st, pw, bf, data, gs) => sigApply(gs, 'mend.healScale', (d.ult.pct || 0.25) * pw.ult) * (1 + b) },
+    rallyAttackPoints: { label: 'War Beat attack buff', unit: '%', val: (b, d, st, pw, bf) => 0.15 * bf.ult + b },
+    tideWindowDuration: { label: 'Abyssal Tide window lasts', unit: 's', val: (b, d) => d.ult.secs + b },
+    lightWindowDuration: { label: 'Keep the Light waits for a hit', unit: 's', val: (b, d) => d.ult.secs + b },
+    hatchWindowDuration: { label: 'Hatch Guard stays ready', unit: 's', val: (b, d) => d.ult.secs + b },
+    redirectDamagePoints: { label: 'Redirected attack hits for (of its damage)', unit: '%', val: (b, d) => (b ? Math.min(1, d.ult.mult + b) : d.ult.mult) },
+  };
+  // st: deriveStats output; sl: skill levels; glyphs: this hero's glyph ranks (for a glyph on the same number)
+  function relicPreview(d, st, sl, rank, glyphs, RD, data, G) {
+    data = data || DEFAULT_DATA;
+    const p = relicProfile(d, RD), sg = p && p.slots.find(x => x.kind === 'signature');
+    if (!sg || !sg.available || !RELIC_BASE[sg.hook]) return null;
+    const K = data.skills, lv = t => Math.max(1, Math.min(K.max, ((sl || {})[t] | 0) || 1));
+    const pw = { ult: 1 + K.powerPerLevel * (lv('ult') - 1) }, bf = { ult: 1 + K.buffPerLevel * (lv('ult') - 1) };
+    const R = relicSig(d, { [sg.id]: rank }, RD), B = RELIC_BASE[sg.hook];
+    return { label: B.label, unit: B.unit, value: B.val(R ? R.bonus : 0, d, st, pw, bf, data, sigOf(d, glyphs, G)) };
   }
   // The hero's attack for their damage type, with temporary buffs
   const atkOf = h => (h.dmg === 'phys' ? h.st.patk * (h.temperT > 0 ? 1 + h.temperUp : 1) : h.st.matk) * (h.buffT > 0 ? 1 + h.rallyUp : 1);
@@ -933,7 +1041,8 @@
         emit(s, { type: 'attack', source: b.eid, target: to.eid, forced: true, from: target.id });
         emit(s, { type: 'fx', fx: 'strings-pull', source: b.eid, target: to.eid, by: by.id });
         note(s, 'strings', `${b.name}'s attack was pulled into ${to.name}.`, { good: true });
-        damageFoeByFoe(s, b, to, raw * by.ult.mult, by.id);
+        const share = relicB(by, 'redirectDamagePoints') ? Math.min(1, by.ult.mult + relicB(by, 'redirectDamagePoints')) : by.ult.mult; // Scarlet Spool
+        damageFoeByFoe(s, b, to, raw * share, by.id);
         if (b.alive && by.passive && by.passive.key === 'loosethread') { b.threadT = by.passive.secs; b.threadSlow = by.passive.slow; }
         return;
       }
@@ -1103,7 +1212,7 @@
       wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
+  const api = { tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, RELIC_HOOKS, RELIC_BASE, relicProfile, relicRanksFor, relicStats, relicSig, relicPreview, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
