@@ -8,6 +8,7 @@
   const DEFAULT_GLYPHS = NODE ? require('./glyphs.js') : root.HU_GLYPHS;
   const DEFAULT_RELICS = NODE ? require('./relics.js') : root.HU_RELICS;
   const SF = NODE ? require('./soulforge.js') : root.HU_SOULFORGE; // hero ownership and Soul Stars
+  const AW = NODE ? require('./awakening.js') : root.HU_AWAKENING; // Awakening tracks (save.awakening)
   const KEY = 'heros-unite-save-v1';
   // A copy of the raw save from before the class-gear migration, written once and never overwritten.
   const BACKUP_KEY = 'heros-unite-save-v1-backup-before-class-gear';
@@ -418,9 +419,9 @@
       if (needsGearMigration(s)) {
         // keep the untouched original first; the migrated save is only written by the next store()
         try { if (!storage.getItem(BACKUP_KEY)) storage.setItem(BACKUP_KEY, raw); } catch (e) { /* full storage: migrate anyway, nothing is lost */ }
-        return migrateSouls(migrateGear(Object.assign(newSave(), s, { gearV: s.gearV | 0 })), s);
+        return AW.migrate(migrateSouls(migrateGear(Object.assign(newSave(), s, { gearV: s.gearV | 0 })), s), s);
       }
-      return migrateSouls(Object.assign(newSave(), s), s);
+      return AW.migrate(migrateSouls(Object.assign(newSave(), s), s), s); // Awakening: an old v1 block moves once to v2
     } catch (e) { return newSave(); }
   }
 

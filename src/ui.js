@@ -9,7 +9,7 @@
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const heroDef = id => D.heroes.find(h => h.id === id);
   const nm = E.nameOf;
-  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD;
+  const SF = window.HU_SOULFORGE, SR = window.HU_SOUL_RULES, AR = window.HU_ARENA, AM = window.HU_ARMIES, OW = window.HU_OUTWORLD, AW = window.HU_AWAKENING, ON = window.HU_ONBOARD;
   // Soulforge art: inlined by the bundle (HU_SOUL_PICS), else the files under assets/soulforge/
   // keys: backdrop, charge, singleShard, featuredShardStack (soulforge-rules.json "assets")
   const sfPic = k => (window.HU_SOUL_PICS && window.HU_SOUL_PICS[k]) || SR.assets[k];
@@ -43,6 +43,7 @@
   P.store(store, save);
   let storyCtx = null; // { mid, token } while the team screen / battle / result belong to a Story mission
   let owCtx = null; // { attempt, dev } while the battle / result belong to an Outworld fight
+  let pgCtx = null; // { attempt } while the battle / result belong to the onboarding prologue (loaned heroes)
   let spNextIn = 0;
   function tickSp() { const r = P.tickSkillPoints(save, Date.now(), D); save = r.save; spNextIn = r.nextIn; P.store(store, save); }
   tickSp();
@@ -54,7 +55,7 @@
   let introUntil = 0, B = null, refs = null, running = false, paused = false, speed = 1, auto = false, acc = 0, lastTs = 0, resetArmed = false;
 
   function show(id) {
-    ['hub', 'outworld', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
+    ['hub', 'onboard', 'outworld', 'story', 'quests', 'soulforge', 'arenaLobby', 'arenaSetup', 'arenaFight', 'armies', 'armySetup', 'armyResult', 'inventory', 'heroes', 'hero', 'squad', 'battle', 'result'].forEach(s => { $(s).hidden = s !== id; });
     window.scrollTo(0, 0);
     townVideo();
   }
@@ -96,15 +97,22 @@
   // Relics count only for owned heroes, as in battle. relics: undefined = the saved ranks, null = none (Arena/Armies).
   const relicsOf = id => (SF.owns(save, id, D) ? P.relicRanks(save, id, D) : {});
   // skin: undefined = the equipped skin's saved bonus (owned heroes), null = none (Arena/Armies). Same call as battle.
-  const statsOf = (d, lv, glyphs, relics, skin) => E.skinStats(E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 }, relics === undefined ? relicsOf(d.id) : relics), skin === undefined ? OW.skinBonus(save, d.id, D) : skin);
+  // Awakening stat nodes count only for owned heroes, as in battle. aw: undefined = the saved nodes, null = none
+  // (Arena/Armies), or a { stat: fraction } map (the Awakening tab's before/after).
+  const awOf = id => (SF.owns(save, id, D) ? AW.statFractions(save, id) : {});
+  const statsOf = (d, lv, glyphs, relics, skin, aw) => E.awStats(E.skinStats(E.deriveStats(d, lv, D, P.gearOf(save, d.id), glyphs || glyphsOf(d.id), undefined, { star: SF.starOf(save, d.id, D) || 1, bonusPerStar: SR.previewTuning.soulStatBonusPerStar || 0 }, relics === undefined ? relicsOf(d.id) : relics), skin === undefined ? OW.skinBonus(save, d.id, D) : skin), aw === undefined ? awOf(d.id) : aw);
   // sk: skill levels above 1, summed over the kit (default: read from the save)
   function powerOf(d, st, sk) {
     const atk = d.dmg === 'phys' ? st.patk : st.matk;
     if (sk == null) sk = P.TIERS.filter(t => d[t]).reduce((a, t) => a + P.skillLevel(save, d.id, t) - 1, 0);
     return Math.round(st.hp * 0.5 + atk * 12 / d.aspd + (st.armor + st.mdef) * 2 + (st.apen + st.mpen + st.dodge) + st.crit * 20 + sk * 25);
   }
-  // pvp: without relics or skins (Arena and Armies fight without them)
-  function heroPower(d, pvp) { return powerOf(d, statsOf(d, P.heroProgress(save, d.id).level, undefined, pvp ? null : undefined, pvp ? null : undefined)); }
+  // PvE Power shown on screens: the stat-derived score, plus the learned Awakening passives' display-only weights
+  // (+6% / +10%, additive). Never used by a fight, a reward or matchmaking.
+  const awWeight = id => (SF.owns(save, id, D) ? AW.powerWeight(save, id, D) : 0);
+  const pvePower = (d, st) => Math.round(powerOf(d, st) * (1 + awWeight(d.id)));
+  // pvp: without relics, skins or Awakening (Arena and Armies fight without them)
+  function heroPower(d, pvp) { const st = statsOf(d, P.heroProgress(save, d.id).level, undefined, pvp ? null : undefined, pvp ? null : undefined, pvp ? null : undefined); return pvp ? powerOf(d, st) : pvePower(d, st); }
 
   function toggleHero(id) {
     const i = sel.lineup.findIndex(p => p.id === id);
@@ -403,8 +411,8 @@
     save.lastLineup = sel.lineup.map(p => ({ id: p.id, row: p.row })); save.lastPal = sel.palId;
     const palBond = bondOf(); if (palBond) save.lastBond = palBond;
     P.store(store, save);
-    owCtx = null;
-    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), relics: P.relicsForBattle(save, D), skins: OW.skinsForBattle(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
+    owCtx = null; pgCtx = null;
+    B = E.createBattle({ lineup: sel.lineup, palId: sel.palId, palLevels: P.palLevelsOf(save, D), glyphs: P.glyphsAll(save, D), relics: P.relicsForBattle(save, D), skins: OW.skinsForBattle(save, D), awakening: AW.forBattle(save, D), levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), souls: soulOpts(), tier: sel.tier, seed, encounter, palBond });
     beginBattle();
   }
   // The battle screen for whatever B is (Story, Rift or Outworld)
@@ -1036,6 +1044,7 @@
               burst(t.x, t.y + t.w * 0.2, '#ff4f9a', t.w * 1.8, 560); ring(t.x, t.y + t.w * 0.3, '#ff4f9a', t.w * 2, 600); shake(16);
             }, dur(430));
           } else if (ev.fx === 'curtain') floater(fs, 'Delayed!', 'skn blue');
+          else if (ev.fx === 'aw') { const at = ev.target || ev.source, c = centerOf(at); if (c) ring(c.x, c.y, '#9df0c0', c.w, 500); floater(at, ev.name, 'skn aw'); } // an Awakening passive fired
           else if (ev.fx === 'guard-up') { const t = centerOf(ev.target || fs); if (t) ring(t.x, t.y, '#6be0cc', t.w * 1.2, 650); }
           else if (ev.fx === 'guard-break' && bc) { burst(bc.x, bc.y, '#bff6ee', bc.w, 450);
           } else if (ev.fx === 'enrage' && bc) { ring(bc.x, bc.y, '#ff2d55', bc.w * 1.4, 900); shake(6); }
@@ -1225,6 +1234,10 @@
   $('retreatBtn').addEventListener('click', () => $('quitBtn').click());
   $('quitBtn').addEventListener('click', () => {
     running = false;
+    if (pgCtx) { // leaving the prologue: the attempt closes, nothing is paid; try again any time
+      const r = ON.abandon(save, pgCtx.attempt.id); if (r.ok) { save = r.save; P.store(store, save); }
+      pgCtx = null; toast('Left the prologue. Nothing lost: try again any time.'); return openOnboard();
+    }
     if (owCtx) { // giving up an Outworld fight: the attempt closes, rank and Veilstones stay as they were
       if (!owCtx.dev) { const r = OW.abandon(save, owCtx.attempt.id); if (r.ok) { save = r.save; P.store(store, save); } }
       owCtx = null; toast('Gave up. Rank and Veilstones unchanged.'); return openOutworld();
@@ -1251,6 +1264,8 @@
     if (!B.over || !$('result').hidden || $('battle').hidden) return;
     running = false;
     const rep = E.analyze(B);
+    $('rSame').hidden = false; $('rChange').textContent = 'Change lineup'; // the prologue and Outworld relabel these
+    if (pgCtx) return pgEnd(rep);
     if (owCtx) return owEnd(rep);
     if (storyCtx) return storyEnd(rep);
     $('rStory').hidden = true; $('rNext').hidden = true; $('rMap').hidden = true;
@@ -1290,9 +1305,9 @@
     // standalone Rift fights pay XP only: gear comes from Story missions
   }
 
-  $('rSame').addEventListener('click', () => (owCtx ? owStart(owCtx.dev, B.seed) : startBattle(B.seed)));
-  $('rNew').addEventListener('click', () => (owCtx ? owStart(owCtx.dev) : startBattle()));
-  $('rChange').addEventListener('click', () => { if (owCtx) { owCtx = null; return openOutworld(); } show('squad'); renderSquad(); });
+  $('rSame').addEventListener('click', () => (pgCtx ? startPrologue(B.seed) : owCtx ? owStart(owCtx.dev, B.seed) : startBattle(B.seed)));
+  $('rNew').addEventListener('click', () => (pgCtx ? (pgCtx.paid ? (pgCtx = null, openOnboard()) : startPrologue()) : owCtx ? owStart(owCtx.dev) : startBattle()));
+  $('rChange').addEventListener('click', () => { if (pgCtx) { pgCtx = null; return openOnboard(); } if (owCtx) { owCtx = null; return openOutworld(); } show('squad'); renderSquad(); });
 
   // ---- Town hub --------------------------------------------------------------------------
   const QUIPS = ['The rift is open again. Someone left it on.', 'Krylex has four eyes and all of them are on you.',
@@ -1309,7 +1324,7 @@
     $('hubGold').textContent = fmt(save.gold || 0);
     $('hubVeil').textContent = fmt(OW.veilstones(save));
     energyTick(true);
-    questBadge(); sfBadge();
+    questBadge(); sfBadge(); obBanner();
   }
   // ---- Player profile (cosmetic: name, avatar, frame) ----
   const profPic = p => (window.HU_PROFILE_PICS && HU_PROFILE_PICS[p]) || p;
@@ -1393,7 +1408,76 @@
     const f = e.target.closest('[data-frame]'); if (!f) return;
     setProf({ frame: f.dataset.frame }); renderProfile(); $('profFrames').querySelector(`[data-frame="${f.dataset.frame}"]`).focus();
   });
-  function goHub() { running = false; storyCtx = null; qReturn = null; show('hub'); renderHub(); }
+  // ---------------- Onboarding (proposed): prologue with loaned starters, then "Recruit your team" (onboarding.js) ----
+  function obBanner() {
+    const need = ON.needed(save, D), rec = ON.recruitPending(save, D), b = $('obBanner');
+    b.hidden = !(need || rec);
+    b.textContent = need ? '⚔ Start here: the Prologue' : rec ? `★ Recruit your team (${ON.recruits(save, D).filter(h => !h.owned && h.ready).length} ready)` : '';
+  }
+  function openOnboard() { running = false; storyCtx = null; owCtx = null; pgCtx = null; show('onboard'); renderOnboard(); const f = $('obBody').querySelector('#obStart, [data-recruit]:not([aria-disabled]), #obDone'); if (f) f.focus({ preventScroll: true }); }
+  function renderOnboard() {
+    const o = ON.stateOf(save), team = ON.team(), seq = SF.soulsOf(save, D).seq;
+    const face = id => `<span class="ob-face">${S.svg(id, 'face', true)}</span>`;
+    if (!o.granted) {
+      if (!ON.needed(save, D)) { $('obBody').innerHTML = '<h2 class="ribbon" id="obTitle">Prologue</h2><p class="ob-p">Your squad already has heroes, so there’s no prologue to play.</p><button class="ob-go" id="obDone">To town</button>'; return; }
+      $('obBody').innerHTML = `<h2 class="ribbon" id="obTitle">Prologue: Borrowed Blades</h2>
+        <p class="ob-p">You don’t have a team yet. Five heroes lend you their blades for one fight. Win it and each of them leaves you <b>${ON.grantAmount()} of their Soul Shards</b>: exactly enough to recruit them for real.</p>
+        <ul class="ob-team">${team.map(id => `<li>${face(id)}<b>${esc(nm(heroDef(id)))}</b><small>${esc(heroDef(id).role)} · loaned</small></li>`).join('')}</ul>
+        <p class="ob-note">Loaned heroes fight at level 1 with no gear, only in this fight. They don’t join your roster until you recruit them. Free: losing or leaving costs nothing, and you can retry as often as you like. The reward pays once.</p>
+        <button class="ob-go" id="obStart">Start the prologue</button>
+        <p class="ob-note">${o.seq ? `Attempts so far: ${o.seq}.` : ''} Three short waves. Auto (A) plays the ults for you if you like.</p>`;
+      return;
+    }
+    const rs = ON.recruits(save, D), left = rs.filter(h => !h.owned);
+    $('obBody').innerHTML = `<h2 class="ribbon" id="obTitle">${left.length ? 'Recruit your team' : 'Your team is ready'}</h2>
+      <p class="ob-p">${left.length ? `Each unlock spends exactly ${ON.grantAmount()} of that hero’s own Soul Shards and recruits them at 1★: the same Unlock as the Soulforge and the hero pages.` : 'All five are recruited. Take them into your first Story mission.'}</p>
+      <ul class="ob-team ob-rec">${rs.map(h => { const d = heroDef(h.id);
+        return `<li class="${h.owned ? 'own' : ''}">${face(h.id)}<b>${esc(nm(d))}</b>${shardBar(h.id)}
+          ${h.owned ? `<span class="ob-done">Recruited · ${h.star}★</span>` : `<button class="ob-un" data-recruit data-hero="${esc(h.id)}" data-seq="${seq}" ${h.ready ? '' : 'aria-disabled="true"'} aria-label="Unlock ${esc(nm(d))}: spend ${fmt(h.next)} of ${fmt(h.shards)} Soul Shards">Unlock · ${fmt(h.next)} shards</button>`}</li>`; }).join('')}</ul>
+      <p class="ob-note">${left.length ? 'You can leave and come back: unspent shards stay banked. The town banner, the Soulforge and each hero’s page all lead back here.' : ''}</p>
+      <div class="ob-row">${left.length ? '<button class="ob-go ghost" id="obDone">Later: to town</button>' : '<button class="ob-go" id="obStory">First Story mission</button><button class="ob-go ghost" id="obDone">To town</button>'}</div>`;
+  }
+  function startPrologue(seed) {
+    const disk = diskSave(); if (disk) save = disk; // another tab may already have won it
+    const r = ON.startAttempt(save, { data: D, seed });
+    if (!r.ok) { openOnboard(); return toast(r.reason === 'granted' ? 'The prologue already paid out: recruit your team.' : 'You already have heroes, so the prologue is closed.'); }
+    if (!P.store(store, r.save)) { openOnboard(); return toast('Couldn’t save, so the prologue didn’t start. Free up browser storage and try again.'); }
+    save = r.save; storyCtx = null; owCtx = null; pgCtx = { attempt: r.attempt, paid: false };
+    B = E.createBattle(ON.battleOpts(r.attempt, D));
+    beginBattle();
+  }
+  // The prologue is over: settle once against the stored save (pays only on a real win, only once per save).
+  function pgEnd(rep) {
+    const a = pgCtx.attempt, base = diskSave() || save;
+    const r = ON.settle(base, a.id, { win: rep.win, endReason: B.endReason }, { data: D, at: Date.now() });
+    let note;
+    if (r.ok && P.store(store, r.save)) { save = r.save; pgCtx.paid = !!r.paid;
+      note = r.paid ? `Each of the five left you ${ON.grantAmount()} Soul Shards. Nobody is recruited yet: recruit them next.` : r.reason === 'granted' ? 'The prologue already paid out once, so this win pays nothing more.' : 'No reward this time. Losses cost nothing: try again.'; }
+    else if (r.ok) note = 'Couldn’t save the result, so nothing was paid. Free up browser storage and try again.';
+    else { save = base; note = 'This prologue fight was already settled, so it pays nothing more.'; }
+    $('rStory').hidden = true; $('rNext').hidden = true; $('rMap').hidden = true;
+    $('rSame').hidden = pgCtx.paid; $('rSame').textContent = 'Same seed';
+    $('rNew').textContent = pgCtx.paid ? 'Recruit your team' : 'Try again'; $('rChange').textContent = 'Prologue';
+    $('rTitle').textContent = rep.win ? 'Victory' : 'Defeat';
+    $('rTitle').parentElement.classList.toggle('loss', !rep.win);
+    $('rHead').textContent = `Prologue. ${rep.headline}`;
+    $('rUnlock').hidden = false; $('rUnlock').textContent = note;
+    $('rTipLabel').textContent = rep.win ? 'What went right' : 'What would have changed it';
+    $('rTip').textContent = rep.tip;
+    resultDetails(rep, { gains: [] });
+    $('rXp').innerHTML = '<p class="hp-note">Loaned heroes: no XP, gear, records, quests or Story progress. Only the one-time shard reward.</p>';
+    $('rSeed').textContent = `Seed ${B.seed}.`;
+    show('result');
+    (pgCtx.paid ? $('rNew') : $('rSame')).focus();
+  }
+  $('onboard').addEventListener('click', e => {
+    if (e.target.closest('#obStart')) return startPrologue();
+    const u = e.target.closest('[data-recruit]'); if (u) return doStarUp(u);
+    if (e.target.closest('#obStory')) return openStory();
+    if (e.target.closest('#obDone')) return goHub();
+  });
+  $('obBanner').addEventListener('click', openOnboard);
+  function goHub() { running = false; storyCtx = null; qReturn = null; pgCtx = null; show('hub'); renderHub(); }
   $('goRift').addEventListener('click', () => { show('squad'); renderSquad(); });
   // ---------------- Outworld: three ranked bosses (outworld.js rules, engine.js fight) ----------------
   // Art: inlined by the bundle (HU_OW_PICS, keyed by path), else the files under assets/outworld/
@@ -1416,7 +1500,7 @@
     return owSel.lineups[bossId];
   }
   function openOutworld() {
-    owCtx = null; running = false;
+    owCtx = null; pgCtx = null; running = false;
     if (!owSel.boss) { const ids = OW.bossIds(); owSel.boss = ids.find(id => OW.status(save, id, D).playable) || 'stormkite'; }
     show('outworld'); renderOutworld();
   }
@@ -1617,7 +1701,7 @@
         <p class="gl-kind">Bonus stat: <b>${esc(lab)}</b>${cur.skin.fallbackStat ? ' (default until this hero’s skin stat is set)' : ''} · +${skPct(OW.skinPct(1))} of ${esc(nm(d))}’s ${esc(lab)} per level, ${skPct(OW.skinPct(cur.max))} at level ${cur.max}.</p>
         <p class="gl-ch"><span>Current bonus</span><b>+${skPct(cur.owned ? cur.pct : 0)} ${esc(lab)}</b> <small class="sk-x">(${statVal(cur.stat, base[cur.stat])} → ${statVal(cur.stat, st0[cur.stat])})</small></p>
         ${maxed ? '' : `<p class="gl-ch"><span>Next level</span><b>${statVal(cur.stat, st0[cur.stat])}</b> → <b class="up">${statVal(cur.stat, st1[cur.stat])}</b> <small class="sk-x">(+${skPct(cur.nextPct - cur.pct)} ${esc(lab)}${st1[cur.stat] === st0[cur.stat] ? ', rounds to no visible change at this stat' : ''}${cur.owned ? '' : ', preview'})</small></p>`}
-        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>
+        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(pvePower(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(pvePower(d, st1))}</b>`}</p>
         <p class="rl-modes">Skin bonuses work in Outworld, Story and the Rift. Arena and Armies ignore them. Only the equipped skin counts.</p>
         <div class="gl-buy"><button class="trainb" id="skBuy" data-hero="${esc(d.id)}" data-skin="${esc(cur.skinId)}" data-level="${cur.level}" ${cur.why ? 'aria-disabled="true"' : ''} aria-describedby="skWhy"
           aria-label="${maxed ? `${esc(cur.skin.name)}: maximum level` : `Level ${esc(cur.skin.name)} to ${cur.level + 1} for ${fmt(cur.cost)} Veilstones. You have ${fmt(cur.balance)}.`}">${maxed ? 'Max level' : `Level up → ${cur.level + 1} · ${veil()} ${fmt(cur.cost)}`}</button>
@@ -1649,8 +1733,8 @@
     ['skills', 'Skills'], ['stats', 'Stats'],
     ['gear', 'Gear'],
     ['glyphs', 'Glyphs'],
-    ['runes', 'Runes', 'Five sockets, one per stat that matters for this hero. Runes level up with rune dust earned from dailies. Small, steady gains that let you lean a hero toward damage or toughness.'],
     ['relic', 'Relics'],
+    ['awaken', 'Awakening'],
     ['skins', 'Skins'],
   ];
   // ---- Gear UI ----
@@ -1799,7 +1883,7 @@
         <p class="hp-note">Power doesn’t count signature glyphs: this is their exact effect on ${esc(o.ability)}, at its current skill level, before Pal bonuses and enemy defense.</p>` : '<p class="hp-note">Not available in this build yet.</p>';
     } else {
       change = `<p class="gl-ch"><span>${esc(STATLABEL[o.stat] || o.stat)}</span><b>${statVal(o.stat, st0[o.stat])}</b>${maxed ? '' : ` → <b class="up">${statVal(o.stat, st1[o.stat])}</b>`}</p>
-        <p class="gl-ch"><span>Power</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>`;
+        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(pvePower(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(pvePower(d, st1))}</b>`}</p>`;
     }
     const why = cur.why ? WHY[cur.why](cur) : '';
     const bg = glyphPic(GLY.backdrop);
@@ -1862,7 +1946,7 @@
       const rk = P.relicRanks(save, d.id, D), r0 = SF.owns(save, d.id, D) ? rk : {}, r1 = Object.assign({}, r0, { [r.id]: Math.min(cur.rank + 1, cur.cap) });
       const st0 = statsOf(d, lv, undefined, r0), st1 = statsOf(d, lv, undefined, r1);
       change = `<p class="gl-ch"><span>${esc(lab)}</span><b>${statVal(r.stat, st0[r.stat])}</b>${maxed ? '' : ` → <b class="up">${statVal(r.stat, st1[r.stat])}</b>`}</p>
-        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(powerOf(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(powerOf(d, st1))}</b>`}</p>`;
+        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(pvePower(d, st0))}</b>${maxed ? '' : ` → <b class="up">${fmt(pvePower(d, st1))}</b>`}</p>`;
     }
     const why = cur.why ? RL_WHY[cur.why](cur) : '';
     const desc = r.kind === 'signature' ? r.description : `Passive. ${relicPer(r)}.`;
@@ -1898,11 +1982,126 @@
     toast(`${name} is now rank ${r.rank} (−${fmt(r.cost)} Gold).`);
     const again = $('rlBuy'); if (again) again.focus();
   }
+  // ---- Awakening: five pages, 20 nodes, bought strictly in order with Gold (awakening.js) ----
+  const awPic = src => (src && window.HU_AW_PICS && HU_AW_PICS[src]) || src;
+  const AWR = AW.rules();
+  const TIER_LABEL = { gray: 'Basic', green: 'Green skill', blue: 'Blue skill', ult: 'Ultimate' };
+  const AW_MODES = 'Counts in Story, the Rift and Outworld. Off in Arena and Armies (and their practice), as before.';
+  let awSel = { hero: null, page: 1, node: null }, awLock = 0;
+  const awPct = f => `${Math.round(f * 1000) / 10}%`;
+  const awLabel = n => (n.kind === 'passive' ? n.name : `+${awPct(n.fraction)} ${STATLABEL[n.stat] || n.stat}`);
+  function awPageState(p, st, lv) {
+    if (p.complete) return { cls: 'done', text: 'Complete' };
+    if (lv < p.minHeroLevel) return { cls: 'locked', text: `Locked · Level ${p.minHeroLevel}` };
+    return { cls: 'open', text: `${p.done} / ${p.total} learned` };
+  }
+  const AW_WHY = {
+    learned: () => 'Already learned.',
+    'not-owned': () => `${nm(heroDef(heroId))} is locked. Recruit them with Soul Shards first; until then you can only preview.`,
+    unavailable: () => 'Unavailable: the linked ability no longer matches this passive, so it can’t be learned or applied. Reported for review.',
+    'not-next': i => { const nx = AW.nextOf(save, i.hero); return nx ? `Learn node ${nx.order} (${awLabel(nx)}) first. Nodes go strictly in order.` : 'Every node is learned.'; },
+    level: i => `Needs hero level ${i.node.minHeroLevel} (yours: ${i.level}).`,
+    'bad-cost': () => 'This node has no valid cost in the rules file, so it can’t be bought.',
+    'no-gold': i => `Needs ${fmt(i.cost)} Gold; you have ${fmt(i.gold)}. Story pays Gold.`,
+  };
+  function heroAwakenTab(d, lv) {
+    const st = AW.heroState(save, d.id, D);
+    if (!st.available) return `<div class="aw-wrap aw-none"><h3 class="hp-h">Awakening</h3><p class="hp-note">Awakening coming later for ${esc(nm(d))}.</p></div>`;
+    const nodes = AW.nodes(d.id);
+    if (awSel.hero !== d.id) { const p = st.openPage, nx = st.next; awSel = { hero: d.id, page: p, node: nx && nx.page === p ? nx.id : nodes.find(n => n.page === p).id }; }
+    const page = st.pages.find(p => p.number === awSel.page) || st.pages[0];
+    const here = nodes.filter(n => n.page === page.number);
+    if (!here.some(n => n.id === awSel.node)) awSel.node = (st.next && st.next.page === page.number ? st.next : here[0]).id;
+    const sel = nodes.find(n => n.id === awSel.node), info = AW.nodeInfo(save, d.id, sel.id, D), owned = SF.owns(save, d.id, D);
+    const tabs = st.pages.map(p => { const ps = awPageState(p, st, lv), on = p.number === page.number;
+      return `<button class="aw-pt ${ps.cls}${on ? ' on' : ''}" data-awpage="${p.number}" aria-pressed="${on}"${on ? ' aria-current="page"' : ''} aria-label="Page ${p.number}, ${esc(p.label)}: ${esc(ps.text)}${on ? ', viewing' : ''}">
+        <b>${String(p.number).padStart(2, '0')} ${esc(p.label)}</b><small>${on ? 'Viewing · ' : ''}${esc(ps.text)}</small></button>`; }).join('');
+    // the trail: this page's nodes in order, on one connected path (positions are display only)
+    const pts = here.map((n, i) => ({ n, x: 16 + (here.length > 1 ? (72 * i) / (here.length - 1) : 36), y: i % 2 ? 34 : 62 }));
+    const line = [{ x: 5, y: 80 }].concat(pts).map(q => `${q.x},${q.y}`).join(' ');
+    const nodeState = n => (st.learned.has(n.id) ? 'learned' : st.next && st.next.id === n.id ? 'nx' : 'future'); // not 'next': the battle HUD hides .next on phones
+    const trail = pts.map(({ n, x, y }) => { const ns = nodeState(n), ms = n.kind === 'passive', live = !ms || AW.passiveOk(d.id, n, D);
+      const stateTxt = ns === 'learned' ? 'learned' : ns === 'nx' ? 'next to learn' : 'not learned yet';
+      return `<li class="aw-n ${ns}${ms ? ' ms' : ''}${n.id === sel.id ? ' on' : ''}${live ? '' : ' off'}" style="--x:${x}%;--y:${y}%">
+        <button class="aw-nb" data-awnode="${esc(n.id)}" aria-pressed="${n.id === sel.id}" aria-label="Node ${n.order} of ${st.total}: ${esc(awLabel(n))}${ms ? ', passive milestone' : ''}, ${stateTxt}${live ? '' : ', unavailable'}">
+          <small class="aw-no">${String(n.order).padStart(2, '0')}</small><span class="aw-ic"><img src="${esc(awPic(n.icon))}" alt="" draggable="false"></span>
+          <span class="aw-lb">${esc(awLabel(n))}${ns === 'learned' ? ' <i aria-hidden="true">✓</i>' : ''}</span></button></li>`; }).join('');
+    const miles = st.passives.map(p => `<li class="${p.learned ? 'on' : ''}${p.live ? '' : ' off'}"><b>${p.node.order}</b> · ${esc(p.node.name)} <small>${!p.live ? 'unavailable' : p.learned ? 'active' : `page ${p.node.page}`}</small></li>`).join('');
+    // the right panel: the selected node, exact cost and requirements, from the same rules the purchase checks
+    let body;
+    if (sel.kind === 'stat') {
+      const now = st.stats, add = info.learned ? now : Object.assign({}, now, { [sel.stat]: Math.round(((now[sel.stat] || 0) + sel.fraction) * 10000) / 10000 });
+      const without = info.learned ? Object.assign({}, now, { [sel.stat]: Math.round(((now[sel.stat] || 0) - sel.fraction - (st.legacy[sel.id] || 0)) * 10000) / 10000 }) : now;
+      const a = statsOf(d, lv, undefined, undefined, undefined, owned ? without : {}), b = statsOf(d, lv, undefined, undefined, undefined, owned ? add : { [sel.stat]: sel.fraction });
+      const same = a[sel.stat] === b[sel.stat], leg = st.legacy[sel.id];
+      body = `<p class="gl-eff">${info.learned ? 'Learned: ' : ''}+${awPct(sel.fraction)} ${esc(STATLABEL[sel.stat])}${leg ? ` <span class="aw-leg">+${awPct(leg)} legacy credit</span>` : ''}, permanent, for ${esc(nm(d))} only.</p>
+        <p class="gl-ch"><span>${esc(STATLABEL[sel.stat])}</span><b>${statVal(sel.stat, a[sel.stat])}</b> → <b class="up">${statVal(sel.stat, b[sel.stat])}</b>${info.learned ? ' <small>(without → with this node)</small>' : ''}</p>
+        ${same ? `<p class="hp-note">+${awPct(sel.fraction + (leg || 0))} is real but rounds to no visible change at this level.</p>` : ''}
+        <p class="gl-ch"><span>${esc(STATLABEL[sel.stat])} from Awakening</span><b>+${awPct(now[sel.stat] || 0)}</b>${info.learned ? '' : ` → <b class="up">+${awPct(add[sel.stat])}</b>`}</p>
+        <p class="hp-note">Nodes on the same stat add up once (never compounded), on top of gear, Glyphs, Relics and Skins, before Pals and buffs.</p>
+        <p class="gl-ch"><span>Power (PvE)</span><b>${fmt(pvePower(d, a))}</b> → <b class="up">${fmt(pvePower(d, b))}</b></p>`;
+    } else {
+      const ab = d[sel.abilityTier], live = AW.passiveOk(d.id, sel, D);
+      body = `<p class="gl-kind">Passive milestone · Affects: <b>${esc(ab ? ab.name : sel.abilityName)}</b> (${TIER_LABEL[sel.abilityTier] || sel.abilityTier})</p>
+        <p class="gl-eff">${esc(sel.description)}</p>
+        ${live ? `<p class="hp-note aw-ab">${esc(sel.abilityName)} now: ${esc(ab.text)}</p>` : '<p class="gl-why">Unavailable: the live ability doesn’t match this passive. Not applied anywhere; reported for review.</p>'}
+        <p class="gl-ch"><span>Display-only PvE Power</span><b>+${Math.round(sel.powerScoreWeight * 100)}%</b> <small>not used in fights</small></p>`;
+    }
+    const pageOf = st.pages.find(p => p.number === sel.page), prev = nodes.find(n => n.order === sel.order - 1);
+    const req = `<ul class="aw-req">
+        <li class="${lv >= sel.minHeroLevel ? 'ok' : ''}">Hero level ${sel.minHeroLevel} <small>(yours: ${lv})</small></li>
+        <li class="${!prev || st.learned.has(prev.id) ? 'ok' : ''}">${prev ? `Node ${prev.order} learned (${esc(awLabel(prev))}) and every node before it` : 'First node: no earlier node'}</li>
+        <li class="${owned ? 'ok' : ''}">${owned ? `${esc(nm(d))} is recruited` : `Recruit ${esc(nm(d))} first`}</li></ul>`;
+    const nx = st.next, after = nodes.find(n => n.order === sel.order + 1);
+    let btn;
+    if (info.learned) btn = after ? `<button class="trainb aw-go" id="awNext" data-awnode="${esc(after.id)}" data-awpage="${after.page}">${after.page === page.number ? `Next node ${after.order} →` : `Next node is on page ${after.page} →`}</button>` : '<span class="maxrank">Every node learned</span>';
+    else btn = `<button class="trainb" id="awBuy" data-hero="${esc(d.id)}" data-node="${esc(sel.id)}" data-count="${st.count}" ${info.why ? 'aria-disabled="true"' : ''} aria-describedby="awWhy"
+        aria-label="Learn node ${sel.order}, ${esc(awLabel(sel))}, for ${fmt(sel.costGold)} Gold. You have ${fmt(info.gold)}.">Learn node · <b class="ic gold">●</b> ${fmt(sel.costGold)}</button>`;
+    const why = !info.learned && info.why ? AW_WHY[info.why](info) : '';
+    return `<div class="aw-wrap"><img class="gl-bg aw-bg" src="${esc(awPic(AWR.art.backdrop))}" alt="" aria-hidden="true" decoding="async" onerror="this.remove()">
+      <div class="gl-top"><div class="aw-who">${S.svg(d.id, 'face', true)}<div><h3 class="hp-h">${esc(nm(d))}: Awakening</h3><small>Level ${lv} · Power ${fmt(heroPower(d))} · <b>${st.count} / ${st.total}</b> nodes learned</small></div></div>
+        <span class="gl-gold"><b class="ic gold">●</b> ${fmt(info.gold)} Gold</span></div>
+      <p class="aw-sub">Every ordinary node grows one stat by 1%. Nodes 10 and 20 are milestones that change an ability. One path, strictly in order.${owned ? '' : ` <b>${esc(nm(d))} is locked: preview only.</b>`}</p>
+      <div class="aw-pages" role="group" aria-label="Awakening pages">${tabs}</div>
+      <div class="aw-grid">
+        <div class="aw-trail"><p class="aw-pg"><small>Page ${page.number} / ${st.pages.length}</small><b>${esc(page.label)}</b><span>${page.done} / ${page.total} here · ${fmt(page.cost)} Gold for the page</span></p>
+          <svg class="aw-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>
+          <span class="aw-start" aria-hidden="true">${S.svg(d.id, 'face', true)}</span>
+          <ol class="aw-nodes" aria-label="Page ${page.number} nodes, in order">${trail}</ol>
+          <div class="aw-miles"><small>Awakening milestones</small><ul>${miles}</ul></div></div>
+        <div class="gl-detail aw-detail">
+          <p class="aw-k">${sel.kind === 'passive' ? 'Passive milestone' : 'Stat node'} · node ${sel.order} of ${st.total}${nx && nx.id === sel.id ? ' · <b>next</b>' : ''}</p>
+          <div class="gl-dh"><img src="${esc(awPic(sel.icon))}" alt=""><div><h4>${esc(awLabel(sel))}</h4><p class="gl-kind">Page ${sel.page}, ${esc(pageOf.label)}${sel.kind === 'passive' ? ` · milestone ${sel.order}` : ''}</p></div></div>
+          ${body}
+          <p class="aw-cost">Cost: <b class="ic gold">●</b> <b>${fmt(sel.costGold)}</b> Gold</p>${req}
+          <div class="gl-buy">${btn}<p class="gl-why" id="awWhy" ${why ? 'role="note"' : 'hidden'}>${esc(why)}</p></div>
+          <p class="rl-modes">${AW_MODES}</p>
+          <p class="hp-note">Earned Gold only. Permanent, no reset, no refunds, nothing sold.</p>
+        </div></div></div>`;
+  }
+  function awFocus(sel) { const b = $('heroTab').querySelector(sel); if (b) b.focus(); return !!b; }
+  function buyAwClick(b) {
+    if (performance.now() < awLock) return; // a double click spends once
+    if (b.dataset.hero !== heroId) return renderHero(); // a panel left over from another hero never spends
+    const disk = diskSave(); // another tab spent Gold or learned a node: adopt it and ask again
+    if (disk && (disk.gold !== save.gold || JSON.stringify(disk.awakening || null) !== JSON.stringify(save.awakening || null))) { save = disk; renderHero(); return toast('Updated from another tab. Check the node and try again.'); }
+    const r = AW.buy(save, b.dataset.hero, b.dataset.node, +b.dataset.count, D);
+    if (!r.ok) { renderHero(); const i = r.info || AW.nodeInfo(save, heroId, b.dataset.node, D);
+      return toast(r.reason === 'stale' ? 'That screen was out of date. Nothing was spent.' : i && AW_WHY[r.reason] ? AW_WHY[r.reason](i) : 'Can’t learn that node.'); }
+    awLock = performance.now() + 400;
+    const prev = save; save = r.save;
+    if (!P.store(store, save)) { save = prev; renderHero(); return toast('Couldn’t save, so nothing was spent. Free up browser storage and try again.'); }
+    renderHero(); // same page, same node selected: it now shows as learned with the new number
+    $('rlLive').textContent = ''; $('rlLive').textContent = `Learned node ${r.node.order}: ${awLabel(r.node)}. Spent ${fmt(r.cost)} Gold, ${fmt(save.gold)} left.`;
+    toast(`${awLabel(r.node)} learned (−${fmt(r.cost)} Gold).`);
+    awFocus('#awNext') || awFocus('.aw-n.on .aw-nb'); // focus stays where the purchase was: the same spot, now "Next node"
+  }
   function heroTabHtml(d, lv) {
     if (heroTab === 'skills') return heroSkills(d, lv);
     if (heroTab === 'stats') { const pve = heroPower(d), pvp = heroPower(d, true);
       return `<h3 class="hp-h">Stats at level ${lv}${pve !== pvp ? ' <small class="rl-pve">PvE</small>' : ''}</h3>${statSheet(d, lv)}<p class="hp-note">Power ${fmt(pve)}: a rough sum of health, damage, defenses and skill levels, for comparing heroes. Fights are decided by the battle, not this number.</p>
-        ${pve !== pvp ? `<p class="hp-note">PvE numbers: these include ${esc(nm(d))}’s class relics (Story and the Rift) and skin bonus (Story, the Rift and Outworld). In Arena and Armies both are off (Power there: ${fmt(pvp)}). Signature relics aren’t counted in Power.</p>` : ''}`; }
+        ${pve !== pvp ? `<p class="hp-note">PvE numbers: these include ${esc(nm(d))}’s class relics (Story and the Rift), skin bonus and Awakening (Story, the Rift and Outworld). In Arena and Armies they’re off (Power there: ${fmt(pvp)}). Signature relics aren’t counted in Power; learned Awakening passives add a display-only +6% / +10% to PvE Power.</p>` : ''}`; }
+    if (heroTab === 'awaken') return heroAwakenTab(d, lv);
     if (heroTab === 'relic') return heroRelicTab(d, lv);
     if (heroTab === 'skins') return heroSkinTab(d, lv);
     if (heroTab === 'gear') return heroGearTab(d);
@@ -1920,6 +2119,7 @@
     const gs = gearSlots(d), so = SF.heroSoul(save, d.id);
     $('heroTabs').innerHTML = HTABS.map(([k, label, plan]) => `<button role="tab" data-htab="${k}" aria-selected="${k === heroTab}" class="${k === heroTab ? 'on' : ''}${plan ? ' plan' : ''}">${label}${plan ? '<i>soon</i>' : ''}</button>`).join('');
     $('heroTab').innerHTML = heroTabHtml(d, pr.level);
+    $('heroTab').closest('.hp-body').classList.toggle('aw', heroTab === 'awaken'); // Awakening uses the full width
     $('heroShow').innerHTML = `<h2 class="ribbon hp-name" id="hName">${esc(nm(d))}</h2>
       <div class="hp-gear"><div class="gcol">${gs.left}</div>
         <div class="hp-stage" style="--rc:${rc.color};--pc:${prestigeColor(gs.g.prestige)}">${stageBg(d.id)}${S.svg(d.id)}<span class="hp-shadow"></span></div>
@@ -2046,19 +2246,22 @@
     if (e.target.closest('#sfStory')) openStory();
   });
   // Unlock / Star Up on the hero page: the same freshness rules as a pull
+  // Also the Recruit screen's Unlock buttons (data-hero): one action, one spend path (SF.starUp, 50 shards -> 1 star)
   function doStarUp(btn) {
     if (sfBusy) return;
-    const h = SF.heroSoul(save, heroId, D);
-    if (!h.ready) return toast(h.next ? `Needs ${h.next - h.shards} more ${nm(heroDef(heroId))} Soul Shards.` : 'Already at maximum Soul Stars.');
+    const id = btn.dataset.hero || heroId, onb = !$('onboard').hidden, rer = () => (onb ? renderOnboard() : renderHero());
+    const h = SF.heroSoul(save, id, D);
+    if (!h.ready) return toast(h.next ? `Needs ${h.next - h.shards} more ${nm(heroDef(id))} Soul Shards.` : 'Already at maximum Soul Stars.');
     sfBusy = true;
     try {
-      if (!sfFresh()) { renderHero(); return toast('Updated from another tab. Check the shards and try again.'); }
-      const r = SF.starUp(save, heroId, { expectSeq: +btn.dataset.seq, data: D });
-      if (!r.ok) { renderHero(); return toast(r.reason === 'stale' ? 'That screen was out of date. Nothing was spent.' : r.reason === 'shards' ? 'Not enough Soul Shards.' : 'Can’t do that right now.'); }
-      save = r.save; P.store(store, save);
-      renderHero(); sfBadge();
+      if (!sfFresh()) { rer(); return toast('Updated from another tab. Check the shards and try again.'); }
+      const r = SF.starUp(save, id, { expectSeq: +btn.dataset.seq, data: D });
+      if (!r.ok) { rer(); return toast(r.reason === 'stale' ? 'That screen was out of date. Nothing was spent.' : r.reason === 'shards' ? 'Not enough Soul Shards.' : 'Can’t do that right now.'); }
+      const prev = save; save = r.save;
+      if (!P.store(store, save)) { save = prev; rer(); return toast('Couldn’t save, so nothing was spent. Free up browser storage and try again.'); }
+      rer(); sfBadge();
       toast(r.unlocked ? `${nm(heroDef(r.id))} unlocked at 1★! They can join your squad now.` : `${nm(heroDef(r.id))} reached ${r.star}★ Soul Stars. Prestige and gear unchanged.`);
-      const b = $('hStarUp'); if (b) b.focus();
+      const b = onb ? $('obBody').querySelector('[data-recruit]:not([aria-disabled])') || $('obDone') : $('hStarUp'); if (b) b.focus();
     } finally { sfBusy = false; }
   }
   // Another tab saved: pick it up on the screens that show souls (never mid-battle).
@@ -3191,6 +3394,13 @@
       toast(`${o.name} is now rank ${r.rank} (−${fmt(r.cost)} Gold).`);
       const again = $('glBuy'); if (again) again.focus(); return;
     }
+    const ap = e.target.closest('.aw-pt[data-awpage]');
+    if (ap) { awSel.page = +ap.dataset.awpage; awSel.node = null; renderHero(); return awFocus(`.aw-pt[data-awpage="${ap.dataset.awpage}"]`); }
+    const an = e.target.closest('#awNext');
+    if (an) { awSel.page = +an.dataset.awpage; awSel.node = an.dataset.awnode; renderHero(); return awFocus('#awBuy') || awFocus('.aw-n.on .aw-nb'); }
+    const ab = e.target.closest('.aw-nb[data-awnode]');
+    if (ab) { awSel.node = ab.dataset.awnode; renderHero(); return awFocus(`.aw-nb[data-awnode="${ab.dataset.awnode}"]`); }
+    const aw = e.target.closest('#awBuy'); if (aw) return buyAwClick(aw);
     const rc = e.target.closest('.rl-card[data-relic]');
     if (rc) { rlSel = { hero: heroId, id: rc.dataset.relic }; renderHero(); const b = $('heroTab').querySelector(`.rl-card[data-relic="${rc.dataset.relic}"]`); if (b) b.focus(); return; }
     const rb = e.target.closest('#rlBuy'); if (rb) return buyRelicClick(rb);
@@ -3205,12 +3415,17 @@
   });
   document.addEventListener('keydown', e => {
     if ($('hero').hidden || e.target.closest('input')) return;
+    const awb = e.target.closest && e.target.closest('.aw-nodes .aw-nb, .aw-pages .aw-pt');
+    if (awb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { // move along the trail / page tabs; Enter or Space selects
+      e.preventDefault(); const all = [...awb.closest('ol, .aw-pages').querySelectorAll('button')], i = all.indexOf(awb);
+      const to = all[i + (e.key === 'ArrowRight' ? 1 : -1)]; if (to) to.focus(); return;
+    }
     if (e.key === 'ArrowLeft') stepHero(-1); else if (e.key === 'ArrowRight') stepHero(1); else if (e.key === 'Escape') $('heroClose').click();
   });
   $('sqBack').addEventListener('click', () => { if (storyCtx) { const mid = storyCtx.mid; storyCtx = null; openStory(mid); } else if (qReturn) backToQuests(); else goHub(); });
   $('rTown').addEventListener('click', goHub);
 
   renderSquad();
-  goHub();
+  if (ON.needed(save, D) || (ON.recruitPending(save, D) && !SF.soulsOf(save, D).owned.length)) openOnboard(); else goHub();
   requestAnimationFrame(ts => { lastTs = ts; frame(ts); });
 }

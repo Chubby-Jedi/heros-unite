@@ -8,6 +8,7 @@ const path = require('path');
 const D = require('../src/data.js');
 const E = require('../src/engine.js');
 const P = require('../src/progression.js');
+const { starterSave } = require('./saves.js');
 const SF = require('../src/soulforge.js');
 const SC = require('../src/campaign.js');
 const A = require('../src/arena.js');
@@ -140,7 +141,7 @@ test('old and malformed saves are inert; unknown and foreign ids do nothing; ran
   assert.deepEqual(P.load(st).glyphs, r.save.glyphs);
 });
 test('battle input: owned heroes only', () => {
-  const s = P.newSave(); s.relics = { alice: { 'scarlet-spool': 3 }, taunt: { 'cinderjaw-buckle': 2 } };
+  const s = starterSave(); s.relics = { alice: { 'scarlet-spool': 3 }, taunt: { 'cinderjaw-buckle': 2 } };
   assert.deepEqual(P.relicsForBattle(s, D), { taunt: { 'cinderjaw-buckle': 2 } });
 });
 

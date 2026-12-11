@@ -8,6 +8,7 @@ const path = require('path');
 const E = require('../src/engine.js');
 const OW = require('../src/outworld.js');
 const P = require('../src/progression.js');
+const { starterSave } = require('./saves.js');
 const SF = require('../src/soulforge.js');
 const AR = require('../src/arena.js');
 const D = require('../src/data.js');
@@ -73,7 +74,7 @@ test('lineup rules: exactly five, different, matching main; rows and Pals play n
 });
 
 test('ownership: locked heroes are refused; missing counts for each short group', () => {
-  const s0 = fresh();
+  const s0 = OW.normalize(starterSave()); // a previous-build save: the 5 starters
   const st = OW.status(s0, 'stormkite', D);
   assert.equal(st.owned, 2); assert.equal(st.missing, 3); assert.equal(st.playable, false); // Kissamee and Goober only
   assert.ok(!OW.checkTeam(s0, 'stormkite', INT5, D).ok);

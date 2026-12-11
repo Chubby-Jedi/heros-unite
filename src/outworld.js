@@ -16,6 +16,7 @@
   const P = NODE ? require('./progression.js') : root.HU_PROGRESS;
   const SF = NODE ? require('./soulforge.js') : root.HU_SOULFORGE;
   const SR = NODE ? require('./soulrules.js') : root.HU_SOUL_RULES;
+  const AW = NODE ? require('./awakening.js') : root.HU_AWAKENING; // rules: Awakening counts in Outworld (includeOutworldIfExistingFlag)
   const DEFAULT_RULES = NODE ? require('./owrules.js') : root.HU_OW_RULES;
 
   const V = 1;
@@ -219,7 +220,7 @@
     return { data, lineup: attempt.lineup.map(id => ({ id })), seed: attempt.seed,
       levels: P.levelsOf(save), skillLevels: P.skillLevelsOf(save), gear: P.gearAll(save), glyphs: P.glyphsAll(save, data),
       souls: { stars: SF.soulsOf(save, data).stars, bonusPerStar: (SR.previewTuning && SR.previewTuning.soulStatBonusPerStar) || 0 },
-      skins: skinsForBattle(save, data, R),
+      skins: skinsForBattle(save, data, R), awakening: AW.forBattle(save, data),
       outworld: { boss: bossAt(attempt.boss, attempt.rank, R), requires: b.requiresMain, secs: rulesOf(R).progression.timerSeconds } };
   }
 

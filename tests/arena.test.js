@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const D = require('../src/data.js');
 const E = require('../src/engine.js');
 const P = require('../src/progression.js');
+const { starterSave } = require('./saves.js');
 const SF = require('../src/soulforge.js');
 const A = require('../src/arena.js');
 
@@ -24,7 +25,7 @@ test('practice rivals: 3 sets of 3, stable unique ids, legal lineups, versioned'
     assert.equal(r.version, 1);
     if (D.pals.find(p => p.id === r.palId).bond) assert.ok(r.lineup.some(p => p.id === r.palBond), r.id + ' bond');
   }
-  assert.deepEqual(A.PRACTICE.list(A.normalize(P.newSave())).map(r => r.id), A.PRACTICE_SETS[0].map(r => r.id));
+  assert.deepEqual(A.PRACTICE.list(A.normalize(starterSave())).map(r => r.id), A.PRACTICE_SETS[0].map(r => r.id));
 });
 
 test('same stats path as Story/Rift: arena units match createBattle heroes', () => {
@@ -71,7 +72,7 @@ test('deterministic win and loss with two real teams; the time cap is an explici
 });
 
 test('defense draft: only Save Defense changes it, stored as its own copy; bad teams refused', () => {
-  let s = A.normalize(P.newSave());
+  let s = A.normalize(starterSave());
   assert.equal(s.arena.defense, null);
   const draft = JSON.parse(JSON.stringify(STARTER));
   const r = A.saveDefense(s, draft, { expectSeq: 0 });
@@ -93,7 +94,7 @@ test('defense draft: only Save Defense changes it, stored as its own copy; bad t
 });
 
 test('attack: binds to the rival id and version shown; refuses stale, changed, unlisted and double starts', () => {
-  let s = A.normalize(P.newSave());
+  let s = A.normalize(starterSave());
   s = A.saveDefense(s, STARTER, { expectSeq: 0 }).save;
   const B = A.PRACTICE_SETS[0][1], before = JSON.parse(JSON.stringify(s));
   assert.equal(start(s, B, STARTER2, { version: 2 }).reason, 'rival-changed');
@@ -115,7 +116,7 @@ test('attack: binds to the rival id and version shown; refuses stale, changed, u
 });
 
 test('settle: once per match id, outcome replayed from the snapshot, one log entry, no rewards', () => {
-  let s = A.normalize(P.newSave());
+  let s = A.normalize(starterSave());
   s = A.saveDefense(s, STARTER, { expectSeq: 0 }).save;
   const B = A.PRACTICE_SETS[0][0], st = start(s, B, STARTER2);
   const shown = A.summary(A.simulate(A.matchOpts(st.match, D))); // what the fight screen plays
@@ -138,7 +139,7 @@ test('settle: once per match id, outcome replayed from the snapshot, one log ent
 });
 
 test('a pending match snapshots the attacker: later progress does not change its outcome', () => {
-  let s = A.normalize(P.newSave());
+  let s = A.normalize(starterSave());
   const st = start(s, A.PRACTICE_SETS[0][2], STARTER);
   const later = JSON.parse(JSON.stringify(st.save));
   later.heroes = { taunt: { xp: 0, level: 30 }, anvil: { xp: 0, level: 30 } };
@@ -146,7 +147,7 @@ test('a pending match snapshots the attacker: later progress does not change its
 });
 
 test('refresh rivals rotates sets, wraps, and waits for a pending match', () => {
-  let s = A.normalize(P.newSave());
+  let s = A.normalize(starterSave());
   const ids = () => A.PRACTICE.list(s).map(r => r.id);
   const a = ids(); s = A.refreshRivals(s, { expectSeq: 0 }).save; const b = ids();
   assert.notDeepEqual(a, b);
@@ -158,15 +159,15 @@ test('refresh rivals rotates sets, wraps, and waits for a pending match', () => 
 
 test('save round trip: load keeps the arena block; normalize repairs junk', () => {
   const m = {}; const store = { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; } };
-  let s = A.normalize(P.newSave()); s = A.saveDefense(s, STARTER, { expectSeq: 0 }).save;
+  let s = A.normalize(starterSave()); s = A.saveDefense(s, STARTER, { expectSeq: 0 }).save;
   P.store(store, s);
   assert.deepEqual(A.normalize(P.load(store)).arena.defense, STARTER);
-  const junk = A.normalize(Object.assign(P.newSave(), { arena: { defense: 'x', set: 99, log: [null, { id: 'a' }], seq: -3 } }));
+  const junk = A.normalize(Object.assign(starterSave(), { arena: { defense: 'x', set: 99, log: [null, { id: 'a' }], seq: -3 } }));
   assert.equal(junk.arena.defense, null); assert.equal(junk.arena.set, 0); assert.equal(junk.arena.seq, 0); assert.equal(junk.arena.log.length, 1);
 });
 
 test('the same hero may defend and attack; never twice in one team', () => {
-  let s = A.normalize(P.newSave());
+  let s = A.normalize(starterSave());
   s = A.saveDefense(s, STARTER, { expectSeq: 0 }).save;
   assert.ok(start(s, A.PRACTICE_SETS[0][0], STARTER).ok);
   assert.equal(SF.owns(s, 'taunt'), true);

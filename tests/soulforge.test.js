@@ -6,6 +6,7 @@ const fs = require('fs'), path = require('path');
 const D = require('../src/data.js');
 const E = require('../src/engine.js');
 const P = require('../src/progression.js');
+const { starterSave } = require('./saves.js');
 const C = require('../src/campaign.js');
 const SF = require('../src/soulforge.js');
 const RULES = require('../src/soulrules.js');
@@ -15,7 +16,7 @@ const seq = vals => { let i = 0; return () => { if (i >= vals.length) throw new 
 const slot = n => (n + 0.5) / SF.SLOTS; // an rng value that lands in amount slot n
 const ALL = D.heroes.map(h => h.id);
 const STARTERS = RULES.previewTuning.starterHeroIds;
-const withCharges = (n, s = P.newSave()) => Object.assign({}, s, { souls: Object.assign(SF.soulsOf(s), { charges: n }) });
+const withCharges = (n, s = starterSave()) => Object.assign({}, s, { souls: Object.assign(SF.soulsOf(s), { charges: n }) });
 const mem = init => { const m = { [P.KEY]: init == null ? null : JSON.stringify(init) }; return { getItem: k => (m[k] == null ? null : m[k]), setItem: (k, v) => { m[k] = v; }, m }; };
 
 // ---- rules and odds -------------------------------------------------------------------------------
@@ -48,7 +49,7 @@ test('amount edges: every bucket boundary, the 1, 29 and exact-30 cases, and the
 
 // ---- pulls ----------------------------------------------------------------------------------------
 test('eligible pool: every selectable hero below max stars, locked or owned; never Pals or enemies', () => {
-  const s = P.newSave();
+  const s = starterSave();
   assert.deepEqual(SF.eligible(s), ALL);
   for (const p of D.pals) assert.ok(!SF.eligible(s).includes(p.id));
   const capped = withCharges(0, s); capped.souls.stars.taunt = 6;
@@ -139,14 +140,31 @@ test('Soul Star stat tuning is neutral by default, and Story and standalone figh
 });
 
 // ---- ownership and saves --------------------------------------------------------------------------
-test('a brand-new save owns the starter squad at 1 star; it is a legal lineup; everyone else is locked', () => {
+test('a brand-new save owns no hero (not even the old starters): all locked at 0/50; a previous-build save keeps its 5', () => {
   const s = P.newSave();
-  assert.deepEqual(STARTERS, ['taunt', 'anvil', 'archer', 'healer', 'drummer']);
-  assert.deepEqual(s.souls.owned, STARTERS); for (const id of STARTERS) assert.equal(SF.starOf(s, id), 1);
-  assert.ok(E.validateLineup([{ id: 'taunt', row: 'front' }, { id: 'anvil', row: 'front' }, { id: 'archer', row: 'middle' }, { id: 'healer', row: 'back' }, { id: 'drummer', row: 'back' }], 'guard', D).ok);
-  assert.deepEqual(SF.lockedIn(s, ALL), ALL.filter(id => !STARTERS.includes(id)));
+  assert.deepEqual(STARTERS, ['taunt', 'anvil', 'archer', 'healer', 'drummer'], 'the loaned prologue team');
+  assert.deepEqual(s.souls.owned, []); assert.deepEqual(s.souls.stars, {}); assert.deepEqual(s.souls.shards, {});
+  assert.deepEqual(SF.lockedIn(s, ALL), ALL, 'nothing can be fielded');
+  for (const id of ALL) assert.deepEqual(SF.heroSoul(s, id), { id, owned: false, star: 0, shards: 0, next: 50, nextStar: 1, ready: false, max: 6 });
+  assert.deepEqual(SF.eligible(s), ALL, 'pull odds and pool unchanged: every hero, locked or owned');
   assert.equal(s.souls.charges, 0);
   assert.deepEqual(SF.soulsOf(P.load(mem(null))), SF.soulsOf(s), 'empty storage is a new save');
+  // a save the previous build wrote (it stored its souls block with the 5 starters): loading never relocks them
+  const prev = starterSave(); prev.heroes = { taunt: { level: 3, xp: 10 } }; prev.souls.shards = { mage: 12 };
+  const back = P.load(mem(prev));
+  assert.deepEqual(back.souls.owned, STARTERS); assert.equal(back.souls.shards.mage, 12); assert.equal(back.heroes.taunt.level, 3);
+});
+
+test('legacy is only a save the game really wrote: empty, junk or corrupted data loads as a new save, never grandfathered', () => {
+  for (const raw of [{}, { heroes: 'x' }, { heroes: [] }, { gold: 5 }, [], 7, 'text', null]) {
+    const s = P.load(mem(raw));
+    assert.deepEqual(s.souls.owned, [], JSON.stringify(raw));
+  }
+  const st = { getItem: () => '{not json', setItem() {} };
+  assert.deepEqual(P.load(st).souls.owned, [], 'unparseable storage');
+  // a real pre-Soul-Stars save (a heroes object, no souls block) keeps everything it could field
+  assert.equal(P.load(mem({ heroes: {}, gold: 0, sp: 3 })).souls.owned.length, ALL.length);
+  assert.equal(SF.isLegacy({ heroes: {} }), true); assert.equal(SF.isLegacy({}), false); assert.equal(SF.isLegacy(null), false);
 });
 
 test('old saves: gear star becomes Prestige (same stats), every hero they could field stays owned at 1 star, idempotent', () => {

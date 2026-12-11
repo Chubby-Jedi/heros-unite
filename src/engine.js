@@ -150,6 +150,70 @@
 
   // ---- Lineup validation ------------------------------------------------------
   // lineup: [{ id: 'taunt', row: 'front' }, ...]
+  // ---- Awakening (awakening.js owns the track; the engine owns what a learned node does in a fight) ----------
+  // Stat nodes: additive fractions per stat, applied once to the combat-ready stat (after gear, Glyphs, Relics and
+  // Skins, before the Pal's HP bonus and every temporary effect). Repeat nodes on one stat add, never compound.
+  const AW_STATS = ['hp', 'patk', 'matk', 'armor', 'mdef'];
+  function awStats(st, f) {
+    if (!f || typeof f !== 'object') return st;
+    let out = st;
+    for (const k of AW_STATS) {
+      const x = +f[k]; if (!(x > 0 && x < 1) || !(k in st)) continue;
+      if (out === st) out = Object.assign({}, st);
+      out[k] = round(out[k] * (1 + x));
+    }
+    return out;
+  }
+  // Passives: one fixed hook each, tied to one live ability (tier + key + name, checked against the hero's kit) and a
+  // numeric parameter schema [min, max]. A hook that doesn't match the live kit is never applied (awHookOk = false).
+  // `also`: a second ability of the same kit the hook reads (Red Hot spends on Ringing Blow, Night Mark on Night Volley).
+  const AW_HOOKS = {
+    reduceNextDirectHit: { key: 'ironhide', p: { reduction: [0, 0.9] } },
+    healOnFirstTauntedHpHit: { key: 'taunt', p: { healLostFraction: [0, 1], healMaxHpCap: [0, 1] } },
+    secondaryWard: { key: 'hexward', p: { shieldFractionOfPrimary: [0, 1] } },
+    healAllOnBarrier: { key: 'barrier', p: { sourceMaxHpFraction: [0, 1] } },
+    nextRingingBlowScale: { key: 'temper', also: 'ringing', p: { damageBonus: [0, 3] } },
+    energyOnOwnWardBreak: { key: 'smash', p: { energy: [0, 100] } },
+    lungeArmorDebuff: { key: 'lunge', p: { armorReduction: [0, 1], seconds: [0, 30] } },
+    healOnFlurryCrit: { key: 'flurry', p: { selfMaxHpFraction: [0, 1] } },
+    secondArrowScale: { key: 'split', p: { damageBonus: [0, 3], packetIndex1: [1, 10] } },
+    markForNextVolley: { key: 'piercer', also: 'volley', p: { seconds: [0, 30], damageBonus: [0, 3], packetCount: [1, 5] } },
+    weakenNextBasic: { key: 'unblink', p: { reduction: [0, 0.9], seconds: [0, 30] } },
+    boostFirstAllyBasic: { key: 'hex', p: { damageBonus: [0, 3] } },
+    shareOverheal: { key: 'remedy', p: { overhealFraction: [0, 1], recipientMaxHpCap: [0, 1] } },
+    postMendShield: { key: 'mend', p: { recipientBelowHp: [0, 1], recipientMaxHpFraction: [0, 1], seconds: [0, 30] } },
+    rhythmBasicBoost: { key: 'rhythm', p: { damageBonus: [0, 3] } },
+    reduceAllySkillCooldowns: { key: 'rally', p: { seconds: [0, 30] } },
+    thirdPulseScale: { key: 'riptide', p: { damageBonus: [0, 3], packetIndex1: [1, 10] } },
+    reduceFirstPartyHitInTide: { key: 'tide', p: { reduction: [0, 0.9] } },
+    wardAfterWarmGlow: { key: 'warmglow', p: { recipientBelowHp: [0, 1], recipientMaxHpFraction: [0, 1], seconds: [0, 30] } },
+    shareTriggeredLightHeal: { key: 'light', p: { effectiveHealFraction: [0, 1], secondaryMaxHpCap: [0, 1] } },
+    shieldOnBraceUp: { key: 'braceup', p: { selfMaxHpFraction: [0, 1], seconds: [0, 30] } },
+    shieldInterceptedAlly: { key: 'hatch', p: { recipientMaxHpFraction: [0, 1], seconds: [0, 30] } },
+    gainEnergyOnTangledBasic: { key: 'tangledthread', p: { energy: [0, 100], seconds: [0, 30] } },
+    delayRedirectVictimBasic: { key: 'strings', p: { seconds: [0, 10], ttl: [0, 30] } },
+  };
+  const kitKeys = d => ['gray', 'green', 'blue', 'ult'].map(t => d[t] && d[t].key).filter(Boolean);
+  // d: the live hero; n: { hook, parameters, abilityTier, abilityKey, abilityName } (an Awakening passive node)
+  function awHookOk(d, n) {
+    const H = n && AW_HOOKS[n.hook], k = d && n && d[n.abilityTier];
+    if (!H || !k || k.key !== n.abilityKey || k.name !== n.abilityName || H.key !== n.abilityKey) return false;
+    if (H.also && !kitKeys(d).includes(H.also)) return false;
+    const P = n.parameters || {};
+    for (const q in H.p) { const v = P[q], [lo, hi] = H.p[q]; if (typeof v !== 'number' || !isFinite(v) || v <= lo || v > hi) return false; }
+    if ('packetIndex1' in H.p && !Number.isInteger(P.packetIndex1)) return false;
+    return true;
+  }
+  // The live hooks of one hero for a fight: { hookName: parameters } (copies), or null when nothing applies.
+  function awHooksFor(d, list) {
+    if (!Array.isArray(list)) return null;
+    let out = null;
+    for (const n of list) if (awHookOk(d, n)) { out = out || {}; out[n.hook] = Object.assign({ name: n.name }, n.parameters); }
+    return out;
+  }
+  const awP = (h, hook) => (h && h.aw ? h.aw[hook] || null : null);
+  const awFx = (s, h, P, target) => emit(s, { type: 'fx', fx: 'aw', source: h.id, target: target || h.id, name: P.name });
+
   function validateLineup(lineup, palId, data) {
     data = data || DEFAULT_DATA;
     const R = data.rules, errors = [];
@@ -299,7 +363,9 @@
       // opts.relics: { heroId: { relicId: rank } }, passed by Story and the standalone Rift only (never Arena/Armies)
       const rr = opts.relics ? opts.relics[d.id] || null : null;
       // opts.skins: { heroId: { stat, pct } } (Story, Rift, Outworld): the equipped skin's bonus, last
-      const st = skinStats(deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so, rr, opts.relicDefs), opts.skins ? opts.skins[d.id] : null);
+      // opts.awakening: { heroId: { stats, passives } } (Story, Rift, Outworld; never Arena/Armies): snapshot at the start
+      const aw = opts.awakening ? opts.awakening[d.id] || null : null;
+      const st = awStats(skinStats(deriveStats(d, lvl, data, (opts.gear || {})[d.id], gr, opts.glyphDefs, so, rr, opts.relicDefs), opts.skins ? opts.skins[d.id] : null), aw && aw.stats);
       const sl = Object.assign({ gray: 1, green: 1, blue: 1, ult: 1 }, (opts.skillLevels || {})[d.id]);
       const maxHp = round(st.hp * (1 + pal.hpBonus));
       return {
@@ -316,6 +382,7 @@
         armorUpT: 0, armorUp: 0, mdefUpT: 0, mdefUp: 0, temperT: 0, temperUp: 0, hasteT: 0, haste: 0, rallyUp: 0, sureCrits: 0,
         coral: 0, coralT: 0, coralBy: null,
         sl, pw: {}, bf: {}, sig: sigOf(d, gr, opts.glyphDefs), relic: rr ? relicSig(d, rr, opts.relicDefs) : null,
+        aw: aw ? awHooksFor(d, aw.passives) : null, awIR: false, awSH: false, awRH: false, beat: 0, // Awakening hooks and their charges
       };
     });
 
@@ -364,6 +431,8 @@
       nextWard: 0, nextMark: 0, healT: cfg.heal ? cfg.heal.every : Infinity,
       guard: null, guardT: cfg.guard ? (cfg.guard.when === 'every' ? cfg.guard.first : 0) : Infinity, guardHalf: false,
       strT: 0, strBy: null, threadT: 0, threadSlow: 0, // Alice: Pull the Strings mark; Loose Thread wind-up slow
+      // Awakening marks: Cut the Chain, Night Mark, Dim the Eye, Snared Fist, Evil Bloom, Deepwater Shelter
+      chainT: 0, chain: 0, chainBy: null, nightT: 0, nightBy: null, nightLeft: 0, dimT: 0, dim: 0, dimBy: null, snareT: 0, snareBy: null, bloomBy: null, bloom: 0, deepBy: null, deep: 0,
     };
     return f;
   }
@@ -387,6 +456,7 @@
   // delayed hits still in flight (Riptide pulses) fizzle. During the pause nothing ticks.
   function foeDown(s, e) {
     e.alive = false; e.hp = 0; e.ward = null; e.mark = null;
+    e.chainT = 0; e.chainBy = null; e.nightT = 0; e.nightBy = null; e.nightLeft = 0; e.dimT = 0; e.dimBy = null; e.snareT = 0; e.snareBy = null; e.bloomBy = null; e.deepBy = null; e.deep = 0; // Awakening marks end with it
     if (livingFoes(s).length) { emit(s, { type: 'foe-down', target: e.eid }); note(s, 'foe-down', `${e.name} fell.`); refocus(s); return; }
     if (s.wave >= s.waves) { finish(s, 'heroes', 'boss-dead'); return; }
     emit(s, { type: 'foe-down', target: e.eid });
@@ -432,15 +502,20 @@
     let crit = false;
     if (o.canCrit && h.sureCrits > 0 && o.basic) { h.sureCrits--; amt *= R.critMult; crit = true; }
     else if (o.canCrit && s.rng() < (o.critChance != null ? o.critChance : h.st.crit / 100)) { amt *= R.critMult; crit = true; }
-    const type = o.type || h.dmg, SR = s.data.statRules, shred = b.shredT > 0 ? 1 - b.shred : 1;
+    // Cut the Chain (Awakening) joins Unblinking's Armor shred under the one shred cap; without it, exactly as before
+    const type = o.type || h.dmg, SR = s.data.statRules, shred = b.chainT > 0 ? 1 - Math.min(capOf(s, 'shred'), (b.shredT > 0 ? b.shred : 0) + b.chain) : b.shredT > 0 ? 1 - b.shred : 1;
     const def = type === 'phys' ? b.armor * shred * (1 - (o.ignore || 0)) - h.st.apen : b.mdef * mdefLeft(s, b) - h.st.mpen;
     amt *= mitigate(def, SR.defenseK);
     if (b.hexT > 0) amt *= 1 + b.hexVuln;
+    if (o.basic && b.bloomBy && b.hexT > 0 && b.bloomBy !== h.id) { // Evil Bloom: this basic packet only, once per Evil Eye
+      amt *= 1 + b.bloom; const by = s.heroes.find(x => x.id === b.bloomBy); b.bloomBy = null; b.bloom = 0;
+      if (by) awFx(s, by, by.aw.boostFirstAllyBasic, h.id);
+    }
     if (b.underT > 0) amt *= type === 'phys' ? 1 - b.underDown : 1 + b.underVuln;
     if (b.staggerT > 0 && W) amt *= 1 + W.staggerVuln;
     amt = round(amt);
     amt = pouncePal(s, h, b, amt, o);
-    let toBoss = amt;
+    let toBoss = amt, shieldHit = 0, wardBroke = false, lostHp = 0;
     if (b.ward) {
       const wm = o.wardMult || 1;
       const hit = round(amt * wm);
@@ -449,18 +524,19 @@
       toBoss = Math.max(0, round(amt - absorbed / wm));
       s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
       emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'ward', dtype: type });
-      if (b.ward.hp <= 0) breakWard(s, b);
+      shieldHit += absorbed;
+      if (b.ward.hp <= 0) { breakWard(s, b); wardBroke = absorbed > 0; }
     }
     if (toBoss > 0 && b.guard) { // Guard (story foes only): a plain shield that soaks hits until broken or it fades
       const absorbed = Math.min(b.guard.hp, toBoss);
-      b.guard.hp -= absorbed; toBoss -= absorbed;
+      b.guard.hp -= absorbed; toBoss -= absorbed; shieldHit += absorbed;
       s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
       emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'guard', dtype: type });
       if (b.guard.hp <= 0) { b.guard = null; emit(s, { type: 'fx', fx: 'guard-break', source: b.eid }); }
     }
     if (toBoss > 0 && b.fracture) { // Outworld Fracture Guard: its own shield, either damage type chips it
       const absorbed = Math.min(b.fracture.hp, toBoss);
-      b.fracture.hp -= absorbed; toBoss -= absorbed;
+      b.fracture.hp -= absorbed; toBoss -= absorbed; shieldHit += absorbed;
       s.stats[h.id].dmg += absorbed; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += absorbed;
       emit(s, { type: 'dmg', target: b.eid, amount: absorbed, crit, kind: 'fracture', dtype: type });
       if (b.fracture.hp <= 0) breakFracture(s, b, h);
@@ -469,11 +545,13 @@
     if (o.kind === 'big' && amt > 0 && s.ow && s.ow.tell && s.ow.tell.kind === 'static_dive') diveCancel(s, b, h);
     if (toBoss > 0) {
       const lost = Math.min(b.hp, toBoss);
-      b.hp -= lost;
+      b.hp -= lost; lostHp = lost;
       s.stats[h.id].dmg += lost; s.stats[h.id][type === 'phys' ? 'pdmg' : 'mdmg'] += lost;
       emit(s, { type: 'dmg', target: b.eid, amount: lost, crit, kind: o.kind || 'hit', dtype: type });
       if (b.hp <= 0) foeDown(s, b);
     }
+    // what this one packet did (callers that don't care ignore it): a resolved hit, never an aborted one
+    return { target: b, lost: lostHp, shield: shieldHit, wardBroke, crit };
   }
 
   // Enemy hits that land directly (Rift Burn ticks never come through damageHero). Cinderjaw Buckle trims these.
@@ -492,6 +570,8 @@
       emit(s, { type: 'fx', fx: 'hatch', source: dj.id, target: h.id });
       note(s, 'hatch', `${dj.name}'s Hatch Guard took a hit meant for ${h.name}.`, { good: true });
       const r = damageHero(s, dj, raw * sigApply(dj.sig, 'hatch.takenCut', dj.ult.taken), Object.assign({}, o, { redirected: true }));
+      const SH = awP(dj, 'shieldInterceptedAlly'); // Safe Harbor: after the intercept resolved, the ally he covered
+      if (SH && h.alive && !s.over) { const amt = round(h.maxHp * SH.recipientMaxHpFraction); h.shield = Math.max(h.shield, amt); h.shieldT = Math.max(h.shieldT, SH.seconds); s.stats[dj.id].shield += amt; awFx(s, dj, SH, h.id); }
       return { lost: 0, absorbed: 0, intercepted: dj.id, moved: r };
     }
     if (h.coral > 0 && (o.kind === 'hit' || o.kind === 'bolt')) return blockCoral(s, h);
@@ -505,6 +585,10 @@
     else if (type === 'magic') amt *= mitigate(h.st.mdef * (h.mdefUpT > 0 ? 1 + h.mdefUp : 1), SR.defenseK);
     if (type === 'phys' && h.hatchT > 0 && h.passive && h.passive.key === 'hardshell') amt *= 1 - h.passive.physCut; // Hard Shell
     if (h.tauntT > 0 && DIRECT_HIT[o.kind] && relicB(h, 'tauntDirectReduction')) amt *= 1 - relicB(h, 'tauntDirectReduction'); // Cinderjaw Buckle
+    const direct = DIRECT_HIT[o.kind] || OW_DIRECT[o.kind];
+    if (h.awIR && h.armorUpT > 0 && direct) { const P = h.aw.reduceNextDirectHit; amt *= 1 - P.reduction; h.awIR = false; awFx(s, h, P); } // Iron Rebound, before shields
+    const src = o.src; // Deepwater Shelter: the tide-struck enemy's first direct single-target hit, before shields
+    if (src && src.deep > 0 && src.tideT > 0 && o.single && direct) { amt *= 1 - src.deep; src.deep = 0; const by = s.heroes.find(x => x.id === src.deepBy); src.deepBy = null; if (by) awFx(s, by, by.aw.reduceFirstPartyHitInTide, h.id); }
     amt = round(amt);
     const absorbed = Math.min(h.shield, amt);
     h.shield -= absorbed;
@@ -513,9 +597,13 @@
     h.hp -= lost;
     gainEnergy(s, h, (lost / h.maxHp) * R.energyPerHpLost);
     emit(s, { type: 'dmg', target: h.id, amount: lost, absorbed, kind: o.kind || 'hit', dtype: type });
+    const sh = lost > 0 && h.awSH && h.tauntT > 0 && direct; if (sh) h.awSH = false; // Stoneheart: first HP hit per taunt
     if (lost > 0 && h.lightT > 0) keepLight(s, h); // the first hit that takes HP spends the mark, lethal or not
     if (h.hp <= 0) killHero(s, h, o.kind);
-    else guardPalCheck(s, h);
+    else {
+      guardPalCheck(s, h);
+      if (sh) { const P = h.aw.healOnFirstTauntedHpHit; healHero(s, h, h, Math.min(lost * P.healLostFraction, h.maxHp * P.healMaxHpCap)); awFx(s, h, P); } // never on a lethal hit
+    }
     return { lost, absorbed };
   }
 
@@ -534,6 +622,8 @@
     healHero(s, src, h, sigApply(src.sig, 'light.healScale', h.maxHp * src.ult.pct * src.pw.ult));
     emit(s, { type: 'fx', fx: 'light-heal', target: h.id, source: src.id, amount: h.hp - before });
     note(s, 'light', `${src.name}'s Keep the Light healed ${h.name} for ${fmt(h.hp - before)}.`, { good: true });
+    const TF = awP(src, 'shareTriggeredLightHeal'), got = h.hp - before; // Twin Flames: a share of HP actually restored
+    if (TF && got > 0) { const a = woundedOther(s, h); if (a) { healHero(s, src, a, Math.min(got * TF.effectiveHealFraction, a.maxHp * TF.secondaryMaxHpCap)); awFx(s, src, TF, a.id); } }
   }
   // Spare Wick (Wickett's passive, once per battle): the mark ran out unused and its target is alive.
   function lightExpired(s, h) {
@@ -607,19 +697,25 @@
     note(s, 'pal', `${nameOf(s.pal)} shielded ${h.name} for ${fmt(amt)} at low HP.`, { good: true });
   }
 
-  function healHero(s, src, h, amt) {
-    if (!h.alive) return;
+  function healHero(s, src, h, amt) { // returns the HP actually restored
+    if (!h.alive) return 0;
     if (h.burnT > 0) amt *= 0.5; // Rift Burn halves healing: cleanse it
     const got = round(Math.min(h.maxHp - h.hp, amt));
-    if (got <= 0) return;
+    if (got <= 0) return 0;
     h.hp += got;
     s.stats[src.id].heal += got;
     emit(s, { type: 'heal', target: h.id, amount: got });
+    return got;
   }
+  // The living, wounded ally with the lowest HP % other than `not` (ties: earlier slot). Awakening's secondary heals.
+  const woundedOther = (s, not) => living(s).filter(a => a !== not && a.hp < a.maxHp).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0] || null;
+  // A normal shield (the bigger amount and the longer timer win, never added together), credited to src
+  function awShield(s, src, a, amt, secs) { amt = round(amt); a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, secs); s.stats[src.id].shield += amt; }
 
   function killHero(s, h, cause) {
     h.alive = false; h.hp = 0; h.energy = 0; h.shield = 0; h.burnT = 0; h.tauntT = 0; h.coral = 0;
     h.lightT = 0; h.lightBy = null; h.hatchT = 0; // a mark on the fallen ends with no heal; a fallen Dockjaw guards no one
+    h.awIR = false; h.awSH = false; h.awRH = false; h.beat = 0; // Awakening charges end with the hero
     s.heroDeaths++; // every death, whole run
     if (!s.fallen.includes(h.id)) s.fallen.push(h.id); // distinct heroes who fell this run (Story stars); a revive never removes one
     emit(s, { type: 'death', target: h.id });
@@ -669,6 +765,7 @@
     taunt(s, h) {
       h.tauntT = sigApply(h.sig, 'taunt.duration', 4 * h.bf.ult);
       const m = markOf(s);
+      if (awP(h, 'healOnFirstTauntedHpHit')) h.awSH = true; // Stoneheart: one charge per taunt
       if (m && m.target !== h.id) {
         const from = s.heroes.find(x => x.id === m.target);
         m.target = h.id;
@@ -679,17 +776,43 @@
       const amt = round(sigApply(h.sig, 'barrier.amountScale', h.maxHp * 0.3 * h.pw.ult));
       const secs = 3 + relicB(h, 'barrierDuration'); // Hexglass Lens: this cast's own timer only
       living(s).forEach(a => { a.shield = Math.max(a.shield, amt); a.shieldT = Math.max(a.shieldT, secs); s.stats[h.id].shield += amt; });
+      const SL = awP(h, 'healAllOnBarrier'); // Shelterlight: after the shields, each living ally (Jay too)
+      if (SL) { living(s).forEach(a => healHero(s, h, a, h.maxHp * SL.sourceMaxHpFraction)); awFx(s, h, SL); }
     },
-    smash(s, h) { damageBoss(s, h, atkOf(h) * 4 * h.pw.ult * (1 + relicB(h, 'smashHitScale')), { wardMult: sigApply(h.sig, 'smash.wardDamageScale', 1.5), kind: 'big' }); },
-    flurry(s, h) { const cc = sigApply(h.sig, 'flurry.fixedCritChance', 0.5); for (let i = 0; i < 3; i++) damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult * (i === 2 ? 1 + relicB(h, 'flurryLastHitScale') : 1), { canCrit: true, critChance: cc, kind: 'big' }); },
-    volley(s, h) { for (let i = 0; i < 5; i++) damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult * (i === 4 ? 1 + relicB(h, 'volleyLastHitScale') : 1), { kind: 'big' }); },
-    hex(s, h) { damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = sigApply(h.sig, 'hex.duration', s.data.tuning.hexSecs); s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult + relicB(h, 'hexVulnerabilityPoints')); },
+    smash(s, h) {
+      const r = damageBoss(s, h, atkOf(h) * 4 * h.pw.ult * (1 + relicB(h, 'smashHitScale')), { wardMult: sigApply(h.sig, 'smash.wardDamageScale', 1.5), kind: 'big' });
+      const FR = awP(h, 'energyOnOwnWardBreak'); // Forge Rebate: this packet broke a Rift Ward that still had HP
+      if (FR && r && r.wardBroke && h.alive) { h.energy = Math.min(100, h.energy + FR.energy); awFx(s, h, FR); }
+    },
+    flurry(s, h) {
+      const cc = sigApply(h.sig, 'flurry.fixedCritChance', 0.5), BR = awP(h, 'healOnFlurryCrit'); let bled = false;
+      for (let i = 0; i < 3; i++) { const r = damageBoss(s, h, atkOf(h) * 1.6 * h.pw.ult * (i === 2 ? 1 + relicB(h, 'flurryLastHitScale') : 1), { canCrit: true, critChance: cc, kind: 'big' }); if (r && r.crit && r.lost > 0) bled = true; }
+      if (BR && bled && h.alive) { healHero(s, h, h, h.maxHp * BR.selfMaxHpFraction); awFx(s, h, BR); } // Blood Rhythm: one heal, after all three
+    },
+    volley(s, h) {
+      const NM = awP(h, 'markForNextVolley'); let spent = false;
+      for (let i = 0; i < 5; i++) {
+        const t = NM ? focus(s) : null, night = !!t && t.nightBy === h.id && t.nightT > 0 && t.nightLeft > 0; // Night Mark: the marked foe only
+        const r = damageBoss(s, h, atkOf(h) * 0.9 * h.pw.ult * (night ? (i === 4 ? 1 + relicB(h, 'volleyLastHitScale') : 1) + NM.damageBonus : i === 4 ? 1 + relicB(h, 'volleyLastHitScale') : 1), { kind: 'big' });
+        if (night && r) { t.nightLeft--; spent = true; }
+      }
+      if (spent) { for (const e of s.enemies) if (e.nightBy === h.id) { e.nightT = 0; e.nightBy = null; e.nightLeft = 0; } awFx(s, h, NM); }
+    },
+    hex(s, h) {
+      damageBoss(s, h, atkOf(h) * 1.5 * h.pw.ult, { kind: 'big' }); s.boss.hexT = sigApply(h.sig, 'hex.duration', s.data.tuning.hexSecs); s.boss.hexVuln = Math.min(capOf(s, 'hexVuln'), s.data.tuning.hexVuln * h.bf.ult + relicB(h, 'hexVulnerabilityPoints'));
+      const EB = awP(h, 'boostFirstAllyBasic'); // Evil Bloom: one other ally's basic on this enemy during this Evil Eye
+      if (EB && s.boss.alive) { for (const e of s.enemies) if (e.bloomBy === h.id) { e.bloomBy = null; e.bloom = 0; } s.boss.bloomBy = h.id; s.boss.bloom = EB.damageBonus; }
+    },
     mend(s, h) {
       const rb = relicB(h, 'healLowestOnceScale'), lo = rb ? lowestSlot(s) : null; // Pondkeeper's Cup: picked before any heal lands
       living(s).forEach(a => { a.burnT = 0; healHero(s, h, a, sigApply(h.sig, 'mend.healScale', a.maxHp * (h.ult.pct || 0.25) * h.pw.ult) * (a === lo ? 1 + rb : 1)); });
+      const LG = awP(h, 'postMendShield'); // Lilyguard: actual HP % after the heal and cleanse
+      if (LG) living(s).forEach(a => { if (a.hp / a.maxHp < LG.recipientBelowHp) { awShield(s, h, a, a.maxHp * LG.recipientMaxHpFraction, LG.seconds); awFx(s, h, LG, a.id); } });
     },
     tide(s, h) {
       const u = h.ult, b = refocus(s);
+      const DS = awP(h, 'reduceFirstPartyHitInTide'); // Deepwater Shelter: one protected hit per cast, this enemy only
+      if (DS) { for (const e of s.enemies) if (e.deepBy === h.id) { e.deepBy = null; e.deep = 0; } b.deepBy = h.id; b.deep = DS.reduction; }
       b.tideT = u.secs + relicB(h, 'tideWindowDuration'); b.tideLonger = Math.min(capOf(s, 'tideLonger'), u.longer * h.bf.ult); b.tideWeaker = Math.min(capOf(s, 'tideWeaker'), u.weaker * h.bf.ult);
       if (b.ward) { const cut = round(b.ward.hp * b.tideWeaker); b.ward.hp -= cut; b.ward.max = Math.max(1, b.ward.max); }
       damageBoss(s, h, sigApply(h.sig, 'tide.hitScale', atkOf(h) * u.mult * h.pw.ult), { kind: 'big' });
@@ -713,6 +836,8 @@
     },
     rally(s, h) {
       living(s).forEach(a => { if (a !== h) a.energy = Math.min(100, a.energy + 35 * h.bf.ult); a.buffT = sigApply(h.sig, 'rally.attackBuffDuration', 5); a.rallyUp = 0.15 * h.bf.ult + relicB(h, 'rallyAttackPoints'); });
+      const EC = awP(h, 'reduceAllySkillCooldowns'); // Encore Clock: other living allies' running green/blue cooldowns, floored at 0
+      if (EC) { living(s).forEach(a => { if (a === h) return; for (const t of ['green', 'blue']) if (a[t] && a.cd[t] > 0 && isFinite(a.cd[t])) a.cd[t] = Math.max(0, a.cd[t] - EC.seconds); }); awFx(s, h, EC); }
     },
   };
   // A signature's exact number at a rank, for the Glyphs tab and ability tooltips. Same bases as ULTS / SKILLS above
@@ -778,26 +903,56 @@
   // ready(s, h, sk): optional "waits for" condition. If it stays false, the skill fires anyway after sk.hold seconds.
   const lowest = s => living(s).slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
   const SKILLS = {
-    ironhide: { cast(s, h, k, P, F) { h.armorUpT = k.secs; h.armorUp = k.up * F; gainEnergy(s, h, k.energy * F); } },
+    ironhide: { cast(s, h, k, P, F) { h.armorUpT = k.secs; h.armorUp = k.up * F; gainEnergy(s, h, k.energy * F); if (awP(h, 'reduceNextDirectHit')) h.awIR = true; } }, // Iron Rebound: a fresh charge
     skullbash: { cast(s, h, k, P, F) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill' }); s.boss.weaken = Math.min(capOf(s, 'weaken'), k.weaken * F); } },
     hexward: {
       ready: s => living(s).some(a => a.hp / a.maxHp < 0.9),
-      cast(s, h, k, P) { const t = lowest(s); const amt = round(h.maxHp * k.pct * P); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt; return t.id; },
+      cast(s, h, k, P) {
+        const t = lowest(s); const amt = round(h.maxHp * k.pct * P); t.shield = Math.max(t.shield, amt); t.shieldT = Math.max(t.shieldT, k.secs); s.stats[h.id].shield += amt;
+        const PT = awP(h, 'secondaryWard'), u = PT && living(s).filter(a => a !== t).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.slot - b.slot)[0]; // Prism Twin
+        if (u) { awShield(s, h, u, amt * PT.shieldFractionOfPrimary, k.secs); awFx(s, h, PT, u.id); }
+        return t.id;
+      },
     },
     sanctuary: {
       ready: s => s.enemies.some(e => e.alive && e.ward),
       cast(s, h, k, P, F) { living(s).forEach(a => { a.mdefUpT = k.secs; a.mdefUp = k.up * F; }); },
     },
-    ringing: { cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); } },
-    temper: { cast(s, h, k, P, F) { healHero(s, h, h, h.maxHp * k.pct * P); h.temperT = k.secs; h.temperUp = k.up * F; } },
+    ringing: { cast(s, h, k, P) {
+      const hot = h.awRH && h.temperT > 0, RH = hot && h.aw.nextRingingBlowScale; // Red Hot: the first Ringing Blow inside this Temper
+      const r = damageBoss(s, h, hot ? atkOf(h) * k.mult * P * (1 + RH.damageBonus) : atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true });
+      if (hot && r) { h.awRH = false; awFx(s, h, RH); }
+    } },
+    temper: { cast(s, h, k, P, F) { healHero(s, h, h, h.maxHp * k.pct * P); h.temperT = k.secs; h.temperUp = k.up * F; if (awP(h, 'nextRingingBlowScale')) h.awRH = true; } },
     feint: { cast(s, h, k) { h.sureCrits = k.count; } },
     lunge: {
       ready: s => !!s.boss.ward || s.boss.staggerT > 0,
-      cast(s, h, k, P) { damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', wardMult: k.wardMult, canCrit: true }); },
+      cast(s, h, k, P) {
+        const r = damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', wardMult: k.wardMult, canCrit: true });
+        const CC = awP(h, 'lungeArmorDebuff'), e = r && r.target; // Cut the Chain: a landed Lunge (HP or shield), living target
+        if (CC && e && e.alive && (r.lost > 0 || r.shield > 0)) {
+          for (const x of s.enemies) if (x.chainBy === h.id) { x.chainT = 0; x.chain = 0; x.chainBy = null; }
+          e.chainT = CC.seconds; e.chain = Math.min(capOf(s, 'shred'), CC.armorReduction); e.chainBy = h.id; awFx(s, h, CC, e.eid);
+        }
+      },
     },
-    split: { cast(s, h, k, P) { for (let i = 0; i < k.count; i++) damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); } },
-    piercer: { cast(s, h, k, P) { damageBoss(s, h, sigApply(h.sig, 'piercer.damageScale', atkOf(h) * k.mult * P), { kind: 'skill', ignore: k.ignore, canCrit: true }); } },
-    unblink: { cast(s, h, k, P, F) { s.boss.shredT = k.secs; s.boss.shred = Math.min(capOf(s, 'shred'), k.down * F); } },
+    split: { cast(s, h, k, P) {
+      const SW = awP(h, 'secondArrowScale'); // Splitwood: only the existing packet at that index
+      for (let i = 0; i < k.count; i++) { const hit = SW && i === SW.packetIndex1 - 1, r = damageBoss(s, h, hit ? atkOf(h) * k.mult * P * (1 + SW.damageBonus) : atkOf(h) * k.mult * P, { kind: 'skill', canCrit: true }); if (hit && r) awFx(s, h, SW, r.target && r.target.eid); }
+    } },
+    piercer: { cast(s, h, k, P) {
+      const r = damageBoss(s, h, sigApply(h.sig, 'piercer.damageScale', atkOf(h) * k.mult * P), { kind: 'skill', ignore: k.ignore, canCrit: true });
+      const NM = awP(h, 'markForNextVolley'), e = r && r.target; // Night Mark: on a landed Piercer; a recast moves it
+      if (NM && e && e.alive && (r.lost > 0 || r.shield > 0)) {
+        for (const x of s.enemies) if (x.nightBy === h.id) { x.nightT = 0; x.nightBy = null; x.nightLeft = 0; }
+        e.nightT = NM.seconds; e.nightBy = h.id; e.nightLeft = NM.packetCount; awFx(s, h, NM, e.eid);
+      }
+    } },
+    unblink: { cast(s, h, k, P, F) {
+      s.boss.shredT = k.secs; s.boss.shred = Math.min(capOf(s, 'shred'), k.down * F);
+      const DE = awP(h, 'weakenNextBasic'); // Dim the Eye: on the enemy Unblinking actually hit; a recast moves it
+      if (DE && s.boss.alive) { for (const x of s.enemies) if (x.dimBy === h.id) { x.dimT = 0; x.dim = 0; x.dimBy = null; } s.boss.dimT = DE.seconds; s.boss.dim = DE.reduction; s.boss.dimBy = h.id; }
+    } },
     blink: {
       ready: s => { const e = markFoe(s); return !!e && !e.markDelayed; },
       cast(s, h, k, P, F) {
@@ -808,7 +963,12 @@
     },
     remedy: {
       ready: s => living(s).some(a => a.hp / a.maxHp < 0.8),
-      cast(s, h, k, P) { const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult * P); return t.id; },
+      cast(s, h, k, P) {
+        const t = lowest(s), amt = h.st.matk * k.mult * P, eff = t.burnT > 0 ? amt * 0.5 : amt, got = healHero(s, h, t, amt);
+        const SC = awP(h, 'shareOverheal'), spare = eff - got; // Second Cup: unused primary healing, once, never recursive
+        if (SC && spare > 0) { const a = woundedOther(s, t); if (a) { healHero(s, h, a, Math.min(spare * SC.overhealFraction, a.maxHp * SC.recipientMaxHpCap)); awFx(s, h, SC, a.id); } }
+        return t.id;
+      },
     },
     rain: {
       ready: s => living(s).filter(a => a.burnT > 0).length >= 2,
@@ -827,7 +987,9 @@
           later(s, i * k.gap, () => {
             if (!h.alive) return;
             emit(s, { type: 'fx', fx: 'pulse', source: h.id, n: i });
-            damageBoss(s, h, atkOf(h) * k.mult * P, { kind: 'skill' });
+            const UC = awP(h, 'thirdPulseScale'); // Undertow Crest: that one already-scheduled pulse
+            const hit = UC && i === UC.packetIndex1 - 1, r = damageBoss(s, h, hit ? atkOf(h) * k.mult * P * (1 + UC.damageBonus) : atkOf(h) * k.mult * P, { kind: 'skill' });
+            if (hit && r) awFx(s, h, UC, r.target && r.target.eid);
             if (i === k.pulses - 1 && !s.over) undertow(s, h, F);
           });
         }
@@ -843,11 +1005,16 @@
         return t.id;
       },
     },
-    rhythm: { cast(s, h, k, P, F) { living(s).forEach(a => { a.hasteT = k.secs; a.haste = k.up * F; }); } },
+    rhythm: { cast(s, h, k, P, F) { const FB = awP(h, 'rhythmBasicBoost'); living(s).forEach(a => { a.hasteT = k.secs; a.haste = k.up * F; if (FB) a.beat = FB.damageBonus; }); } }, // First Beat: one boosted basic each
     // ---- Roster expansion green/blue
     warmglow: {
       ready: s => living(s).some(a => a.hp / a.maxHp < 0.8),
-      cast(s, h, k, P) { const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult * P); return t.id; },
+      cast(s, h, k, P) {
+        const t = lowest(s); healHero(s, h, t, h.st.matk * k.mult * P);
+        const LH = awP(h, 'wardAfterWarmGlow'); // Lantern Hood: the recipient's HP % after the heal
+        if (LH && t.alive && t.hp / t.maxHp < LH.recipientBelowHp) { awShield(s, h, t, t.maxHp * LH.recipientMaxHpFraction, LH.seconds); awFx(s, h, LH, t.id); }
+        return t.id;
+      },
     },
     beaconward: {
       cast(s, h, k, P) {
@@ -857,7 +1024,7 @@
         return t.id;
       },
     },
-    braceup: { cast(s, h, k, P, F) { h.armorUpT = k.secs; h.armorUp = k.up * F; } }, // same timed Armor buff as Iron Hide: refreshes, never stacks
+    braceup: { cast(s, h, k, P, F) { h.armorUpT = k.secs; h.armorUp = k.up * F; const RS = awP(h, 'shieldOnBraceUp'); if (RS) { awShield(s, h, h, h.maxHp * RS.selfMaxHpFraction, RS.seconds); awFx(s, h, RS); } } }, // Rivet Shell // same timed Armor buff as Iron Hide: refreshes, never stacks
     hatchslam: {
       cast(s, h, k, P, F) {
         const e = focus(s); if (!e) return;
@@ -871,6 +1038,8 @@
         const e = focus(s); if (!e) return;
         e.tangleT = k.secs; e.tangle = Math.min(capOf(s, 'shred'), k.down * F); // refreshes, never stacks
         emit(s, { type: 'fx', fx: 'tangle', source: h.id, target: e.eid });
+        const SF_ = awP(h, 'gainEnergyOnTangledBasic'); // Snared Fist: this enemy's next HP-damaging basic, once per cast
+        if (SF_) { for (const x of s.enemies) if (x.snareBy === h.id) { x.snareT = 0; x.snareBy = null; } e.snareT = SF_.seconds; e.snareBy = h.id; }
         return e.eid;
       },
     },
@@ -980,7 +1149,7 @@
     if (!h || !h.alive) return;
     const ready = living(s).filter(x => x !== h && x.energy >= 100 && ['taunt', 'barrier', 'mend'].includes(x.ult.key)).map(x => x.name);
     emit(s, { type: 'fx', fx: 'slam', target: h.id, source: e.eid });
-    const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true, type: 'phys', noDodge: true, single: true });
+    const r = damageHero(s, h, M.slamDmg, { kind: 'slam', exact: true, type: 'phys', noDodge: true, single: true, src: e });
     const how = r.intercepted ? 'hatch' : m.target !== m.first ? 'taunt' : r.absorbed > 0 ? 'shield' : 'hp';
     if (!h.alive) {
       note(s, 'slam', `Crushing Slam killed ${h.name}.`, { bad: true, killed: true, hero: h.id, ready, windup: M.windup });
@@ -1037,6 +1206,11 @@
     if (b.threadT > 0) { b.threadT -= dt; if (b.threadT <= 0) b.threadT = 0; }
     if (b.tangleT > 0) { b.tangleT -= dt; if (b.tangleT <= 0) { b.tangleT = 0; b.tangle = 0; } }
     if (b.curtainT > 0) { b.curtainT -= dt; if (b.curtainT <= 0) { b.curtainT = 0; b.curtainDelay = 0; } }
+    // Awakening marks on this enemy run on the clock too (each belongs to one hero; a recast moves it)
+    if (b.chainT > 0) { b.chainT -= dt; if (b.chainT <= 0) { b.chainT = 0; b.chain = 0; b.chainBy = null; } }
+    if (b.nightT > 0) { b.nightT -= dt; if (b.nightT <= 0) { b.nightT = 0; b.nightBy = null; b.nightLeft = 0; } }
+    if (b.dimT > 0) { b.dimT -= dt; if (b.dimT <= 0) { b.dimT = 0; b.dim = 0; b.dimBy = null; } }
+    if (b.snareT > 0) { b.snareT -= dt; if (b.snareT <= 0) { b.snareT = 0; b.snareBy = null; } }
 
     if (C.ward && b.nextWard < C.ward.times.length && T >= C.ward.times[b.nextWard]) { b.nextWard++; startWard(s, b); }
     if (b.ward) { b.ward.left -= dt; if (b.ward.left <= 0) { burstWard(s, b); if (s.over) return; } }
@@ -1076,7 +1250,7 @@
         });
         for (const t of order.slice(0, C.bolt.targets || 1)) {
           emit(s, { type: 'fx', fx: 'bolt', target: t.id, source: b.eid });
-          damageHero(s, t, b.matk * C.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic', single: (C.bolt.targets || 1) === 1 });
+          damageHero(s, t, b.matk * C.bolt.mult * mult * (b.tideT > 0 ? 1 - b.tideWeaker : 1), { kind: 'bolt', type: 'magic', single: (C.bolt.targets || 1) === 1, src: b });
           if (s.over) return;
         }
       }
@@ -1090,7 +1264,7 @@
     b.atkTimer += b.aspd;
     b.threadT = 0; // Loose Thread: one slowed wind-up at most
     const target = foeTarget(s, b);
-    const weak = 1 - b.weaken; b.weaken = 0;
+    const w0 = b.weaken, weak = 1 - w0; b.weaken = 0;
     if (!target) return;
     const raw = (b.dmg === 'magic' ? b.matk : b.patk) * mult * weak;
     if (b.strT > 0) { // Pull the Strings: this basic is spent on the nearest other foe, or lands normally if there's none
@@ -1103,11 +1277,25 @@
         const share = relicB(by, 'redirectDamagePoints') ? Math.min(1, by.ult.mult + relicB(by, 'redirectDamagePoints')) : by.ult.mult; // Scarlet Spool
         damageFoeByFoe(s, b, to, raw * share, by.id);
         if (b.alive && by.passive && by.passive.key === 'loosethread') { b.threadT = by.passive.secs; b.threadSlow = by.passive.slow; }
+        const DS = awP(by, 'delayRedirectVictimBasic'); // Dropped Stitch: the foe that got hit, through Curtain Call's one-delay rule
+        if (DS && to.alive && !to.isBoss && !to.cfg.controlImmune && !(to.strT > 0) && !(to.curtainT > 0) && !(to.threadT > 0)) {
+          to.curtainT = DS.ttl; to.curtainDelay = +(DS.seconds * ctlMult(s)).toFixed(2); awFx(s, by, DS, to.eid);
+        }
         return;
       }
     }
     emit(s, { type: 'attack', source: b.eid, target: target.id });
-    damageHero(s, target, raw, { type: b.dmg, kind: 'hit', single: true });
+    let hit = raw;
+    if (b.dimT > 0 && b.dim > 0) { // Dim the Eye: this one basic; with a weaken on it too, only the stronger applies
+      hit = (b.dmg === 'magic' ? b.matk : b.patk) * mult * (1 - Math.max(w0, b.dim));
+      const by = s.heroes.find(x => x.id === b.dimBy); b.dimT = 0; b.dim = 0; b.dimBy = null;
+      if (by) awFx(s, by, by.aw.weakenNextBasic, b.eid);
+    }
+    const r = damageHero(s, target, hit, { type: b.dmg, kind: 'hit', single: true, src: b });
+    if (b.snareT > 0 && r.lost > 0 && !r.intercepted) { // Snared Fist: a real HP-damaging basic, not a redirected one
+      const by = s.heroes.find(x => x.id === b.snareBy); b.snareT = 0; b.snareBy = null;
+      if (by && by.alive) { by.energy = Math.min(100, by.energy + by.aw.gainEnergyOnTangledBasic.energy); awFx(s, by, by.aw.gainEnergyOnTangledBasic); }
+    }
   }
   function bossStep(s, dt) {
     for (const e of s.enemies) { if (!e.alive) continue; foeStep(s, e, dt); if (s.over) return; }
@@ -1282,7 +1470,9 @@
       if (h.atkTimer <= 0) {
         h.atkTimer += h.aspd;
         emit(s, { type: 'attack', source: h.id });
-        damageBoss(s, h, atkOf(h) * (h.gray.mult || 1) * h.pw.gray, { canCrit: true, basic: true });
+        const beat = h.beat > 0 && h.hasteT > 0; // First Beat: one boosted basic per ally per Battle Rhythm
+        const r = damageBoss(s, h, beat ? atkOf(h) * (h.gray.mult || 1) * h.pw.gray * (1 + h.beat) : atkOf(h) * (h.gray.mult || 1) * h.pw.gray, { canCrit: true, basic: true });
+        if (beat && r) { h.beat = 0; const g = s.heroes.find(x => awP(x, 'rhythmBasicBoost')); if (g) awFx(s, g, g.aw.rhythmBasicBoost, h.id); }
         if (s.over) return;
         if (s.transition > 0) break;
         gainEnergy(s, h, s.data.rules.energyPerAttack);
@@ -1413,7 +1603,7 @@
       wave: s.wave, waves: s.waves, fallen: s.fallen.slice() };
   }
 
-  const api = { validateOutworld, OW_SIZE, MAIN_NAME, skinStats, brace, owStatus, tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, RELIC_HOOKS, RELIC_BASE, relicProfile, relicRanksFor, relicStats, relicSig, relicPreview, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
+  const api = { awStats, awHookOk, AW_HOOKS, AW_STATS, validateOutworld, OW_SIZE, MAIN_NAME, skinStats, brace, owStatus, tiersOf, ALL_TIERS, bossFor, skipTransition, focus, deriveStats, validateLineup, formationOrder, lineupKey, createBattle, palAt, glyphProfile, sigOf, sigApply, sigPreview, GLYPH_HOOKS, RELIC_HOOKS, RELIC_BASE, relicProfile, relicRanksFor, relicStats, relicSig, relicPreview, step, useUlt, autoUlts, analyze, nameOf, DEFAULT_DATA, mulberry32 };
   if (NODE) module.exports = api;
   else root.HU_ENGINE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
