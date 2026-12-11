@@ -1386,3 +1386,4 @@ body.dlg-open{overflow:hidden}
 .sk-lv i{width:7px;height:9px;border-radius:1px;background:#0009;border:1px solid #7a6ad0;transform:skewX(-12deg)}.sk-lv i.on{background:#a48cff}
 .sk-x{font:700 12px Nunito,sans-serif;color:#b8c2ea}
 #skBuy[aria-disabled="true"]{filter:grayscale(.8) brightness(.75);cursor:not-allowed}
+@media(max-width:600px){.ctrl{flex-wrap:wrap}.ctrl .brace{order:-1;flex:1 0 100%;min-height:44px}.arena.ow .unit.boss.owf{bottom:18%!important;width:40%}.arena.ow .unit.boss.owf.k-static_dive{bottom:30%!important}}
