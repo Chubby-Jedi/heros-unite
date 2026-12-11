@@ -2017,8 +2017,8 @@
       return `<button class="aw-pt ${ps.cls}${on ? ' on' : ''}" data-awpage="${p.number}" aria-pressed="${on}"${on ? ' aria-current="page"' : ''} aria-label="Page ${p.number}, ${esc(p.label)}: ${esc(ps.text)}${on ? ', viewing' : ''}">
         <b>${String(p.number).padStart(2, '0')} ${esc(p.label)}</b><small>${on ? 'Viewing · ' : ''}${esc(ps.text)}</small></button>`; }).join('');
     // the trail: this page's nodes in order, on one connected path (positions are display only)
-    const pts = here.map((n, i) => ({ n, x: 16 + (here.length > 1 ? (72 * i) / (here.length - 1) : 36), y: i % 2 ? 34 : 62 }));
-    const line = [{ x: 5, y: 80 }].concat(pts).map(q => `${q.x},${q.y}`).join(' ');
+    const pts = here.map((n, i) => ({ n, x: 24 + (here.length > 1 ? (64 * i) / (here.length - 1) : 32), y: i % 2 ? 26 : 66 }));
+    const line = [{ x: 5, y: 93 }].concat(pts).map(q => `${q.x},${q.y}`).join(' ');
     const nodeState = n => (st.learned.has(n.id) ? 'learned' : st.next && st.next.id === n.id ? 'nx' : 'future'); // not 'next': the battle HUD hides .next on phones
     const trail = pts.map(({ n, x, y }) => { const ns = nodeState(n), ms = n.kind === 'passive', live = !ms || AW.passiveOk(d.id, n, D);
       const stateTxt = ns === 'learned' ? 'learned' : ns === 'nx' ? 'next to learn' : 'not learned yet';
@@ -2065,9 +2065,9 @@
       <div class="aw-pages" role="group" aria-label="Awakening pages">${tabs}</div>
       <div class="aw-grid">
         <div class="aw-trail"><p class="aw-pg"><small>Page ${page.number} / ${st.pages.length}</small><b>${esc(page.label)}</b><span>${page.done} / ${page.total} here · ${fmt(page.cost)} Gold for the page</span></p>
-          <svg class="aw-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>
+          <div class="aw-field"><svg class="aw-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}"/></svg>
           <span class="aw-start" aria-hidden="true">${S.svg(d.id, 'face', true)}</span>
-          <ol class="aw-nodes" aria-label="Page ${page.number} nodes, in order">${trail}</ol>
+          <ol class="aw-nodes" aria-label="Page ${page.number} nodes, in order">${trail}</ol></div>
           <div class="aw-miles"><small>Awakening milestones</small><ul>${miles}</ul></div></div>
         <div class="gl-detail aw-detail">
           <p class="aw-k">${sel.kind === 'passive' ? 'Passive milestone' : 'Stat node'} · node ${sel.order} of ${st.total}${nx && nx.id === sel.id ? ' · <b>next</b>' : ''}</p>
