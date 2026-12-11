@@ -2372,6 +2372,7 @@
     const t = e.target.closest && e.target.closest('.mc-tab');
     if (t && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); mcSel.stall = mcSel.stall === 'supplies' ? 'quartermaster' : 'supplies'; mcQuote = null; renderMerchant(); $(mcSel.stall === 'supplies' ? 'mcTabSup' : 'mcTabQm').focus(); return; }
     if (e.key === 'Escape' && mcQuote) { e.preventDefault(); e.stopPropagation(); const off = mcQuote.offer; mcQuote = null; renderMerchant(); const c = document.querySelector(`[data-mcbuy="${CSS.escape(off)}"]`); if (c) c.focus(); return; }
+  });
 
   // ---------------- Guild Hall + Pet Hub (guild.js): phase 1, no guild backend ----------------
   // Town -> Guild -> Pet Hub. Each step adds one browser-history entry, so the browser's Back button walks the same
