@@ -2400,11 +2400,31 @@
   }
   function openPetHub(fromHistory) {
     const pet = GH.destinations().find(d => d.route === 'pethub');
-    $('phBg').src = gdPic(pet.backdrop); $('phIcon').src = gdPic(pet.icon);
+    const sc = GH.scene();
+    $('phBg').src = gdPic(sc ? sc.art : pet.backdrop); $('phIcon').src = gdPic(pet.icon);
+    phScene(sc);
     if (!phSel || !D.pals.some(p => p.id === phSel)) phSel = D.pals.some(p => p.id === save.lastPal) ? save.lastPal : D.pals[0].id;
     phQuote = null; show('pethub'); renderPetHub();
     if (!fromHistory) history.pushState({ hu: 'pethub', sid: GH_SID }, '');
     const b = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (b) b.focus({ preventScroll: true });
+  }
+  // Pet Hub interior: the clean scene with its landmark labels laid over it (same aspect-ratio box, so they stay on
+  // their landmarks). Pal Yard is the Pal screen below; the other spots are reserved art, shown as Later, with no action.
+  // On small screens the labels move into a list under the full scene instead of shrinking into tiny hotspots.
+  function phScene(sc) {
+    const fr = $('phFrame'); fr.hidden = !sc; $('phLegend').hidden = !sc; if (!sc) return;
+    fr.style.aspectRatio = `${sc.w} / ${sc.h}`;
+    const art = $('phSceneArt'), src = gdPic(sc.art); if (art.getAttribute('src') !== src) { fr.classList.remove('ph-noart'); art.src = src; }
+    const tag = a => a.open ? '' : `<span class="ph-later">${esc(a.statusText)}</span>`;
+    const item = (a, cls, style) => a.open
+      ? `<button type="button" class="${cls} open" data-phyard style="--accent:${a.accent}${style}" aria-label="${esc(a.label)}: your Pals, training and reaction previews"><i aria-hidden="true"></i>${esc(a.label)}</button>`
+      : `<span class="${cls} later" style="--accent:${a.accent}${style}" role="note" aria-label="${esc(a.label)}: later, not built yet"><i aria-hidden="true"></i>${esc(a.label)}${tag(a)}</span>`;
+    $('phPins').innerHTML = sc.areas.map(a => item(a, 'ph-pin', `;left:${(a.x * 100).toFixed(2)}%;top:${(a.y * 100).toFixed(2)}%`)).join('');
+    $('phLegend').innerHTML = sc.areas.map(a => `<li>${item(a, 'ph-leg', '')}</li>`).join('');
+  }
+  function phToYard() {
+    $('phYard').scrollIntoView({ block: 'start', behavior: REDUCE ? 'auto' : 'smooth' });
+    const b = $('phPals').querySelector(`[data-phpal="${phSel}"]`); (b || $('phYard')).focus({ preventScroll: true });
   }
   // Back buttons walk the history we added, so the browser's own Back/Forward stay in step.
   const guildBack = () => { phStop(); exStop(); if (ghAt(history.state)) history.back(); else goHub(); };
@@ -2483,6 +2503,7 @@
   $('pethub').addEventListener('click', e => {
     const pb = e.target.closest('[data-phpal]');
     if (pb) { phSel = pb.dataset.phpal; phQuote = null; renderPetHub(); const f = $('phPals').querySelector(`[data-phpal="${phSel}"]`); if (f) f.focus(); return; }
+    if (e.target.closest('[data-phyard]')) return phToYard();
     if (e.target.closest('#phPreview')) return phPreview();
     if (e.target.closest('#phTrain')) return phAskTrain();
     if (e.target.closest('#phOk')) return phConfirmTrain();

@@ -508,13 +508,24 @@
         <div class="gd-id"><img class="gd-crest" id="phIcon" alt="" aria-hidden="true" onerror="this.remove()"><div><h2 id="phTitle">Pet Hub</h2><p class="gd-crumb">Guild Hall / Companion sanctuary</p></div></div>
         <button class="gd-back" id="phBack">‹ Back to Guild</button>
       </header>
-      <div class="ph-main">
-        <section class="ph-card" id="phDetail" aria-live="polite"></section>
-        <div class="ph-stage" id="phStage" aria-hidden="true"></div>
-      </div>
-      <section class="ph-dock" aria-labelledby="phPalsH">
-        <div class="ph-dock-h"><h3 id="phPalsH">Your Pals</h3><span id="phMarks"></span></div>
-        <div class="ph-pals" id="phPals" role="group" aria-label="Choose a Pal to view"></div>
+      <section class="ph-scene" aria-labelledby="phSceneH">
+        <h3 class="sr-only" id="phSceneH">Pet Hub grounds</h3>
+        <div class="ph-frame" id="phFrame">
+          <img class="ph-sceneart" id="phSceneArt" alt="The Pet Hub sanctuary: a supply stall, a trail gate, a summoning grove and a grassy Pal Yard." decoding="async" draggable="false" onerror="this.closest('.ph-frame').classList.add('ph-noart')">
+          <div class="ph-pins" id="phPins"></div>
+        </div>
+        <ul class="ph-legend" id="phLegend" aria-label="Pet Hub areas"></ul>
+      </section>
+      <section class="ph-yard" id="phYard" aria-labelledby="phYardH" tabindex="-1">
+        <h3 class="ph-yard-h" id="phYardH">Pal Yard</h3>
+        <div class="ph-main">
+          <section class="ph-card" id="phDetail" aria-live="polite"></section>
+          <div class="ph-stage" id="phStage" aria-hidden="true"></div>
+        </div>
+        <section class="ph-dock" aria-labelledby="phPalsH">
+          <div class="ph-dock-h"><h3 id="phPalsH">Your Pals</h3><span id="phMarks"></span></div>
+          <div class="ph-pals" id="phPals" role="group" aria-label="Choose a Pal to view"></div>
+        </section>
       </section>
       <p class="sr-only" id="phLive" aria-live="polite"></p>
     </div>
@@ -594,6 +605,7 @@
 <script src="src/mrules.js"></script>
 <script src="src/merchant.js"></script>
 <script src="src/guildrules.js"></script>
+<script src="src/phlayout.js"></script>
 <script src="src/guild.js"></script>
 <script src="src/exprules.js"></script>
 <script src="src/expeditions.js"></script>
