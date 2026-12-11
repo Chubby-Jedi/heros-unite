@@ -17,6 +17,7 @@
   const RULES = NODE ? require('./guildrules.js') : root.HU_GUILD_RULES;
   const P = NODE ? require('./progression.js') : root.HU_PROGRESS;
   const E = NODE ? require('./engine.js') : root.HU_ENGINE;
+  const SCENE = NODE ? require('./phlayout.js') : root.HU_PETHUB_LAYOUT;
 
   // Routes the UI knows how to open. A destination is enabled only if the JSON says so AND a route exists for it.
   const ROUTES = { 'pet-hub': 'pethub', 'expedition-board': 'expeditions' };
@@ -76,6 +77,24 @@
     return r.ok ? Object.assign(r, { pal: v.name }) : r;
   }
 
-  const api = { RULES, ROUTES, destinations, identity, effectText, palView, pals, quote, train };
+  // ---- Pet Hub interior scene (assets/guild/pet-hub-interior-layout.json) ---------------------------------------------
+  // Art landmarks only. 'existing' is Pal Yard: the Pal screen below the scene. Every other status is a reserved
+  // spot shown as Later: no route, no button, no rewards, unlocks or links to other modes.
+  const SCENE_OPEN = { yard: 'yard' };
+  const frac = v => typeof v === 'number' && isFinite(v) && v >= 0 && v <= 1;
+  function scene(L) {
+    L = L || SCENE;
+    const ok = L && Array.isArray(L.canvas) && L.canvas.length === 2 && L.canvas.every(n => Number.isInteger(n) && n > 0) && Array.isArray(L.areas);
+    if (!ok) return null;
+    const areas = L.areas.filter(a => a && typeof a.id === 'string' && typeof a.label === 'string' && Array.isArray(a.labelAnchor) && a.labelAnchor.length === 2 && a.labelAnchor.every(frac))
+      .map(a => { const open = a.status === 'existing' && !!SCENE_OPEN[a.id];
+        return { id: a.id, label: a.label, x: a.labelAnchor[0], y: a.labelAnchor[1], accent: /^#[0-9a-f]{6}$/i.test(a.accent || '') ? a.accent : '#c2ee92',
+          open, status: open ? 'open' : 'later', statusText: open ? 'Open' : 'Later' }; });
+    // Reading/focus order: the one working destination first, then the reserved spots left to right.
+    areas.sort((a, b) => (b.open - a.open) || (a.x - b.x));
+    return { art: L.art, w: L.canvas[0], h: L.canvas[1], areas };
+  }
+
+  const api = { RULES, ROUTES, scene, destinations, identity, effectText, palView, pals, quote, train };
   if (NODE) module.exports = api; else root.HU_GUILD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

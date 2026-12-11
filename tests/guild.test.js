@@ -131,3 +131,27 @@ test('guild art: every path the layout names exists', () => {
   const R = GD.RULES, files = [R.guild.crest, R.guild.landscape, R.extras.dailyLedgerIcon].concat(...R.destinations.map(d => [d.icon, d.backdrop].filter(Boolean)));
   for (const f of files) assert.ok(fs.existsSync(path.join(root, f)), f);
 });
+
+test('Pet Hub interior scene: Pal Yard is the only open area; the rest are Later with no route', () => {
+  const G = require('../src/guild.js'), L = require('../src/phlayout.js');
+  const sc = G.scene();
+  assert.equal(sc.art, 'assets/guild/pet-hub-interior.webp');
+  assert.deepEqual([sc.w, sc.h], [1536, 1024]);
+  assert.deepEqual(sc.areas.map(a => [a.id, a.status]), [['yard', 'open'], ['supplies', 'later'], ['adventures', 'later'], ['summoning', 'later']]);
+  assert.deepEqual(sc.areas.map(a => a.label), ['Pal Yard', 'Pal Supplies', 'Pal Trails', 'Summoning Grove']);
+  for (const a of sc.areas) { const src = L.areas.find(x => x.id === a.id); assert.deepEqual([a.x, a.y], src.labelAnchor); assert.ok(!('route' in a)); }
+  // the Guild destination list is unchanged by the scene
+  assert.deepEqual(G.destinations().map(d => d.title), ['Pet Hub', 'Expedition Map', 'Training Yard', 'Rift Beacon']);
+});
+test('Pet Hub scene: bad layout data is refused or filtered, never opens a Later area', () => {
+  const G = require('../src/guild.js');
+  assert.equal(G.scene({ canvas: [0, 1], areas: [] }), null);
+  assert.equal(G.scene({ canvas: [1536, 1024] }), null);
+  const sc = G.scene({ art: 'x.webp', canvas: [1536, 1024], areas: [
+    { id: 'yard', label: 'Pal Yard', labelAnchor: [0.3, 0.8], status: 'existing', accent: 'red;x:1' },
+    { id: 'summoning', label: 'Summoning Grove', labelAnchor: [0.8, 0.7], status: 'existing' },
+    { id: 'bad', label: 'Off canvas', labelAnchor: [1.4, 0.2], status: 'later' },
+    { id: 'nolabel', labelAnchor: [0.2, 0.2] }, null] });
+  assert.deepEqual(sc.areas.map(a => [a.id, a.open]), [['yard', true], ['summoning', false]]);
+  assert.equal(sc.areas[0].accent, '#c2ee92');
+});

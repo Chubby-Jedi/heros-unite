@@ -1675,6 +1675,37 @@ body.dlg-open{overflow:hidden}
   .ex-acts{width:100%}.ex-acts .gd-go{flex:1}
 }
 
+/* Pet Hub interior: the clean scene with HTML labels on its landmarks (one aspect-ratio box for art + labels). */
+.ph-screen .gd-bg{filter:blur(14px) brightness(.42) saturate(.9);transform:scale(1.08)}
+.ph-scene{max-width:min(1100px,calc(62vh * 1.5));max-width:min(1100px,calc(62dvh * 1.5));width:100%;align-self:center}
+.ph-frame{position:relative;width:100%;aspect-ratio:1536/1024;border-radius:16px;overflow:hidden;border:1px solid #c2ee9255;box-shadow:0 10px 26px #0009;background:linear-gradient(160deg,#2a4a3c,#3c3022)}
+.ph-sceneart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.ph-noart .ph-sceneart{display:none}
+.ph-noart::before{content:"Pet Hub art couldn’t load. The areas are still listed.";position:absolute;left:12px;top:12px;color:#d6e8da;font:700 13px/1.3 Nunito,sans-serif}
+.ph-pins{position:absolute;inset:0}
+.ph-pin,.ph-leg{--ink:#173229;display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 9px;border-radius:10px;white-space:nowrap;
+  background:color-mix(in srgb,var(--ink) 90%,transparent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);box-shadow:0 4px 10px #10212655;
+  color:#f3f0e4;font:800 14px/1.1 Nunito,system-ui,sans-serif}
+.ph-pin{position:absolute;transform:translate(-50%,-50%)}
+.ph-pin i,.ph-leg i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.ph-pin.open,.ph-leg.open{cursor:pointer;min-height:36px;border-color:var(--accent)}
+.ph-pin.open:hover,.ph-leg.open:hover{background:color-mix(in srgb,var(--ink) 80%,var(--accent))}
+.ph-pin.open:focus-visible,.ph-leg.open:focus-visible{outline:3px solid #ffd991;outline-offset:2px}
+.ph-pin.later,.ph-leg.later{color:#c9d6cf}
+.ph-later{color:#a7c1b6;background:#254449;border-radius:5px;padding:3px 4px;font:800 9px/1.1 Nunito,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.045em}
+.ph-legend{display:none;list-style:none;margin:8px 0 0;padding:0;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ph-legend li{display:flex}.ph-leg{flex:1;min-height:40px;white-space:normal}
+.ph-legend .ph-leg{min-height:44px}.ph-leg.open{font-size:15px}
+.ph-yard{display:flex;flex-direction:column;gap:14px;scroll-margin-top:12px;outline:none}
+.ph-yard-h{margin:4px 0 -4px;max-width:1100px;width:100%;align-self:center;font:400 24px/1 "Lilita One",system-ui,sans-serif;color:#c2ee92}
+.ph-yard .ph-dock{margin-top:0}
+@media(max-width:700px){
+  .ph-pins{display:none}
+  .ph-legend{display:grid}
+  .ph-frame{border-radius:12px}
+}
+@media(max-width:380px){.ph-legend{grid-template-columns:1fr}}
+
 /* Original Pal motion: keep the approved art and animate the anchored sprite. */
 .palstage [data-pal-motion]{display:grid;place-items:end center;padding:12% 10% 8%}
 .palstage [data-pal-motion] .rw{width:100%;transform-origin:50% 98%}
