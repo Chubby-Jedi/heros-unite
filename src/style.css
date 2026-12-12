@@ -1815,3 +1815,15 @@ body.dlg-open{overflow:hidden}
   .palstage [data-pal-motion] .still{animation:none}
   [data-pal-motion] .pm-effect,.pm-battle{display:none}
 }
+
+/* Full Refill: a small + beside the Energy readouts, and its confirm dialog. */
+.rf-add{min-width:30px;min-height:30px;padding:0 8px;border-radius:9px;border:1px solid #8fd8ff88;background:#16304acc;color:#cfeeff;font:900 18px/1 Nunito,sans-serif;cursor:pointer;align-self:center}
+.rf-add:hover{filter:brightness(1.2)}.rf-add:focus-visible{outline:3px solid #ffd991;outline-offset:2px}
+.rf-dlg{max-width:min(460px,94vw);font:600 14px/1.45 Nunito,sans-serif}
+.rf-dlg h3{margin:0;font:400 24px/1 "Lilita One",system-ui,sans-serif;color:#ffe9a8}
+.rf-q{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}
+.rf-q li{display:grid;grid-template-columns:70px 1fr;gap:0 10px;align-items:baseline}
+.rf-q span{color:#b8c0d8}.rf-q b{font-size:16px}.rf-q small{grid-column:2;color:#a9b0c8}
+.rf-why{margin:6px 0;color:#ffb48a}
+.rf-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rf-b [aria-disabled="true"]{opacity:.55;cursor:not-allowed}

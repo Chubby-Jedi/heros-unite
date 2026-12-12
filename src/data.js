@@ -256,7 +256,10 @@
       bossAt: { 15: 'mini1', 30: 'mini2', 45: 'lord' }, // every other mission is a regular fight
       // Cost to try (manual run or each Auto Finish run): a regular fight costs base + floor((chapter-1)/everyChapters);
       // mini-bosses and the Rift Lord cost exactly bossMult x the regular cost of their chapter. Ch1 5/10/10, ch20 9/18/18.
-      energy: { start: 50, cap: 500, regenMs: 180000, cost: { base: 5, everyChapters: 4, bossMult: 2 } },
+      energy: { start: 50, cap: 500, regenMs: 180000, cost: { base: 5, everyChapters: 4, bossMult: 2 },
+        // Full Refill: an explicit refill that fills Energy to the cap (never a fixed small amount). Earned Gold only,
+        // once per UTC day, separate from the Merchant's daily Energy limit. Regen, rewards and Merchant offers are unchanged.
+        fullRefill: { currency: 'gold', price: 1000, perDay: 1 } },
       starsByDeaths: [3, 2, 1], // index = distinct heroes who fell in a won run (last entry covers more); a loss is 0
       // Gold per win (also per Auto Finish run): base + perChapter*(chapter-1) + perStep*floor((mission-1)/everyMissions),
       // x bossMult on missions 15/30/45. A first clear pays firstClearMult x that again, once. Losses pay no gold.

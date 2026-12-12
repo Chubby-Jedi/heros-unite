@@ -3724,6 +3724,44 @@
   }
   // Energy text everywhere it shows, recomputed from the save + clock (the timer only repaints)
   let lastEnergy = null;
+  // Full Refill: fill Campaign Energy to the cap, once per UTC day, for Gold (campaign.js fullRefill). Exact numbers
+  // before confirming; the latest stored save decides; a failed write changes nothing.
+  let rfFrom = null;
+  const RF_WHY = { used: 'Already used today. It resets at 00:00 UTC.', full: 'Energy is already full.', gold: 'Not enough Gold.' };
+  function renderRefill() {
+    const v = SC.refillView(save, Date.now(), D), h = Math.floor(v.resetInMs / 3600000), m = Math.floor(v.resetInMs % 3600000 / 60000);
+    $('rfBody').innerHTML = `<p>Fills Story Energy to the cap. Earned Gold only; separate from the Merchant’s daily Energy offers.</p>
+      <ul class="rf-q"><li><span>Energy</span><b>${v.amount} → ${v.cap}</b><small>${v.gain ? `+${v.gain}` : 'already full'}</small></li>
+        <li><span>Cost</span><b><b class="ic gold">●</b> ${fmt(v.price)} Gold</b><small>you have ${fmt(v.gold)}${v.gold >= v.price ? ` → ${fmt(v.gold - v.price)}` : ''}</small></li>
+        <li><span>Today</span><b>${v.left} of ${v.perDay} left</b><small>resets in ${h} h ${m} min (00:00 UTC)</small></li></ul>
+      ${v.ok ? '' : `<p class="rf-why" role="status">${esc(v.why === 'gold' ? `Not enough Gold: this costs ${fmt(v.price)}, you have ${fmt(v.gold)}.` : RF_WHY[v.why])}</p>`}
+      <div class="rf-b"><button class="gd-go" id="rfOk" ${v.ok ? '' : 'aria-disabled="true"'}>${v.ok ? `Refill +${v.gain} for ${fmt(v.price)} Gold` : 'Refill unavailable'}</button><button class="gd-back" id="rfNo">Cancel</button></div>`;
+    return v;
+  }
+  function openRefill(from) {
+    rfFrom = from; const dl = $('rfDlg'); renderRefill();
+    if (dl.showModal) { if (!dl.open) dl.showModal(); } else dl.setAttribute('open', '');
+    document.body.classList.add('dlg-open');
+    ($('rfOk').getAttribute('aria-disabled') ? $('rfNo') : $('rfOk')).focus();
+  }
+  function closeRefill() { const dl = $('rfDlg'); if (dl.open) { if (dl.close) dl.close(); else { dl.removeAttribute('open'); onRefillClosed(); } } }
+  function onRefillClosed() { document.body.classList.remove('dlg-open'); const b = $(rfFrom); if (b && b.offsetParent) b.focus(); }
+  let rfLock = 0;
+  function doRefill() {
+    if ($('rfOk').getAttribute('aria-disabled') || performance.now() < rfLock) return;
+    const base = diskSave() || save, r = SC.fullRefill(base, Date.now(), D);
+    if (!r.ok) { save = base; renderRefill(); return toast(RF_WHY[r.reason] || 'Can’t refill right now.'); }
+    if (!P.store(store, r.save)) { renderRefill(); return toast('Couldn’t save, so nothing was spent.'); }
+    save = r.save; rfLock = performance.now() + 600;
+    closeRefill(); energyTick(true);
+    if (!$('hub').hidden) renderHub(); if ($('stGold')) $('stGold').textContent = fmt(save.gold || 0);
+    toast(`Energy refilled to ${SC.energyView(save, Date.now(), D).cap} (+${r.gained}) for ${fmt(r.price)} Gold.`);
+  }
+  $('hubRefill').addEventListener('click', () => openRefill('hubRefill'));
+  $('stRefill').addEventListener('click', () => openRefill('stRefill'));
+  $('rfClose').addEventListener('click', closeRefill);
+  $('rfDlg').addEventListener('close', onRefillClosed);
+  $('rfDlg').addEventListener('click', e => { if (e.target.closest('#rfOk')) doRefill(); else if (e.target.closest('#rfNo')) closeRefill(); });
   function energyTick(force) {
     const v = SC.energyView(save, Date.now(), D);
     const txt = `<b class="ic en">⚡</b> ${v.amount}/${v.cap} <i>${v.full ? 'Full' : '+1 in ' + mmss(v.nextInMs)}</i>`;

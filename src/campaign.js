@@ -65,6 +65,8 @@
     const pd = s.pending;
     if (pd && parse(pd.id, data) && fin(pd.token) && fin(pd.cost)) st.pending = { token: pd.token, id: pd.id, cost: pd.cost, at: fin(pd.at) ? pd.at : now };
     if (s.last && typeof s.last === 'object' && parse(s.last.id, data)) st.last = Object.assign({}, s.last);
+    const rf = s.refill; // Full Refill use: { day: 'YYYY-MM-DD' (UTC), n }
+    if (rf && /^\d{4}-\d{2}-\d{2}$/.test(rf.day) && fin(rf.n) && rf.n >= 1) st.refill = { day: rf.day, n: Math.floor(rf.n) };
     next.story = st;
     return next;
   }
@@ -90,6 +92,28 @@
     const E = cfgOf(data).energy, n = normalize(save, now, data), e = reconcile(n.story.energy, now, data);
     const full = e.amount >= E.cap;
     return { amount: e.amount, cap: E.cap, full, nextInMs: full ? 0 : Math.max(0, e.at + E.regenMs - now) };
+  }
+
+  // ---- Full Refill ------------------------------------------------------------------------------
+  // Fills Campaign Energy to the cap for a fixed Gold price, perDay times per UTC day. Nothing for a full bar.
+  // A clock set back to an earlier day than the last use counts as already used (no replays by changing the clock).
+  const utcDay = now => new Date(now).toISOString().slice(0, 10);
+  function refillView(save, now, data) {
+    const E = cfgOf(data).energy, R = E.fullRefill, n = normalize(save, now, data), e = reconcile(n.story.energy, now, data);
+    const day = utcDay(now), rf = n.story.refill, used = rf ? (rf.day === day ? rf.n : rf.day > day ? R.perDay : 0) : 0;
+    const gain = Math.max(0, E.cap - e.amount), gold = n.gold;
+    const why = used >= R.perDay ? 'used' : gain <= 0 ? 'full' : gold < R.price ? 'gold' : null;
+    const tomorrow = Date.UTC(...day.split('-').map((v, i) => i === 1 ? +v - 1 : +v)) + 86400000;
+    return { ok: !why, why, amount: e.amount, cap: E.cap, gain, price: R.price, currency: R.currency, gold, left: Math.max(0, R.perDay - used), perDay: R.perDay, resetInMs: Math.max(0, tomorrow - now) };
+  }
+  function fullRefill(save, now, data) {
+    const v = refillView(save, now, data);
+    if (!v.ok) return { ok: false, reason: v.why, save, view: v };
+    const n = normalize(save, now, data), st = n.story, day = utcDay(now);
+    n.gold -= v.price;
+    st.energy = { amount: v.cap, at: now }; // at the cap nothing banks; the first spend restarts the timer
+    st.refill = { day, n: (st.refill && st.refill.day === day ? st.refill.n : 0) + 1 };
+    return { ok: true, save: n, gained: v.gain, price: v.price };
   }
 
   // ---- Progress queries -------------------------------------------------------------------------
@@ -390,7 +414,7 @@
     return { ok: true, save: next, runs: plan.runs, cost: plan.cost, gains, drops, xp: plan.xp, gold: plan.gold, charges };
   }
 
-  const api = { profileProgress, id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, bestOf, isUnlocked, frontier,
+  const api = { profileProgress, id, parse, kindOf, nextId, prevId, allIds, costOf, normalize, reconcile, energyView, refillView, fullRefill, bestOf, isUnlocked, frontier,
     canSweep, starsFor, fallenCount, goldFor, rewardsOf, lootOf, rollLoot, encounter, finalWave, bossBlock, startFight, settleFight, abandon, sweepPlan, sweep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HU_CAMPAIGN = api;
 })(typeof window !== 'undefined' ? window : globalThis);
